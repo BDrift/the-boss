@@ -31,6 +31,12 @@ var _poison_dps: float = 0.0
 var _poison_time_left: float = 0.0
 var _poison_source: String = ""
 
+## Colour of the damage numbers shown when this unit is hurt.
+var damage_number_color: Color = Color(1, 0.95, 0.8)
+
+# Knockback: an extra push that fades out quickly.
+var _knockback: Vector3 = Vector3.ZERO
+
 # Slow state: 0.4 = 40% slower.
 var slow_amount: float = 0.0
 var _slow_time_left: float = 0.0
@@ -56,6 +62,8 @@ func take_damage(amount: float, source: String, is_poison: bool = false) -> void
 	health_changed.emit(health, max_health)
 	if not is_poison:
 		_hit_pop()
+		Effects.flash_model(model)
+		Effects.spawn_damage_number(get_parent(), global_position + Vector3(0, 1.6 + body_radius, 0), amount, damage_number_color)
 	if health <= 0.0:
 		die()
 
@@ -127,6 +135,19 @@ func face_towards(point: Vector3) -> void:
 	dir.y = 0.0
 	if dir.length_squared() > 0.001:
 		rotation.y = atan2(dir.x, dir.z)
+
+
+## Pushes the unit away (e.g. hit by a slam). "push" = direction * strength.
+func apply_knockback(push: Vector3) -> void:
+	push.y = 0.0
+	_knockback += push
+
+
+## Child scripts add this to their velocity every frame. The push fades out.
+func consume_knockback(delta: float) -> Vector3:
+	var push := _knockback
+	_knockback = _knockback.move_toward(Vector3.ZERO, 40.0 * delta)
+	return push
 
 
 ## Plays the model's attack animation if it has one (play_attack), otherwise

@@ -8,6 +8,7 @@
 [ext_resource type="PackedScene" path="res://scenes/ui/planning_screen.tscn" id="6_plan"]
 [ext_resource type="PackedScene" path="res://scenes/ui/round_screen.tscn" id="7_round"]
 [ext_resource type="PackedScene" path="res://scenes/ui/game_over_screen.tscn" id="8_gameover"]
+[ext_resource type="PackedScene" path="res://scenes/ui/pause_menu.tscn" id="9_pause"]
 
 [sub_resource type="Environment" id="env"]
 background_mode = 1
@@ -91,3 +92,5 @@ surface_material_override/0 = SubResource("marker_mat")
 [node name="RoundScreen" parent="." instance=ExtResource("7_round")]
 
 [node name="GameOverScreen" parent="." instance=ExtResource("8_gameover")]
+
+[node name="PauseMenu" parent="." instance=ExtResource("9_pause")]

@@ -31,6 +31,8 @@ var hero_counters: Dictionary = {}
 var damage_tracker := DamageTracker.new()
 var hero: Hero
 var is_game_over: bool = false
+## Rerolls of the upgrade cards left this run (perk "Fate Weaver").
+var rerolls_left: int = 0
 
 @onready var units: Node3D = $Units
 @onready var boss: Boss = $Units/Boss
@@ -50,10 +52,13 @@ func _ready() -> void:
 	planning_screen.plan_confirmed.connect(_on_plan_confirmed)
 	round_screen.upgrade_chosen.connect(_on_upgrade_chosen)
 	_base_max_mana = boss.max_mana
+	# Permanent perks bought at the Dark Altar (see progression_list.gd).
+	Progress.apply_perks(boss)
+	rerolls_left = int(boss.bonus("rerolls"))
 	hud.setup(self, boss)
 	# The automatic test only runs when the game is started with extra
 	# command line arguments. Pressing F5 in Godot never starts it.
-	if OS.get_cmdline_user_args().size() > 0:
+	if "--autotest" in OS.get_cmdline_user_args():
 		add_child(load("res://scripts/debug/autotest.gd").new())
 	start_round(1)
 
@@ -143,8 +148,12 @@ func _on_hero_died(_unit: Unit) -> void:
 		return
 	wave_manager.stop()
 	_set_phase(Phase.ROUND_END)
-	# Let the death animation play for a moment.
-	await get_tree().create_timer(1.5).timeout
+	# Slow motion on the killing blow, then let the death animation play.
+	Engine.time_scale = Effects.base_time_scale * 0.3
+	Effects.spawn_text(units, hero.global_position + Vector3(0, 3, 0), "HERO SLAIN", Color(1, 0.3, 0.2), 90)
+	await get_tree().create_timer(0.6, true, false, true).timeout
+	Engine.time_scale = Effects.base_time_scale
+	await get_tree().create_timer(1.0).timeout
 	if is_game_over:
 		return
 	_clear_minions()
@@ -160,7 +169,20 @@ func _on_hero_died(_unit: Unit) -> void:
 	print("Round %d won. Damage to hero: %s -> learned %s" % [round_number, damage_tracker.totals, counter])
 
 	get_tree().paused = true
-	round_screen.show_round_end(round_number, damage_tracker.totals, top_source, counter, learn_message, Upgrades.random_choices(3, boss), boss)
+	round_screen.show_round_end(round_number, damage_tracker.totals, top_source, counter, learn_message, roll_upgrades(), boss)
+
+
+## The upgrade cards to choose from (3, or more with the "Wide Choice" perk).
+func roll_upgrades() -> Array:
+	return Upgrades.random_choices(3 + int(boss.bonus("upgrade_choices")), boss)
+
+
+## Called by the round screen's Reroll button.
+func reroll_upgrades() -> Array:
+	if rerolls_left <= 0:
+		return []
+	rerolls_left -= 1
+	return roll_upgrades()
 
 
 func _on_upgrade_chosen(upgrade_id: String) -> void:
@@ -176,9 +198,10 @@ func _on_boss_died(_unit: Unit) -> void:
 	# Rounds survived = heroes defeated (the current round was lost).
 	var rounds_survived := round_number - 1
 	print("Game over. Rounds survived: %d" % rounds_survived)
+	var souls := Progress.finish_run(rounds_survived, hero_counters)
 	await get_tree().create_timer(1.5).timeout
 	get_tree().paused = true
-	game_over_screen.show_game_over(rounds_survived, hero_counters)
+	game_over_screen.show_game_over(rounds_survived, hero_counters, souls)
 
 
 func _clear_minions() -> void:

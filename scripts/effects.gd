@@ -1,4 +1,8 @@
 class_name Effects
+
+## The normal game speed (1.0). The automatic test raises it to run faster.
+## Hit-stop and slow motion always return to this speed.
+static var base_time_scale: float = 1.0
 ## Very simple placeholder visual effects, made from code so they need no files.
 ## Replace these later with real particles if you want.
 
@@ -45,7 +49,7 @@ static func spawn_text(parent: Node, pos: Vector3, text: String, color: Color = 
 ## Shakes the active camera for a moment (big hits feel heavier).
 static func shake_camera(viewport: Viewport, strength: float, duration: float) -> void:
 	var camera := viewport.get_camera_3d()
-	if camera == null:
+	if camera == null or not Settings.screen_shake:
 		return
 	var tween := camera.create_tween()
 	var steps := int(duration / 0.04)
@@ -116,9 +120,51 @@ static func spawn_fireball(parent: Node, ground_pos: Vector3) -> void:
 
 ## Freezes the game for a split second on a big hit ("hit-stop"). Makes hits feel heavy.
 static func hit_stop(tree: SceneTree, duration: float) -> void:
-	if Engine.time_scale < 0.5:
-		return  # Already in a hit-stop.
-	var old_scale := Engine.time_scale
-	Engine.time_scale = 0.05
+	if Engine.time_scale < base_time_scale * 0.5:
+		return  # Already in a hit-stop or slow motion.
+	Engine.time_scale = base_time_scale * 0.05
 	await tree.create_timer(duration, true, false, true).timeout
-	Engine.time_scale = old_scale
+	Engine.time_scale = base_time_scale
+
+
+
+## A small number that pops up where damage was done.
+static func spawn_damage_number(parent: Node, pos: Vector3, amount: float, color: Color) -> void:
+	if not Settings.damage_numbers or amount < 0.5:
+		return
+	var label := Label3D.new()
+	label.text = str(roundi(amount))
+	label.modulate = color
+	label.font_size = 40 if amount < 30.0 else 58
+	label.outline_size = 10
+	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	label.no_depth_test = true
+	label.fixed_size = false
+	parent.add_child(label)
+	var start := pos + Vector3(randf_range(-0.4, 0.4), 0.0, randf_range(-0.2, 0.2))
+	label.global_position = start
+	label.scale = Vector3(0.4, 0.4, 0.4)
+	var tween := label.create_tween()
+	tween.set_parallel(true)
+	tween.tween_property(label, "scale", Vector3.ONE, 0.12).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tween.tween_property(label, "global_position", start + Vector3(0, 1.2, 0), 0.7).set_ease(Tween.EASE_OUT)
+	tween.tween_property(label, "modulate:a", 0.0, 0.3).set_delay(0.45)
+	tween.chain().tween_callback(label.queue_free)
+
+
+## White flash on every mesh inside a model (works for placeholders AND imported .glb models).
+static func flash_model(model: Node3D, color: Color = Color(1, 1, 1, 0.75), duration: float = 0.09) -> void:
+	if model == null:
+		return
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color = color
+	var meshes := model.find_children("*", "GeometryInstance3D", true, false)
+	for mesh in meshes:
+		if mesh.name != "ShadowBlob":
+			(mesh as GeometryInstance3D).material_overlay = mat
+	await model.get_tree().create_timer(duration, true, false, true).timeout
+	for mesh in meshes:
+		if is_instance_valid(mesh):
+			(mesh as GeometryInstance3D).material_overlay = null

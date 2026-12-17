@@ -58,7 +58,7 @@ func _physics_process(delta: float) -> void:
 		elif _attack_cooldown_left <= 0.0:
 			_attack(hero)
 
-	velocity = desired + _separation_push() * 2.0
+	velocity = desired + _separation_push() * 2.0 + consume_knockback(delta)
 	move_and_slide()
 	global_position = Arena.clamp_position(global_position, body_radius)
 

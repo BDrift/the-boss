@@ -78,6 +78,7 @@ var _second_wind_used: bool = false
 func _ready() -> void:
 	super()
 	add_to_group("boss")
+	damage_number_color = Color(1, 0.6, 0.2)
 	base_max_health = max_health
 	mana = max_mana
 	leave_arena()
@@ -266,6 +267,8 @@ func _damage_heroes_in_circle(center: Vector3, radius: float, amount: float) -> 
 		var dist := Vector2(unit.global_position.x - center.x, unit.global_position.z - center.z).length()
 		if dist <= radius + unit.body_radius:
 			unit.take_damage(amount, "boss")
+			var away := unit.global_position - center
+			unit.apply_knockback(away.normalized() * 10.0 if away.length() > 0.1 else Vector3.BACK * 10.0)
 			hits += 1
 	return hits
 

@@ -36,7 +36,8 @@ func _ready() -> void:
 		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://" + _shot_dir))
 	_rng.seed = int(_args.get("seed", "1"))
 	seed(int(_args.get("seed", "1")))
-	Engine.time_scale = float(_args.get("speed", "1"))
+	Effects.base_time_scale = float(_args.get("speed", "1"))
+	Engine.time_scale = Effects.base_time_scale
 	_game = get_parent()
 	print("[autotest] started with ", _args)
 	if _args.has("give"):

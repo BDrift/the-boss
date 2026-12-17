@@ -7,8 +7,13 @@ config_version=5
 
 config/name="The Boss"
 config/description="Prototype: you are the dungeon boss, and the hero learns from your tactics."
-run/main_scene="res://scenes/main.tscn"
+run/main_scene="res://scenes/ui/main_menu.tscn"
 config/features=PackedStringArray("4.8", "Forward Plus")
+
+[autoload]
+
+Settings="*res://scripts/settings.gd"
+Progress="*res://scripts/progress.gd"
 
 [display]
 

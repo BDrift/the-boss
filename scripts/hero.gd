@@ -59,6 +59,7 @@ const GEAR_NODES := {
 func _ready() -> void:
 	super()
 	add_to_group("hero")
+	damage_number_color = Color(1, 0.35, 0.3)
 
 
 ## Called by the game manager right after spawning the hero.
@@ -146,7 +147,7 @@ func _physics_process(delta: float) -> void:
 			face_towards(Vector3(0, 0, -2))
 			desired = to_middle.normalized() * move_speed * 0.4
 
-	velocity = desired
+	velocity = desired + consume_knockback(delta)
 	move_and_slide()
 	global_position = Arena.clamp_position(global_position, body_radius)
 
@@ -218,6 +219,8 @@ func _try_spin_attack() -> void:
 	_spin_cooldown_left = 4.0 / (1.0 + 0.25 * (level - 1))
 	for unit in victims:
 		unit.take_damage(damage * (0.8 + 0.3 * (level - 1)), "hero")
+		if unit is Minion and not unit.is_large:
+			unit.apply_knockback((unit.global_position - global_position).normalized() * 9.0)
 	Effects.spawn_ring(get_parent(), global_position, radius, Color(1, 0.95, 0.4, 0.6), 0.35)
 	Effects.spawn_text(get_parent(), global_position + Vector3(0, 2.5, 0), "SPIN!", Color(1, 0.95, 0.5), 48)
 	if model:

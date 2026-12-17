@@ -10,6 +10,12 @@ counter to whatever hurt him the most. Your best tactic keeps becoming your wors
 1. Open Godot 4.8, click **Import**, and pick the `project.godot` file in this folder.
 2. Press **F5** (or the ▶ Play button in the top right).
 
+## Menus
+
+- **Main menu** (first screen): Play, The Dark Altar (permanent unlocks), Settings, Quit.
+- **Esc** during the game opens the pause menu (Resume, Settings, Main menu, Quit).
+- **Settings**: volume, fullscreen, screen shake on/off, damage numbers on/off. Saved automatically.
+
 ## How to play
 
 Every round has three phases:
@@ -27,6 +33,8 @@ Every round has three phases:
 | **Mouse** | Aim (the boss turns towards the cursor) |
 | **Left click** | Ground slam: area damage in front of the boss (has a cooldown) |
 | **1 - 4** | Summon troops with leftover mana (Imp, Minion, Brute, Gargoyle) |
+| **Q / E** | Spells, once unlocked: Fire Rain and Fear Roar |
+| **Esc** | Pause |
 
 Your troops, from weak to strong:
 
@@ -40,6 +48,24 @@ Your troops, from weak to strong:
 - Hero dies → you see the damage breakdown and what the hero learned, then pick **1 of 3 upgrades**.
   The boss heals 30%, your mana budget grows, and a stronger hero enters.
 - Boss dies → **Game Over**, showing how many rounds you survived.
+
+### Upgrades
+
+After each round you pick 1 of 3 upgrade cards. They are **common** (grey), **rare** (blue) or
+**epic** (purple). Percent bonuses add up (+15% twice = +30%). Some unlock spells or special effects
+(exploding imps, crippling brutes, extra waves, second wind...).
+
+**All upgrades are in one file: `scripts/upgrade_list.gd`.** Every upgrade is one line. Change
+`"value"` to make it stronger or weaker, `"max"` to change how often it can be picked, or copy a
+line to make a new one. The file explains every field and every stat name.
+
+### Progression between runs
+
+When the boss dies you earn **souls** (10 per round survived + 3 per counter the hero learned).
+Spend them at **The Dark Altar** in the main menu on permanent perks: more mana, more health,
+starting spells, rerolls of the upgrade cards, an extra card, an extra wave and more.
+**All perks are in `scripts/progression_list.gd`**, written the same way as the upgrades.
+The save file lives in Godot's user folder (`user://progress.cfg`).
 
 ### The hero learns
 
@@ -61,7 +87,8 @@ You can see his gear on his model and under his health bar.
 ```
 project.godot              Project settings and the input keys (Project > Project Settings > Input Map)
 scenes/
-  main.tscn                The game: camera, light, arena, boss, wave manager and all UI. The game starts here.
+  ui/main_menu.tscn        The main menu (the first scene when you press F5)
+  main.tscn                The game: camera, light, arena, boss, wave manager and all UI
   arena.tscn               The LOOK of the dungeon (floor, walls, gates, braziers, lava). Purely visual.
   boss.tscn                The boss (logic + "Model" child)
   hero.tscn                The hero (logic + "Model" child)
@@ -70,6 +97,7 @@ scenes/
   ui/hud.tscn              Health bars, mana, round number, summon buttons, wave info
   ui/round_screen.tscn     Between-rounds screen: damage breakdown, "the hero learned...", upgrades
   ui/game_over_screen.tscn Game over screen with rounds survived and a Play again button
+  ui/pause_menu.tscn       The Esc menu
   ui/theme.tres            Colours and styles for all buttons and panels
   debug/model_preview.tscn Shows all models side by side (press F6 with it open)
 models/
@@ -86,9 +114,15 @@ scripts/
   hero.gd                  Hero AI: target choice, attacks, dodging, scaling, and all counter effects
   hero_counters.gd         "The hero learns" rules: which counter beats which source, names, messages
   damage_tracker.gd        Counts damage to the hero per source during a round
-  upgrades.gd              The list of upgrades and what each one does
+  upgrade_list.gd          ALL UPGRADES (one easy table) - edit this to change upgrades
+  upgrades.gd              Picks random upgrade cards and applies them (you rarely need to touch it)
+  progression_list.gd      ALL PERMANENT PERKS for the Dark Altar, and how many souls you earn
+  progress.gd              Saves souls, perks and best score between runs (autoload "Progress")
+  settings.gd              Saves the settings (autoload "Settings")
+  main_menu.gd, pause_menu.gd, settings_panel.gd, altar_panel.gd   Menus
   arena.gd                 Walkable arena size and where the hero enters
-  effects.gd               Effects made in code (ground circles, floating text, sparks, screen shake)
+  effects.gd               Effects made in code: ground circles, floating text, damage numbers, hit
+                           flash, sparks, fireballs, screen shake, hit-stop
   arrow.gd                 The hero's bow arrow
   fx/                      Brazier fire flicker and flowing lava
   hud.gd, round_screen.gd, game_over_screen.gd   The UI screens
@@ -133,9 +167,11 @@ Extra notes:
 - Boss stats: open `scenes/boss.tscn`, select the root `Boss`, and change values in the Inspector.
 - Troop stats: `scenes/minions/*.tscn` (Inspector), costs in `scripts/minion_data.gd`.
 - Mana budget per round: select `Main` in `scenes/main.tscn` (`mana_per_round`).
-- Hero stats and how fast he grows each round: `scenes/hero.tscn` (Inspector).
+- Hero stats and how fast he grows each round (+18% health, +15% damage per round):
+  `scenes/hero.tscn` (Inspector).
 - Counter strength: `scripts/hero.gd` (look for `has_counter`).
-- Upgrades: `scripts/upgrades.gd`.
+- Upgrades: `scripts/upgrade_list.gd`. Permanent perks: `scripts/progression_list.gd`.
+- Spells (damage, cooldowns): select `Boss` in `scenes/boss.tscn`, group "Spells".
 
 ## Automatic test (optional)
 
@@ -147,7 +183,8 @@ Godot_v4.8-stable_win64_console.exe --path . -- --autotest --rounds=6 --speed=2 
 ```
 
 It plans waves, waits for the hordes, jumps in, fights, and picks upgrades. Add `--favor=brute` to buy
-mostly one troop type, or `--passive` to let the boss stand still (tests the game over screen).
+mostly one troop type, `--passive` to let the boss stand still (tests the game over screen), or
+`--give=fire_rain,fear_roar` to start with some upgrades. The test never changes your save file.
 
 ```
 ```

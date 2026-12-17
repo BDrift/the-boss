@@ -16,6 +16,8 @@ signal upgrade_chosen(upgrade_id: String)
 
 ## The upgrades currently on screen (used by the automatic test).
 var current_choices: Array = []
+var _boss: Boss
+var _reroll_button: Button
 
 
 func _ready() -> void:
@@ -35,12 +37,27 @@ func show_round_end(round_number: int, damage_totals: Dictionary, top_source: St
 		learned_label.text = "The hero learned nothing this time."
 		effect_label.text = ""
 
+	_boss = boss
+	_show_cards(choices)
+	show()
+
+
+func _show_cards(choices: Array) -> void:
 	current_choices = choices
 	for child in choices_box.get_children():
 		child.queue_free()
 	for upgrade in choices:
-		choices_box.add_child(_make_card(upgrade, boss))
-	show()
+		choices_box.add_child(_make_card(upgrade, _boss))
+	# Reroll button (only if the "Fate Weaver" perk gave rerolls).
+	var game = get_parent()
+	if _reroll_button == null:
+		_reroll_button = Button.new()
+		_reroll_button.custom_minimum_size = Vector2(220, 40)
+		_reroll_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		_reroll_button.pressed.connect(func(): _show_cards(game.reroll_upgrades()))
+		choices_box.get_parent().add_child(_reroll_button)
+	_reroll_button.text = "Reroll cards (%d left)" % game.rerolls_left
+	_reroll_button.visible = game.rerolls_left > 0
 
 
 func choose(upgrade_id: String) -> void:
