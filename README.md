@@ -23,9 +23,10 @@ Every round has three phases:
 1. **Plan your hordes** (the game is paused). You see the hero's health, damage and what he has
    learned. Spend your mana on troops for up to 3 waves, then press **Release the hordes!**
    Unspent mana is kept for when you jump in yourself.
-2. **Hordes.** The waves attack the hero one at a time. A new wave comes when the previous one is
-   dead. Press **Space** to send the next wave early. **Left click** on the arena to jump in.
-3. **The boss jumps in** and lands with a big slam. Now you fight yourself:
+2. **Hordes.** The waves attack the hero one at a time, from four gates around the arena. A new
+   wave comes when the previous one is dead. Press **Space** to send the next wave early.
+   **Left click** on the arena to jump in. The camera follows the hero and the horde around him.
+3. **The boss jumps in** and lands with a big slam. The camera now follows the boss. You fight yourself:
 
 | Input | Action |
 |---|---|
@@ -40,10 +41,15 @@ Your troops, from weak to strong:
 
 | Troop | Size | Strength |
 |---|---|---|
-| **Imp** | Small | Weak and cheap, comes 3 at a time |
-| **Minion** | Medium | Stronger, poison claws (damage over time) |
-| **Gargoyle** | Medium, flying | Fast, hard to hit without a bow |
+| **Imp** | Small | Weak and cheap, comes 6 at a time |
+| **Minion** | Medium | Stronger, poison claws (damage over time), comes 3 at a time |
+| **Gargoyle** | Medium, flying | Fast, hard to hit without a bow, comes 3 at a time |
 | **Brute** | Large | Strongest: huge, slow, tough. The hero must fight it first |
+
+A round throws 30-40 troops at the hero in round 1 and 100+ in later rounds. The arena is big
+(about 51 x 35 m, Brotato-sized), so the camera follows the action instead of showing everything.
+The hero swings his sword in a wide arc (cleave), so he can fight whole swarms. He is meant to be
+hard: the hordes wear him down, and then he is a real fight for the boss.
 
 - Hero dies → you see the damage breakdown and what the hero learned, then pick **1 of 3 upgrades**.
   The boss heals 30%, your mana budget grows, and a stronger hero enters.
@@ -89,7 +95,8 @@ project.godot              Project settings and the input keys (Project > Projec
 scenes/
   ui/main_menu.tscn        The main menu (the first scene when you press F5)
   main.tscn                The game: camera, light, arena, boss, wave manager and all UI
-  arena.tscn               The LOOK of the dungeon (floor, walls, gates, braziers, lava). Purely visual.
+  arena.tscn               The LOOK of the big dungeon (floor, walls, gates, braziers, lava). Purely visual.
+  dungeon_arena.tscn       The Blender dungeon in the OLD small size. Not used right now (too small).
   boss.tscn                The boss (logic + "Model" child)
   hero.tscn                The hero (logic + "Model" child)
   minions/*.tscn           The four troops. Click the root node to tweak health/speed/damage in the Inspector
@@ -120,7 +127,8 @@ scripts/
   progress.gd              Saves souls, perks and best score between runs (autoload "Progress")
   settings.gd              Saves the settings (autoload "Settings")
   main_menu.gd, pause_menu.gd, settings_panel.gd, altar_panel.gd   Menus
-  arena.gd                 Walkable arena size and where the hero enters
+  arena.gd                 Walkable arena size, where the hero enters and where the hordes come in
+  camera_rig.gd            The camera: follows hero + horde, then the boss
   effects.gd               Effects made in code: ground circles, floating text, damage numbers, hit
                            flash, sparks, fireballs, screen shake, hit-stop
   arrow.gd                 The hero's bow arrow
@@ -158,8 +166,10 @@ Extra notes:
 - **Animations:** the placeholders are animated by `models/creature_animator.gd`. Your own model can use an
   AnimationPlayer instead. If your model's root script has a `play_attack(windup)` function, units call it
   when they attack.
-- **Arena:** `scenes/arena.tscn` is only the look. Swap it in `main.tscn` for your own dungeon. If the size
-  changes, update `ARENA_HALF_SIZE` in `scripts/arena.gd`.
+- **Arena:** `scenes/arena.tscn` is only the look. Swap it in `main.tscn` for your own dungeon. The walkable
+  area is about 51 x 35 m (x from -25.6 to 25.6, z from -17.4 to 17.4). The hero door is in the north wall
+  (z = -17.4), the horde gates are at x = -10 and 10 in the south wall and at z = 2 in the side walls. If your
+  dungeon is a different size, update `ARENA_HALF_SIZE`, `HERO_DOOR` and `GATES` in `scripts/arena.gd`.
 - Use `scenes/debug/model_preview.tscn` (open it, press F6) to check your models with the game's lighting.
 
 ## Tweaking the balance
@@ -167,8 +177,10 @@ Extra notes:
 - Boss stats: open `scenes/boss.tscn`, select the root `Boss`, and change values in the Inspector.
 - Troop stats: `scenes/minions/*.tscn` (Inspector), costs in `scripts/minion_data.gd`.
 - Mana budget per round: select `Main` in `scenes/main.tscn` (`mana_per_round`).
-- Hero stats and how fast he grows each round (+18% health, +15% damage per round):
-  `scenes/hero.tscn` (Inspector).
+- Hero stats and how fast he grows each round (a fixed +130 health and +2.5 damage per round, not %),
+  plus his cleave (how wide and far his sword swing hits): `scenes/hero.tscn` (Inspector).
+- Camera (how fast it follows, how much it zooms out during the hordes): select `Camera3D` in
+  `scenes/main.tscn`.
 - Counter strength: `scripts/hero.gd` (look for `has_counter`).
 - Upgrades: `scripts/upgrade_list.gd`. Permanent perks: `scripts/progression_list.gd`.
 - Spells (damage, cooldowns): select `Boss` in `scenes/boss.tscn`, group "Spells".

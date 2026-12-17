@@ -8,18 +8,27 @@ extends Unit
 ## - Uses the counters he has learned (see hero_counters.gd for the list).
 
 @export_group("Base stats (round 1)")
-@export var base_health: float = 170.0
-@export var base_damage: float = 11.0
+@export var base_health: float = 650.0
+@export var base_damage: float = 16.0
 @export var move_speed: float = 5.5
 ## Reach of his sword, measured from his edge to the target's edge.
 @export var attack_range: float = 0.9
-@export var attack_cooldown: float = 0.75
+@export var attack_cooldown: float = 0.6
+
+@export_group("Cleave (his sword hits everything in front of him)")
+## Half the angle of the swing, in degrees (75 = a 150 degree arc in front of him).
+@export var cleave_half_angle: float = 75.0
+## How far the swing reaches, from his edge to the enemy's edge.
+@export var cleave_reach: float = 1.6
+## Damage to the other enemies in the swing (0.75 = 75 % of a normal hit).
+@export var cleave_damage_fraction: float = 0.75
 
 @export_group("Scaling per round")
-## Health is multiplied by this for every round after the first (1.18 = +18 % per round).
-@export var health_growth: float = 1.18
-## Damage is multiplied by this for every round after the first (1.15 = +15 % per round).
-@export var damage_growth: float = 1.15
+## Extra health for every round after the first (a fixed amount, not %,
+## so late rounds don't explode). Round 5 = base_health + 4 * health_per_round.
+@export var health_per_round: float = 130.0
+## Extra damage for every round after the first.
+@export var damage_per_round: float = 2.5
 
 @export_group("Dodging")
 @export var dodge_speed: float = 13.0
@@ -65,10 +74,10 @@ func _ready() -> void:
 ## Called by the game manager right after spawning the hero.
 func setup(round_num: int, learned_counters: Dictionary) -> void:
 	round_number = round_num
-	max_health = base_health * pow(health_growth, round_num - 1)
+	max_health = base_health + health_per_round * (round_num - 1)
 	health = max_health
-	damage = base_damage * pow(damage_growth, round_num - 1)
-	dodge_chance = minf(0.25 + 0.05 * (round_num - 1), 0.6)
+	damage = base_damage + damage_per_round * (round_num - 1)
+	dodge_chance = minf(0.3 + 0.04 * (round_num - 1), 0.6)
 	counters = learned_counters.duplicate()
 	_update_gear_visuals()
 	var boss := _get_boss()
@@ -185,6 +194,29 @@ func _choose_target() -> Unit:
 
 func _melee_attack(target: Unit) -> void:
 	_attack_cooldown_left = attack_cooldown
+	target.take_damage(_sword_damage_against(target), "hero")
+	play_attack_animation(0.12)
+	Effects.spawn_sparks(get_parent(), target.global_position + Vector3(0, 1.0, 0), Color(1.0, 0.85, 0.5))
+	# Cleave: the same swing also hits every other enemy in front of him.
+	var facing := target.global_position - global_position
+	facing.y = 0.0
+	facing = facing.normalized()
+	var max_cos := cos(deg_to_rad(cleave_half_angle))
+	for node in get_tree().get_nodes_in_group("minions") + get_tree().get_nodes_in_group("boss"):
+		var unit := node as Unit
+		if unit == target or unit.is_dead or edge_distance_to(unit) > cleave_reach:
+			continue
+		if unit is Boss and not (unit as Boss).in_arena:
+			continue
+		var to_unit := unit.global_position - global_position
+		to_unit.y = 0.0
+		if to_unit.length() > 0.01 and facing.dot(to_unit.normalized()) < max_cos:
+			continue
+		unit.take_damage(_sword_damage_against(unit) * cleave_damage_fraction, "hero")
+
+
+## Sword damage against one enemy (hammer bonus vs brutes, less vs flyers).
+func _sword_damage_against(target: Unit) -> float:
 	var dmg := damage
 	# Hammer: bonus damage against large troops (brutes).
 	if target.is_large and target is Minion and has_counter("hammer"):
@@ -192,9 +224,7 @@ func _melee_attack(target: Unit) -> void:
 	# Flying enemies are hard to reach with a sword.
 	if target.is_flying and not has_counter("bow"):
 		dmg *= 0.5
-	target.take_damage(dmg, "hero")
-	play_attack_animation(0.12)
-	Effects.spawn_sparks(get_parent(), target.global_position + Vector3(0, 1.0, 0), Color(1.0, 0.85, 0.5))
+	return dmg
 
 
 # ---------------------------------------------------------------- Counters
@@ -255,14 +285,14 @@ func _modify_incoming_damage(amount: float, source: String, is_poison: bool) -> 
 		amount *= 0.25 / counter_level("antidote")
 	if source == "boss" and has_counter("shield"):
 		var level := counter_level("shield")
-		var parry_chance := minf(0.25 + 0.1 * (level - 1), 0.6)
+		var parry_chance := minf(0.2 + 0.08 * (level - 1), 0.5)
 		if randf() < parry_chance:
 			Effects.spawn_text(get_parent(), global_position + Vector3(0, 2.5, 0), "PARRY!", Color(0.5, 0.7, 1.0))
 			var boss := _get_boss()
 			if boss:
 				boss.stun(0.8)
 			return 0.0
-		amount *= maxf(0.7 - 0.1 * (level - 1), 0.4)
+		amount *= maxf(0.8 - 0.1 * (level - 1), 0.5)
 	return amount
 
 

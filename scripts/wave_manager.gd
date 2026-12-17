@@ -7,8 +7,6 @@ extends Node
 ## Sent every time a wave enters the arena. index starts at 0.
 signal wave_sent(index: int, total: int)
 
-## Where the hordes come in (the two gates in the south wall).
-const GATES: Array[Vector3] = [Vector3(-4.5, 0.0, 7.0), Vector3(4.5, 0.0, 7.0)]
 ## Minimum seconds between two waves (so they don't all arrive at once).
 const MIN_TIME_BETWEEN_WAVES := 1.5
 
@@ -44,12 +42,16 @@ func send_next_wave() -> void:
 	if not running or not has_more_waves():
 		return
 	var wave: Dictionary = waves[next_wave_index]
-	var gate_index := 0
+	# Packs are spread over the gates (Arena.GATES), starting at a random one,
+	# so the hero gets attacked from several sides at once.
+	var gate_index := randi() % Arena.GATES.size()
 	for troop_type in wave:
 		for pack in wave[troop_type]:
-			var gate := GATES[gate_index % GATES.size()]
+			var gate: Vector3 = Arena.GATES[gate_index % Arena.GATES.size()]
 			gate_index += 1
-			_boss.spawn_troops(troop_type, gate + Vector3(randf_range(-1.5, 1.5), 0.0, randf_range(-0.5, 0.0)))
+			# Move the pack a little into the arena so it doesn't start inside the wall.
+			var inward := -gate.normalized() * 1.5
+			_boss.spawn_troops(troop_type, gate + inward + Vector3(randf_range(-1.5, 1.5), 0.0, randf_range(-1.5, 1.5)))
 	next_wave_index += 1
 	_time_since_last_wave = 0.0
 	wave_sent.emit(next_wave_index - 1, waves.size())

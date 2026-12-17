@@ -40,7 +40,7 @@ const ALL := [
 	{"id": "dark_pact", "title": "Dark Pact", "text": "Mana refills {v}% faster in the boss fight.", "rarity": "common", "stat": "mana_regen", "value": 20, "max": 4},
 	{"id": "cheap_labor", "title": "Cheap Labor", "text": "All troops cost {v}% less mana.", "rarity": "common", "stat": "troop_cost", "value": 8, "max": 4},
 	# ---------------------------------------------------------------- Troops (common)
-	{"id": "imp_nest", "title": "Imp Nest", "text": "Each imp pack brings +{v} imp.", "rarity": "common", "stat": "imp_count", "value": 1, "max": 3},
+	{"id": "imp_nest", "title": "Imp Nest", "text": "Each imp pack brings +{v} imps.", "rarity": "common", "stat": "imp_count", "value": 2, "max": 3},
 	{"id": "imp_claws", "title": "Imp Claws", "text": "Imps deal +{v}% damage.", "rarity": "common", "stat": "imp_damage", "value": 20, "max": 4},
 	{"id": "imp_hide", "title": "Leathery Imps", "text": "Imps get +{v}% health.", "rarity": "common", "stat": "imp_health", "value": 25, "max": 4},
 	{"id": "venom", "title": "Potent Venom", "text": "Minion poison +{v}%.", "rarity": "common", "stat": "minion_poison", "value": 25, "max": 4},
@@ -55,7 +55,7 @@ const ALL := [
 	{"id": "bloodlust", "title": "Bloodlust", "text": "ALL troops deal +{v}% damage.", "rarity": "rare", "stat": "troop_damage", "value": 15, "max": 3},
 	{"id": "war_drums", "title": "War Drums", "text": "ALL troops move {v}% faster.", "rarity": "rare", "stat": "troop_speed", "value": 15, "max": 2},
 	{"id": "extra_wave", "title": "Endless Hordes", "text": "+{v} extra wave in the planning menu.", "rarity": "rare", "stat": "wave_count", "value": 1, "max": 2},
-	{"id": "imp_swarm", "title": "Imp Swarm", "text": "Each imp pack brings +{v} imps.", "rarity": "rare", "stat": "imp_count", "value": 2, "max": 1},
+	{"id": "imp_swarm", "title": "Imp Swarm", "text": "Each imp pack brings +{v} imps.", "rarity": "rare", "stat": "imp_count", "value": 4, "max": 1},
 	{"id": "brute_lord", "title": "Brute Lord", "text": "Brutes cost {v}% less mana.", "rarity": "rare", "stat": "brute_cost", "value": 25, "max": 1},
 	{"id": "vampiric_slam", "title": "Vampiric Slam", "text": "Your slam heals you for {v}% of its damage.", "rarity": "rare", "stat": "slam_lifesteal", "value": 25, "max": 2},
 	{"id": "exploding_imps", "title": "Exploding Imps", "text": "Imps explode when they die ({v} damage).", "rarity": "rare", "stat": "imp_explode", "value": 15, "max": 2},

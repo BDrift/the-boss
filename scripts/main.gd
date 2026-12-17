@@ -22,7 +22,7 @@ const HERO_SCENE := preload("res://scenes/hero.tscn")
 ## Fraction of the boss's max health restored between rounds.
 @export var heal_between_rounds: float = 0.3
 ## Extra mana to spend for every round after the first.
-@export var mana_per_round: float = 25.0
+@export var mana_per_round: float = 45.0
 
 var round_number: int = 0
 var phase: Phase = Phase.PLANNING
@@ -44,6 +44,9 @@ var rerolls_left: int = 0
 @onready var game_over_screen = $GameOverScreen
 
 var _base_max_mana: float = 0.0
+# Only used for the balance log in the output window.
+var _boss_fight_start_time: int = 0
+var _boss_health_at_landing: float = 0.0
 
 
 func _ready() -> void:
@@ -84,6 +87,7 @@ func start_round(number: int) -> void:
 	hero.global_position = Arena.HERO_DOOR
 	hero.face_towards(Vector3.ZERO)
 	hero.setup(round_number, hero_counters)
+	$Camera3D.snap()
 	hero.damaged.connect(_on_hero_damaged)
 	hero.died.connect(_on_hero_died)
 	round_started.emit(round_number, hero)
@@ -99,7 +103,11 @@ func start_round(number: int) -> void:
 
 func _on_plan_confirmed(waves: Array) -> void:
 	get_tree().paused = false
-	print("Waves planned: %s (mana left %d)" % [waves, boss.mana])
+	var troop_count := 0
+	for wave in waves:
+		for troop_type in wave:
+			troop_count += wave[troop_type] * boss.get_pack_size(troop_type)
+	print("Waves planned: %s = %d troops (mana left %d)" % [waves, troop_count, boss.mana])
 	_set_phase(Phase.HORDES)
 	hero.active = true
 	wave_manager.start(waves, boss)
@@ -134,6 +142,8 @@ func jump_in(target: Vector3) -> void:
 
 
 func _on_boss_landed() -> void:
+	_boss_fight_start_time = Time.get_ticks_msec()
+	_boss_health_at_landing = boss.health
 	print("Boss jumped in. Hero health left: %d / %d" % [hero.health, hero.max_health] if is_instance_valid(hero) else "")
 
 
@@ -167,6 +177,10 @@ func _on_hero_died(_unit: Unit) -> void:
 		hero_counters[counter] = hero_counters.get(counter, 0) + 1
 		learn_message = HeroCounters.learn_message(top_source, counter, hero_counters[counter])
 	print("Round %d won. Damage to hero: %s -> learned %s" % [round_number, damage_tracker.totals, counter])
+	if _boss_fight_start_time > 0:
+		print("  Boss fight: %.1f s (game time), boss lost %d health" % [
+			(Time.get_ticks_msec() - _boss_fight_start_time) / 1000.0 * Engine.time_scale, _boss_health_at_landing - boss.health])
+	_boss_fight_start_time = 0
 
 	get_tree().paused = true
 	round_screen.show_round_end(round_number, damage_tracker.totals, top_source, counter, learn_message, roll_upgrades(), boss)

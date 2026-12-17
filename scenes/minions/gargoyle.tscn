@@ -13,14 +13,14 @@ collision_layer = 8
 collision_mask = 1
 motion_mode = 1
 script = ExtResource("1_script")
-max_health = 35.0
+max_health = 20.0
 body_radius = 0.45
 is_flying = true
 minion_type = "gargoyle"
 move_speed = 6.5
-damage = 6.0
+damage = 3.0
 attack_range = 0.5
-attack_cooldown = 0.8
+attack_cooldown = 0.9
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.35, 0)

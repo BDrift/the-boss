@@ -1,6 +1,7 @@
 class_name MinionData
-## The list of minions the boss can send: name, mana cost, how many appear,
-## and which scene to spawn. The fighting stats (health, speed, damage) are set
+## The list of minions the boss can send: name, mana cost, how many appear
+## per pack, and which scene to spawn. Packs are big on purpose: a round
+## should throw 30-40 troops at the hero (Brotato-style hordes). The fighting stats (health, speed, damage) are set
 ## on each minion scene in scenes/minions/ (select the root node, look in the Inspector).
 
 ## The order here is the order of the keys and buttons: 1 = imp, 2 = minion, ...
@@ -10,25 +11,25 @@ const INFO := {
 	"imp": {
 		"name": "Imp",
 		"plural": "Imps",
-		"cost": 15.0,
-		"count": 3,
+		"cost": 12.0,
+		"count": 6,
 		"scene": "res://scenes/minions/imp.tscn",
 		"color": Color(1.0, 0.45, 0.3),
-		"text": "Small and cheap. Comes in groups of 3.",
+		"text": "Small and cheap. Comes in swarms of 6.",
 	},
 	"minion": {
 		"name": "Minion",
 		"plural": "Minions",
-		"cost": 20.0,
-		"count": 1,
+		"cost": 15.0,
+		"count": 3,
 		"scene": "res://scenes/minions/minion.tscn",
 		"color": Color(0.55, 0.95, 0.35),
-		"text": "Medium. Poison claws hurt over time.",
+		"text": "Medium, comes in groups of 3. Poison claws hurt over time.",
 	},
 	"brute": {
 		"name": "Brute",
 		"plural": "Brutes",
-		"cost": 50.0,
+		"cost": 25.0,
 		"count": 1,
 		"scene": "res://scenes/minions/brute.tscn",
 		"color": Color(1.0, 0.65, 0.2),
@@ -37,11 +38,11 @@ const INFO := {
 	"gargoyle": {
 		"name": "Gargoyle",
 		"plural": "Gargoyles",
-		"cost": 20.0,
-		"count": 1,
+		"cost": 15.0,
+		"count": 3,
 		"scene": "res://scenes/minions/gargoyle.tscn",
 		"color": Color(0.65, 0.6, 1.0),
-		"text": "Fast and flying. Hard to hit without a bow.",
+		"text": "Fast and flying, comes in groups of 3. Hard to hit without a bow.",
 	},
 }
 

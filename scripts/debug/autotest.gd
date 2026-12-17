@@ -77,8 +77,8 @@ func _on_planning_visibility() -> void:
 	await get_tree().create_timer(0.3, true, false, true).timeout
 	var plan = _game.planning_screen
 	var favor: String = _args.get("favor", "")
-	# Fill the waves until about 30% of the mana is left for the boss fight.
-	var keep: float = _game.boss.max_mana * 0.3
+	# Fill the waves until about 20% of the mana is left for the boss fight.
+	var keep: float = _game.boss.max_mana * 0.2
 	var wave := 0
 	var tries := 0
 	while _game.boss.mana > keep and tries < 50:
@@ -100,10 +100,16 @@ func _watch_hordes() -> void:
 	var hero: Hero = _game.hero
 	if not is_instance_valid(hero) or hero.is_dead:
 		return
-	if _hordes_shot_taken != _game.round_number and get_tree().get_nodes_in_group("minions").size() >= 1:
-		_hordes_shot_taken = _game.round_number
-		await get_tree().create_timer(2.0).timeout
-		take_screenshot("round%d_hordes" % _game.round_number)
+	# Screenshot when the horde has reached the hero (8+ troops close to him).
+	if _hordes_shot_taken != _game.round_number:
+		var close := 0
+		for minion in get_tree().get_nodes_in_group("minions"):
+			if minion.global_position.distance_to(hero.global_position) < 6.0:
+				close += 1
+		if close >= 8:
+			_hordes_shot_taken = _game.round_number
+			await get_tree().create_timer(1.0).timeout
+			take_screenshot("round%d_hordes" % _game.round_number)
 	# Jump in when all waves are dead, or when the hero is badly hurt.
 	var all_done: bool = not _game.wave_manager.has_more_waves() and get_tree().get_nodes_in_group("minions").is_empty()
 	if all_done or hero.health < hero.max_health * 0.35:

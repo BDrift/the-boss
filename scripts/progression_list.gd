@@ -25,7 +25,7 @@ const ALL := [
 	{"id": "demon_hide", "title": "Demon Hide", "text": "Boss max health +{v}%.", "stat": "boss_health", "value": 8, "costs": [15, 30, 50, 80]},
 	{"id": "brutal_strength", "title": "Brutal Strength", "text": "Ground slam damage +{v}%.", "stat": "slam_damage", "value": 8, "costs": [15, 30, 50, 80]},
 	{"id": "dark_legion", "title": "Dark Legion", "text": "ALL troops get +{v}% health.", "stat": "troop_health", "value": 8, "costs": [20, 40, 70]},
-	{"id": "imp_breeder", "title": "Imp Breeder", "text": "Each imp pack brings +{v} imp.", "stat": "imp_count", "value": 1, "costs": [40]},
+	{"id": "imp_breeder", "title": "Imp Breeder", "text": "Each imp pack brings +{v} imps.", "stat": "imp_count", "value": 2, "costs": [40]},
 	{"id": "brute_pact", "title": "Brute Pact", "text": "Brutes cost {v}% less mana.", "stat": "brute_cost", "value": 10, "costs": [25, 50]},
 	{"id": "fire_born", "title": "Fire-Born", "text": "Start every run with the Fire Rain spell (Q).", "stat": "spell_fire_rain", "value": 1, "costs": [60]},
 	{"id": "dread_lord", "title": "Dread Lord", "text": "Start every run with the Fear Roar spell (E).", "stat": "spell_fear_roar", "value": 1, "costs": [60]},

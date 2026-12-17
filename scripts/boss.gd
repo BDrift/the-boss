@@ -22,8 +22,8 @@ signal landed
 @export var move_speed: float = 4.0
 
 @export_group("Ground slam")
-@export var slam_damage: float = 35.0
-@export var slam_radius: float = 3.0
+@export var slam_damage: float = 40.0
+@export var slam_radius: float = 3.3
 ## How far in front of the boss the slam lands.
 @export var slam_reach: float = 2.2
 @export var slam_cooldown: float = 1.6
@@ -37,8 +37,8 @@ signal landed
 
 @export_group("Mana")
 ## Mana to spend in round 1 (it grows every round, see main.gd).
-@export var max_mana: float = 100.0
-@export var mana_regen: float = 6.0  # mana per second, only in the boss fight
+@export var max_mana: float = 150.0
+@export var mana_regen: float = 4.0  # mana per second, only in the boss fight
 
 @export_group("Spells")
 @export var fire_rain_damage_per_second: float = 30.0
@@ -360,9 +360,12 @@ func spawn_troops(minion_type: String, center: Vector3) -> Array[Minion]:
 	var info: Dictionary = MinionData.INFO[minion_type]
 	var scene: PackedScene = load(info["scene"])
 	var spawned: Array[Minion] = []
-	for i in get_pack_size(minion_type):
+	var count := get_pack_size(minion_type)
+	# Bigger packs spread out over a bigger circle.
+	var spread := 0.8 + 0.35 * sqrt(float(count))
+	for i in count:
 		var minion: Minion = scene.instantiate()
-		var offset := Vector3(randf_range(-1.0, 1.0), 0.0, randf_range(-1.0, 1.0))
+		var offset := Vector3(randf_range(-spread, spread), 0.0, randf_range(-spread, spread))
 		_units_parent.add_child(minion)
 		minion.global_position = Arena.clamp_position(center + offset)
 		minion.apply_boss_bonuses(self)

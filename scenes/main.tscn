@@ -1,7 +1,7 @@
 [gd_scene format=3]
 
 [ext_resource type="Script" path="res://scripts/main.gd" id="1_main"]
-[ext_resource type="PackedScene" path="res://scenes/dungeon_arena.tscn" id="2_arena"]
+[ext_resource type="PackedScene" path="res://scenes/arena.tscn" id="2_arena"]
 [ext_resource type="PackedScene" path="res://scenes/boss.tscn" id="3_boss"]
 [ext_resource type="Script" path="res://scripts/wave_manager.gd" id="4_waves"]
 [ext_resource type="PackedScene" path="res://scenes/ui/hud.tscn" id="5_hud"]
@@ -9,6 +9,7 @@
 [ext_resource type="PackedScene" path="res://scenes/ui/round_screen.tscn" id="7_round"]
 [ext_resource type="PackedScene" path="res://scenes/ui/game_over_screen.tscn" id="8_gameover"]
 [ext_resource type="PackedScene" path="res://scenes/ui/pause_menu.tscn" id="9_pause"]
+[ext_resource type="Script" path="res://scripts/camera_rig.gd" id="10_camera"]
 
 [sub_resource type="Environment" id="env"]
 background_mode = 1
@@ -60,11 +61,12 @@ transform = Transform3D(0.866, -0.354, 0.354, 0, 0.707, 0.707, -0.5, -0.612, 0.6
 light_color = Color(0.72, 0.68, 0.82, 1)
 light_energy = 0.75
 shadow_enabled = true
-directional_shadow_max_distance = 60.0
+directional_shadow_max_distance = 45.0
 
 [node name="Camera3D" type="Camera3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 0.5749, 0.8182, 0, -0.8182, 0.5749, 0, 14.8, 10.8)
 fov = 50.0
+script = ExtResource("10_camera")
 
 [node name="Arena" parent="." instance=ExtResource("2_arena")]
 

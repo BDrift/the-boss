@@ -13,14 +13,14 @@ collision_layer = 8
 collision_mask = 1
 motion_mode = 1
 script = ExtResource("1_script")
-max_health = 300.0
+max_health = 220.0
 body_radius = 1.1
 is_large = true
 minion_type = "brute"
-move_speed = 2.0
-damage = 18.0
+move_speed = 2.4
+damage = 14.0
 attack_range = 0.6
-attack_cooldown = 1.8
+attack_cooldown = 1.6
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.4, 0)
