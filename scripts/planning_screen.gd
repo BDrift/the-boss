@@ -18,7 +18,7 @@ const BASE_WAVE_COUNT := 3
 
 var waves: Array = []
 var wave_count: int = BASE_WAVE_COUNT
-var _boss: Boss
+var _boss
 var _wave_labels: Array[RichTextLabel] = []
 var _add_buttons: Array = []  # One Array[Button] per wave.
 
@@ -29,7 +29,7 @@ func _ready() -> void:
 
 
 ## Opens the menu for a new round.
-func open(round_number: int, hero: Hero, boss: Boss) -> void:
+func open(round_number: int, hero, boss) -> void:
 	_boss = boss
 	title_label.text = "Round %d - Plan your hordes" % round_number
 	hero_label.text = _hero_text(hero)
@@ -44,7 +44,7 @@ func open(round_number: int, hero: Hero, boss: Boss) -> void:
 
 ## Adds one pack of a troop type to a wave, if there is enough mana.
 func add_to_wave(wave_index: int, troop_type: String) -> bool:
-	var cost := _boss.get_minion_cost(troop_type)
+	var cost: float = _boss.get_minion_cost(troop_type)
 	if _boss.mana < cost:
 		return false
 	_boss.mana -= cost
@@ -128,7 +128,7 @@ func _refresh() -> void:
 			var troop_type: String = MinionData.ORDER[j]
 			var info: Dictionary = MinionData.INFO[troop_type]
 			var button: Button = _add_buttons[i][j]
-			var cost := _boss.get_minion_cost(troop_type)
+			var cost: float = _boss.get_minion_cost(troop_type)
 			var units: int = _boss.get_pack_size(troop_type)
 			button.text = "+ %s%s  (%d)" % ["%d " % units if units > 1 else "", info["plural"] if units > 1 else info["name"], cost]
 			button.disabled = _boss.mana < cost
@@ -136,7 +136,7 @@ func _refresh() -> void:
 	start_button.text = "Release the hordes!" if anything else "Skip hordes and jump in yourself"
 
 
-func _hero_text(hero: Hero) -> String:
+func _hero_text(hero) -> String:
 	var text := "[b]The hero[/b]   Health: %d   Damage: %.0f   Dodge: %d%%\n" % [hero.max_health, hero.damage, hero.dodge_chance * 100]
 	if hero.counters.is_empty():
 		text += "He has not learned anything yet."
