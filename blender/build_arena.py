@@ -21,17 +21,17 @@ from lib import box, cylinder, ellipsoid, mat, tri_sheet, tube  # noqa: E402
 lib.reset()
 rnd = random.Random(2026)
 
-STONES = [mat("FloorStoneA", (0.26, 0.23, 0.24), 0.9), mat("FloorStoneB", (0.3, 0.27, 0.27), 0.9),
-          mat("FloorStoneC", (0.22, 0.2, 0.22), 0.9)]
-WALL = [mat("WallStoneA", (0.2, 0.18, 0.21), 0.92), mat("WallStoneB", (0.25, 0.22, 0.24), 0.92)]
-DARK = mat("DarkStone", (0.1, 0.09, 0.1), 0.9)
-CLIFF = mat("CliffRock", (0.13, 0.1, 0.1), 0.95)
-MAGMA = mat("Magma", (1.0, 0.25, 0.02), 0.5, emit=(1.0, 0.2, 0.01), emit_strength=1.8)
-RUNE = mat("RuneGlow", (1.0, 0.1, 0.05), 0.4, emit=(1.0, 0.06, 0.02), emit_strength=4.0)
-COALS = mat("Coals", (1.0, 0.4, 0.05), 0.5, emit=(1.0, 0.35, 0.02), emit_strength=4.0)
+STONES = [mat("FloorStoneA", (0.1, 0.085, 0.09), 0.9), mat("FloorStoneB", (0.12, 0.1, 0.1), 0.9),
+          mat("FloorStoneC", (0.08, 0.07, 0.08), 0.9)]
+WALL = [mat("WallStoneA", (0.09, 0.08, 0.095), 0.92), mat("WallStoneB", (0.12, 0.1, 0.11), 0.92)]
+DARK = mat("DarkStone", (0.04, 0.035, 0.04), 0.9)
+CLIFF = mat("CliffRock", (0.07, 0.05, 0.05), 0.95)
+MAGMA = mat("Magma", (1.0, 0.25, 0.02), 0.5, emit=(1.0, 0.25, 0.02), emit_strength=0.9)
+RUNE = mat("RuneGlow", (0.8, 0.06, 0.03), 0.4, emit=(1.0, 0.06, 0.02), emit_strength=1.5)
+COALS = mat("Coals", (1.0, 0.4, 0.05), 0.5, emit=(1.0, 0.35, 0.02), emit_strength=1.5)
 IRON = mat("ArenaIron", (0.12, 0.11, 0.12), 0.5, metal=0.8)
 WOOD = mat("DoorWood", (0.16, 0.09, 0.05), 0.85)
-BONE = mat("ArenaBone", (0.7, 0.64, 0.52), 0.6)
+BONE = mat("ArenaBone", (0.45, 0.4, 0.32), 0.6)
 BANNER = mat("Banner", (0.35, 0.02, 0.03), 0.85)
 GOLD = mat("ArenaGold", (0.8, 0.55, 0.15), 0.35, metal=1.0)
 DOORWAY = mat("Doorway", (0.02, 0.01, 0.01), 1.0, emit=(0.4, 0.03, 0.0), emit_strength=0.6)
@@ -71,12 +71,10 @@ for ix in range(-8, 8):
         if math.hypot(cx, cz - 0.3) < 3.4:
             continue  # summoning circle goes here
         fd = fissure_dist(cx, cz)
-        if fd < 0.45:
-            continue  # broken tile: the lava shows through
         h = 0.18 + rnd.uniform(-0.02, 0.03)
         m = rnd.choice(STONES)
         rot = (rnd.uniform(-0.015, 0.015), rnd.uniform(-0.015, 0.015), rnd.uniform(-0.03, 0.03))
-        if fd < 1.3 or rnd.random() < 0.06:
+        if fd < 0.9 or rnd.random() < 0.05:
             # Cracked tile: two tilted halves with a gap.
             for k in (-1, 1):
                 box("Tile", G(cx + k * TILE * 0.245, -h / 2 - 0.02, cz), (TILE * 0.44, TILE - 0.1, h), m,
@@ -88,7 +86,7 @@ for ix in range(-8, 8):
 box("Grout", G(0, -0.2, 0), (25.0, 17.8, 0.05), DARK)
 for line in FISSURES:
     pts = [G(x, -0.15, z) for x, z in line]
-    tube("Fissure", pts, [0.75] * len(pts), MAGMA, sides=6, flat=0.08)
+    tube("Fissure", pts, [0.3] * len(pts), MAGMA, sides=6, flat=0.08)
 
 # Summoning circle: raised disc with glowing runes and a pentagram.
 cylinder("CircleDisc", G(0, -0.06, 0.3), 3.35, 3.35, 0.16, STONES[2], segs=48)
