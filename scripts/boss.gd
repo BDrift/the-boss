@@ -17,6 +17,8 @@ signal mana_changed(current: float, maximum: float)
 signal slam_started(center: Vector3, radius: float)
 ## Sent when the boss lands in the arena after jumping in.
 signal landed
+## Sent when the rage meter changes (0 - 100).
+signal rage_changed(current: float)
 
 @export_group("Movement")
 @export var move_speed: float = 4.0
@@ -39,6 +41,34 @@ signal landed
 ## Mana to spend in round 1 (it grows every round, see main.gd).
 @export var max_mana: float = 150.0
 @export var mana_regen: float = 4.0  # mana per second, only in the boss fight
+
+@export_group("Rage")
+## The rage meter (0 - 100) fills while the hordes fight, and makes the boss
+## stronger when he jumps in. It fills from:
+## Rage for every 1 % of the hero's health the troops take away.
+@export var rage_per_hero_damage_percent: float = 1.0
+## Rage for every troop that dies (they die for you...).
+@export var rage_per_troop_death: float = 0.3
+## Rage for every brute that dies (on top of rage_per_troop_death).
+@export var rage_per_brute_death: float = 3.0
+## Rage per second while the hero is surrounded (surround_count troops close to him).
+@export var rage_surrounded_per_second: float = 3.0
+@export var surround_count: int = 6
+## With FULL rage: the landing does this much extra damage (1.0 = double).
+@export var rage_landing_bonus: float = 1.0
+## With FULL rage: the boss is enraged this many seconds after landing.
+@export var enrage_max_seconds: float = 12.0
+## While enraged (at full rage): slam damage bonus (0.5 = +50 %).
+@export var enrage_slam_bonus: float = 0.5
+## While enraged (at full rage): slam cooldown is this much shorter (0.3 = 30 % faster).
+@export var enrage_cooldown_cut: float = 0.3
+## While enraged (at full rage): move speed bonus.
+@export var enrage_speed_bonus: float = 0.2
+
+@export_group("Rally")
+## When the boss lands, the troops that are still alive fight harder:
+@export var rally_damage_bonus: float = 0.25
+@export var rally_speed_bonus: float = 0.15
 
 @export_group("Spells")
 @export var fire_rain_damage_per_second: float = 30.0
@@ -66,6 +96,12 @@ var controlled_by_ai: bool = false
 var ai_move_input: Vector2 = Vector2.ZERO
 
 var spell_cooldowns: Dictionary = {"fire_rain": 0.0, "fear_roar": 0.0}
+## The rage meter, 0 - 100 (see the "Rage" group above).
+var rage: float = 0.0
+## Seconds of enrage left, and how strong it is (0 - 1, from the rage at landing).
+var enrage_left: float = 0.0
+var enrage_power: float = 0.0
+var _enrage_spark_timer: float = 0.0
 var _slam_cooldown_left: float = 0.0
 var _stun_left: float = 0.0
 var _is_slamming: bool = false
@@ -117,10 +153,40 @@ func add_upgrade(upgrade: Dictionary) -> void:
 
 
 # Effective values (base value + upgrades).
-func get_slam_damage() -> float: return slam_damage * mult("slam_damage")
+func get_slam_damage() -> float: return slam_damage * mult("slam_damage") * (1.0 + enrage_slam_bonus * enrage_factor())
 func get_slam_radius() -> float: return slam_radius * mult("slam_radius")
-func get_slam_cooldown() -> float: return slam_cooldown * maxf(1.0 - bonus("slam_cooldown") / 100.0, 0.3)
-func get_move_speed() -> float: return move_speed * mult("boss_speed")
+func get_slam_cooldown() -> float: return slam_cooldown * maxf(1.0 - bonus("slam_cooldown") / 100.0, 0.3) * (1.0 - enrage_cooldown_cut * enrage_factor())
+func get_move_speed() -> float: return move_speed * mult("boss_speed") * (1.0 + enrage_speed_bonus * enrage_factor())
+
+
+# ---------------------------------------------------------------- Rage
+
+## How enraged the boss is right now: 0 = not at all, 1 = full rage.
+func enrage_factor() -> float:
+	return enrage_power if enrage_left > 0.0 else 0.0
+
+
+## Adds rage (only while the boss waits outside; the hordes build it up).
+func add_rage(amount: float) -> void:
+	if in_arena or amount <= 0.0:
+		return
+	rage = clampf(rage + amount, 0.0, 100.0)
+	rage_changed.emit(rage)
+
+
+func _update_enrage(delta: float) -> void:
+	if enrage_left <= 0.0:
+		return
+	enrage_left = maxf(enrage_left - delta, 0.0)
+	# The meter drains while the enrage lasts.
+	rage = 100.0 * enrage_power * enrage_left / maxf(enrage_max_seconds * enrage_power, 0.01)
+	rage_changed.emit(rage)
+	_enrage_spark_timer -= delta
+	if _enrage_spark_timer <= 0.0:
+		_enrage_spark_timer = 0.25
+		Effects.spawn_sparks(_units_parent, global_position + Vector3(0, 2.0, 0), Color(1, 0.15, 0.05), 6, 3.0, 0.12)
+	if enrage_left <= 0.0:
+		Effects.spawn_text(_units_parent, global_position + Vector3(0, 4.5, 0), "rage fades", Color(0.8, 0.5, 0.4), 40)
 
 
 # ---------------------------------------------------------------- Every frame
@@ -129,6 +195,7 @@ func _physics_process(delta: float) -> void:
 	if is_dead or not in_arena:
 		return
 	update_status_effects(delta)
+	_update_enrage(delta)
 
 	# Mana refills slowly during the boss fight.
 	if mana < max_mana:
@@ -183,6 +250,10 @@ func leave_arena() -> void:
 	collision_layer = 0
 	velocity = Vector3.ZERO
 	_second_wind_used = false
+	rage = 0.0
+	enrage_left = 0.0
+	enrage_power = 0.0
+	rage_changed.emit(rage)
 	for spell in spell_cooldowns:
 		spell_cooldowns[spell] = 0.0
 
@@ -209,7 +280,14 @@ func jump_in(target: Vector3) -> void:
 	if model:
 		model.scale = Vector3(1.25, 0.7, 1.25)
 		model.create_tween().tween_property(model, "scale", Vector3.ONE, 0.3)
-	_damage_heroes_in_circle(target, landing_radius, landing_damage * mult("landing_damage"))
+	# Rage: a harder landing, then the boss is enraged for a while.
+	var power := rage / 100.0
+	_damage_heroes_in_circle(target, landing_radius * (1.0 + 0.25 * power),
+		landing_damage * mult("landing_damage") * (1.0 + rage_landing_bonus * power))
+	if power > 0.05:
+		enrage_power = power
+		enrage_left = enrage_max_seconds * power
+		Effects.spawn_text(_units_parent, target + Vector3(0, 7.5, 0), "ENRAGED! (%d%%)" % roundi(rage), Color(1, 0.15, 0.1), 70)
 	landed.emit()
 
 
@@ -375,7 +453,9 @@ func spawn_troops(minion_type: String, center: Vector3) -> Array[Minion]:
 	return spawned
 
 
-func _on_troop_died(_unit: Unit) -> void:
+func _on_troop_died(unit: Unit) -> void:
+	# Troops dying during the hordes make the boss angrier.
+	add_rage(rage_per_troop_death + (rage_per_brute_death if unit.is_large else 0.0))
 	# Soul Harvest upgrade: dying troops give mana.
 	if bonus("mana_per_death") > 0.0:
 		mana = minf(mana + bonus("mana_per_death"), max_mana)

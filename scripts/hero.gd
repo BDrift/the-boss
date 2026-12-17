@@ -26,7 +26,7 @@ extends Unit
 @export_group("Scaling per round")
 ## Extra health for every round after the first (a fixed amount, not %,
 ## so late rounds don't explode). Round 5 = base_health + 4 * health_per_round.
-@export var health_per_round: float = 130.0
+@export var health_per_round: float = 145.0
 ## Extra damage for every round after the first.
 @export var damage_per_round: float = 2.5
 
@@ -51,6 +51,7 @@ var _spin_cooldown_left: float = 1.0
 var _bow_cooldown_left: float = 0.5
 var _time: float = 0.0
 var _fear_time_left: float = 0.0
+var _stagger_left: float = 0.0
 var _fear_from: Vector3 = Vector3.ZERO
 
 ## Nodes inside the model that are shown when the hero has a counter
@@ -123,6 +124,14 @@ func _physics_process(delta: float) -> void:
 	if _dodge_time_left > 0.0:
 		_dodge_time_left -= delta
 		velocity = _dodge_dir * dodge_speed
+		move_and_slide()
+		global_position = Arena.clamp_position(global_position, body_radius)
+		return
+
+	# Staggered (a brute hit him hard): he is pushed back and can't attack for a moment.
+	if _stagger_left > 0.0:
+		_stagger_left -= delta
+		velocity = consume_knockback(delta)
 		move_and_slide()
 		global_position = Arena.clamp_position(global_position, body_radius)
 		return
@@ -304,6 +313,15 @@ func fear(from: Vector3, duration: float) -> void:
 	_fear_time_left = duration
 	_dodge_time_left = 0.0
 	Effects.spawn_text(get_parent(), global_position + Vector3(0, 2.5, 0), "FEAR!", Color(0.8, 0.5, 1.0), 56)
+
+
+# ---------------------------------------------------------------- Stagger
+
+## Stops the hero from moving and attacking for "duration" seconds (brute hits).
+func stagger(duration: float) -> void:
+	if _stagger_left <= 0.0:
+		Effects.spawn_text(get_parent(), global_position + Vector3(0, 2.3, 0), "staggered", Color(1, 0.7, 0.3), 36)
+	_stagger_left = maxf(_stagger_left, duration)
 
 
 # ---------------------------------------------------------------- Dodging

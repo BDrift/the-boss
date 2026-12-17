@@ -20,6 +20,7 @@ move_speed = 4.6
 damage = 2.0
 attack_range = 0.6
 attack_cooldown = 1.0
+swarm_bonus_per_ally = 0.12
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.55, 0)

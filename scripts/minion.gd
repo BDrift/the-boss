@@ -6,6 +6,13 @@ extends Unit
 ##
 ## Behaviour: walk (or fly) towards the hero, attack him when close enough.
 ## Minions push gently away from each other so they don't stack on one spot.
+##
+## Each troop type has its own ROLE (set with the "Role" numbers in the Inspector):
+## - Imp:      SWARM - hits harder the more imps are around it.
+## - Minion:   GUARD - troops near a minion take less damage.
+## - Brute:    BRUISER - its hits knock the hero away and stagger him.
+## - Gargoyle: DIVER - circles the hero in the air and dives in for big hits.
+## A role is switched off when its numbers are 0.
 
 ## Must match a key in MinionData.INFO ("imp", "minion", "brute", "gargoyle").
 ## Damage the minion deals is reported to the hero under this name.
@@ -21,14 +28,49 @@ extends Unit
 @export var poison_dps: float = 0.0
 @export var poison_duration: float = 0.0
 
+@export_group("Role: Swarm (imp)")
+## Extra damage for every other imp close by (0.12 = +12 % per imp).
+@export var swarm_bonus_per_ally: float = 0.0
+## The swarm bonus never goes above this (1.0 = +100 %, double damage).
+@export var swarm_bonus_max: float = 1.0
+@export var swarm_radius: float = 2.5
+
+@export_group("Role: Guard (minion)")
+## Troops within this distance of a guard take less damage (0 = not a guard).
+@export var guard_radius: float = 0.0
+## How much less damage the protected troops take (0.25 = 25 % less).
+@export var guard_damage_reduction: float = 0.25
+
+@export_group("Role: Bruiser (brute)")
+## How hard each hit pushes the hero away (0 = no push).
+@export var hit_knockback: float = 0.0
+## How long the hero can't attack after being hit (seconds).
+@export var hit_stagger: float = 0.0
+
+@export_group("Role: Diver (gargoyle)")
+## Seconds between dives (0 = no dives, attacks normally).
+@export var dive_cooldown: float = 0.0
+## A dive hits this many times harder than a normal attack.
+@export var dive_damage_mult: float = 2.5
+@export var dive_speed: float = 15.0
+## How far from the hero it circles while waiting for the next dive.
+@export var circle_distance: float = 4.5
+
+## True after the boss has jumped in: surviving troops fight harder (see rally()).
+var rallied: bool = false
+
 var _attack_cooldown_left: float = 0.0
+var _dive_cooldown_left: float = 0.0
 var _boss: Boss
+var _circle_dir: float = 1.0
 
 
 func _ready() -> void:
 	super()
 	add_to_group("minions")
 	_attack_cooldown_left = randf_range(0.0, attack_cooldown)
+	_dive_cooldown_left = randf_range(0.5, dive_cooldown)
+	_circle_dir = 1.0 if randf() < 0.5 else -1.0
 
 
 ## Called by the boss right after summoning, to apply upgrades the boss has picked.
@@ -41,20 +83,37 @@ func apply_boss_bonuses(boss: Boss) -> void:
 	poison_dps *= boss.mult("minion_poison")
 
 
+## Called when the boss lands: the troops that are still alive cheer and fight harder.
+func rally(damage_bonus: float, speed_bonus: float) -> void:
+	if rallied or is_dead:
+		return
+	rallied = true
+	damage *= 1.0 + damage_bonus
+	move_speed *= 1.0 + speed_bonus
+	if model:
+		var tween := model.create_tween()
+		tween.tween_property(model, "scale", Vector3(1.2, 1.2, 1.2), 0.12)
+		tween.tween_property(model, "scale", Vector3.ONE, 0.2)
+
+
 func _physics_process(delta: float) -> void:
 	if is_dead:
 		return
 	update_status_effects(delta)
 	_attack_cooldown_left = maxf(_attack_cooldown_left - delta, 0.0)
 
+	_dive_cooldown_left = maxf(_dive_cooldown_left - delta, 0.0)
+
 	var hero := get_tree().get_first_node_in_group("hero") as Unit
 	var desired := Vector3.ZERO
 	if hero != null and not hero.is_dead:
 		face_towards(hero.global_position)
-		if edge_distance_to(hero) > attack_range:
+		if dive_cooldown > 0.0:
+			desired = _diver_movement(hero)
+		elif edge_distance_to(hero) > attack_range:
 			desired = (hero.global_position - global_position)
 			desired.y = 0.0
-			desired = desired.normalized() * move_speed
+			desired = desired.normalized() * move_speed * (1.0 - slow_amount)
 		elif _attack_cooldown_left <= 0.0:
 			_attack(hero)
 
@@ -63,15 +122,66 @@ func _physics_process(delta: float) -> void:
 	global_position = Arena.clamp_position(global_position, body_radius)
 
 
-func _attack(hero: Unit) -> void:
+func _attack(hero: Unit, damage_mult: float = 1.0) -> void:
 	_attack_cooldown_left = attack_cooldown
-	hero.take_damage(damage, minion_type)
+	hero.take_damage(damage * damage_mult * _swarm_multiplier(), minion_type)
 	if poison_dps > 0.0:
 		hero.apply_poison(poison_dps, poison_duration, minion_type)
 	# Crippling Blows upgrade: brute hits slow the hero.
 	if minion_type == "brute" and _boss and _boss.bonus("brute_slow") > 0.0:
 		hero.apply_slow(_boss.bonus("brute_slow") / 100.0, 2.0)
+	# Bruiser role: knock the hero away and stagger him.
+	if hit_knockback > 0.0:
+		var away := hero.global_position - global_position
+		away.y = 0.0
+		hero.apply_knockback(away.normalized() * hit_knockback)
+		if hero is Hero and hit_stagger > 0.0:
+			(hero as Hero).stagger(hit_stagger)
 	play_attack_animation(0.15)
+
+
+## Swarm role: +X % damage for every other imp close by.
+func _swarm_multiplier() -> float:
+	if swarm_bonus_per_ally <= 0.0:
+		return 1.0
+	var allies := 0
+	for other in get_tree().get_nodes_in_group("minions"):
+		var m := other as Minion
+		if m != self and not m.is_dead and m.minion_type == minion_type \
+				and m.global_position.distance_to(global_position) < swarm_radius:
+			allies += 1
+	return 1.0 + minf(allies * swarm_bonus_per_ally, swarm_bonus_max)
+
+
+## Diver role: circle the hero at a distance, then dive straight at him.
+func _diver_movement(hero: Unit) -> Vector3:
+	var to_hero := hero.global_position - global_position
+	to_hero.y = 0.0
+	var dist := to_hero.length()
+	var dir := to_hero / maxf(dist, 0.01)
+	if _dive_cooldown_left <= 0.0:
+		# Diving: fast, straight at the hero. Hit him, then fly back up.
+		if edge_distance_to(hero) <= attack_range + 0.2:
+			_attack(hero, dive_damage_mult)
+			_dive_cooldown_left = dive_cooldown
+			apply_knockback(-dir * 8.0)
+			return Vector3.ZERO
+		return dir * dive_speed
+	# Waiting: circle around him, keeping circle_distance away.
+	var side := Vector3(-dir.z, 0.0, dir.x) * _circle_dir
+	var keep := (dist - circle_distance) * 0.8
+	return (side * move_speed * 0.8 + dir * keep).limit_length(move_speed)
+
+
+## Guard role: troops close to a living guard (a Minion) take less damage.
+func _modify_incoming_damage(amount: float, _source: String, _is_poison: bool) -> float:
+	for other in get_tree().get_nodes_in_group("minions"):
+		var guard := other as Minion
+		if guard == self or guard.is_dead or guard.guard_radius <= 0.0:
+			continue
+		if guard.global_position.distance_to(global_position) < guard.guard_radius:
+			return amount * (1.0 - guard.guard_damage_reduction)
+	return amount
 
 
 ## Pushes away from other minions that are too close (flyers only avoid flyers).

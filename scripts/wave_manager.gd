@@ -57,6 +57,16 @@ func send_next_wave() -> void:
 	wave_sent.emit(next_wave_index - 1, waves.size())
 
 
+## Sends every wave that is still waiting, all at once (used when the boss
+## jumps in: the whole army charges with him).
+func send_all_remaining() -> int:
+	var sent := 0
+	while running and has_more_waves():
+		send_next_wave()
+		sent += 1
+	return sent
+
+
 func _process(delta: float) -> void:
 	if not running:
 		return

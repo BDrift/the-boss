@@ -21,6 +21,8 @@ move_speed = 6.5
 damage = 3.0
 attack_range = 0.5
 attack_cooldown = 0.9
+dive_cooldown = 4.0
+dive_damage_mult = 2.5
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.35, 0)

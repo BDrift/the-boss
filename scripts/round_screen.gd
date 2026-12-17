@@ -24,6 +24,21 @@ func _ready() -> void:
 	hide()
 
 
+var _spoils_label: Label
+
+
+## Shows the war spoils line under the damage table (called before show_round_end()).
+func set_spoils(troop_share: float, spoils: float) -> void:
+	if _spoils_label == null:
+		_spoils_label = Label.new()
+		_spoils_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_spoils_label.add_theme_font_size_override("font_size", 18)
+		_spoils_label.add_theme_color_override("font_color", Color(0.55, 0.75, 1.0))
+		breakdown_label.add_sibling(_spoils_label)
+	_spoils_label.text = "War spoils: your troops took %d%% of the hero's health  ->  +%d mana next round" % [
+		roundi(troop_share * 100.0), spoils]
+
+
 func show_round_end(round_number: int, damage_totals: Dictionary, top_source: String,
 		counter: String, learn_message: String, choices: Array, boss: Boss) -> void:
 	title_label.text = "Hero %d defeated!" % round_number

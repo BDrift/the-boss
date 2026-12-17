@@ -23,6 +23,9 @@ const HERO_SCENE := preload("res://scenes/hero.tscn")
 @export var heal_between_rounds: float = 0.3
 ## Extra mana to spend for every round after the first.
 @export var mana_per_round: float = 45.0
+## War spoils: bonus mana next round for how much of the hero's health your
+## TROOPS took away (not the boss). All of it = this much mana.
+@export var war_spoils_max: float = 30.0
 
 var round_number: int = 0
 var phase: Phase = Phase.PLANNING
@@ -33,6 +36,8 @@ var hero: Hero
 var is_game_over: bool = false
 ## Rerolls of the upgrade cards left this run (perk "Fate Weaver").
 var rerolls_left: int = 0
+## Bonus mana for the next round (war spoils).
+var spoils_next_round: float = 0.0
 
 @onready var units: Node3D = $Units
 @onready var boss: Boss = $Units/Boss
@@ -79,8 +84,9 @@ func start_round(number: int) -> void:
 	damage_tracker.reset()
 	boss.leave_arena()
 	# The mana budget grows every round. Upgrades ("War Chest") add to it.
-	boss.max_mana = _base_max_mana + mana_per_round * (number - 1) + boss.bonus("mana_budget")
+	boss.max_mana = _base_max_mana + mana_per_round * (number - 1) + boss.bonus("mana_budget") + spoils_next_round
 	boss.mana = boss.max_mana
+	spoils_next_round = 0.0
 
 	hero = HERO_SCENE.instantiate()
 	units.add_child(hero)
@@ -116,9 +122,17 @@ func _on_plan_confirmed(waves: Array) -> void:
 		jump_in(Vector3(0, 0, 2))
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if phase == Phase.HORDES:
 		landing_marker.global_position = boss.get_mouse_ground_point() if not boss.controlled_by_ai else landing_marker.global_position
+		# Rage: the hero is surrounded by many troops.
+		if is_instance_valid(hero) and not hero.is_dead:
+			var close := 0
+			for minion in get_tree().get_nodes_in_group("minions"):
+				if minion.global_position.distance_to(hero.global_position) < 3.5:
+					close += 1
+			if close >= boss.surround_count:
+				boss.add_rage(boss.rage_surrounded_per_second * delta)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -135,8 +149,12 @@ func _unhandled_input(event: InputEvent) -> void:
 func jump_in(target: Vector3) -> void:
 	if phase != Phase.HORDES:
 		return
-	# Waves that were not sent yet are cancelled (their mana is lost).
+	# Waves that were not sent yet all charge in with the boss.
+	var charged := wave_manager.send_all_remaining()
 	wave_manager.stop()
+	if charged > 0:
+		Effects.spawn_text(units, hero.global_position + Vector3(0, 4, 0), "THE WHOLE HORDE CHARGES!", Color(1, 0.5, 0.2), 64)
+	print("Jumping in with %d rage (%d waiting waves charge in)" % [boss.rage, charged])
 	_set_phase(Phase.BOSS)
 	boss.jump_in(target)
 
@@ -144,6 +162,13 @@ func jump_in(target: Vector3) -> void:
 func _on_boss_landed() -> void:
 	_boss_fight_start_time = Time.get_ticks_msec()
 	_boss_health_at_landing = boss.health
+	# Rally: the troops that are still alive fight harder now that their boss is here.
+	var rallied := 0
+	for minion in get_tree().get_nodes_in_group("minions"):
+		(minion as Minion).rally(boss.rally_damage_bonus, boss.rally_speed_bonus)
+		rallied += 1
+	if rallied > 0:
+		Effects.spawn_text(units, boss.global_position + Vector3(0, 9, 0), "%d TROOPS RALLY!" % rallied, Color(1, 0.8, 0.3), 56)
 	print("Boss jumped in. Hero health left: %d / %d" % [hero.health, hero.max_health] if is_instance_valid(hero) else "")
 
 
@@ -156,6 +181,7 @@ func _on_hero_damaged(amount: float, source: String) -> void:
 func _on_hero_died(_unit: Unit) -> void:
 	if is_game_over:
 		return
+	var hero_max_health := hero.max_health
 	wave_manager.stop()
 	_set_phase(Phase.ROUND_END)
 	# Slow motion on the killing blow, then let the death animation play.
@@ -182,7 +208,17 @@ func _on_hero_died(_unit: Unit) -> void:
 			(Time.get_ticks_msec() - _boss_fight_start_time) / 1000.0 * Engine.time_scale, _boss_health_at_landing - boss.health])
 	_boss_fight_start_time = 0
 
+	# War spoils: bonus mana next round for what your troops did.
+	var troop_damage := 0.0
+	for source in damage_tracker.totals:
+		if source != "boss":
+			troop_damage += damage_tracker.totals[source]
+	var troop_share := clampf(troop_damage / hero_max_health, 0.0, 1.0)
+	spoils_next_round = roundf(troop_share * war_spoils_max)
+	print("  War spoils: troops did %d%% of the hero's health -> +%d mana next round" % [roundi(troop_share * 100.0), spoils_next_round])
+
 	get_tree().paused = true
+	round_screen.set_spoils(troop_share, spoils_next_round)
 	round_screen.show_round_end(round_number, damage_tracker.totals, top_source, counter, learn_message, roll_upgrades(), boss)
 
 

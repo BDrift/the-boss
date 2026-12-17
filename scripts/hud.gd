@@ -19,6 +19,8 @@ var _buttons: Array[Button] = []
 @onready var minion_buttons: HBoxContainer = %MinionButtons
 @onready var phase_label: Label = %PhaseLabel
 @onready var spell_label: Label = %SpellLabel
+@onready var rage_bar: ProgressBar = %RageBar
+@onready var rage_label: Label = %RageLabel
 
 var _game
 
@@ -31,6 +33,8 @@ func setup(game, boss: Boss) -> void:
 	game.wave_manager.wave_sent.connect(func(_i, _n): _update_phase_text())
 	boss.health_changed.connect(_on_boss_health_changed)
 	boss.mana_changed.connect(_on_mana_changed)
+	boss.rage_changed.connect(_on_rage_changed)
+	_on_rage_changed(boss.rage)
 	game.round_started.connect(_on_round_started)
 	_on_boss_health_changed(boss.health, boss.max_health)
 	_on_mana_changed(boss.mana, boss.max_mana)
@@ -85,6 +89,16 @@ func _on_mana_changed(current: float, maximum: float) -> void:
 	mana_bar.max_value = maximum
 	mana_bar.value = current
 	mana_label.text = "Mana  %d / %d" % [floori(current), floori(maximum)]
+
+
+func _on_rage_changed(current: float) -> void:
+	rage_bar.value = current
+	if _boss.enrage_left > 0.0:
+		rage_label.text = "ENRAGED  %ds" % ceili(_boss.enrage_left)
+	elif current >= 100.0:
+		rage_label.text = "Rage  FULL - jump in!"
+	else:
+		rage_label.text = "Rage  %d%%" % floori(current)
 
 
 func _on_hero_health_changed(current: float, maximum: float) -> void:

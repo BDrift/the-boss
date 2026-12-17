@@ -26,7 +26,9 @@ Every round has three phases:
 2. **Hordes.** The waves attack the hero one at a time, from four gates around the arena. A new
    wave comes when the previous one is dead. Press **Space** to send the next wave early.
    **Left click** on the arena to jump in. The camera follows the hero and the horde around him.
-3. **The boss jumps in** and lands with a big slam. The camera now follows the boss. You fight yourself:
+3. **The boss jumps in** and lands with a big slam. The camera now follows the boss. Waves you had not
+   sent yet charge in with you, and the troops that are still alive **rally** (+25% damage, faster).
+   You fight yourself:
 
 | Input | Action |
 |---|---|
@@ -39,12 +41,20 @@ Every round has three phases:
 
 Your troops, from weak to strong:
 
-| Troop | Size | Strength |
+| Troop | Size | Role |
 |---|---|---|
-| **Imp** | Small | Weak and cheap, comes 6 at a time |
-| **Minion** | Medium | Stronger, poison claws (damage over time), comes 3 at a time |
-| **Gargoyle** | Medium, flying | Fast, hard to hit without a bow, comes 3 at a time |
-| **Brute** | Large | Strongest: huge, slow, tough. The hero must fight it first |
+| **Imp** | Small | **Swarm:** weak and cheap, comes 6 at a time. +12% damage for every imp close by (max double) |
+| **Minion** | Medium | **Guard:** comes 3 at a time, poison claws. Troops near a minion take 25% less damage |
+| **Gargoyle** | Medium, flying | **Diver:** comes 3 at a time. Circles the hero and dives in for 2.5x hits. Hard to hit without a bow |
+| **Brute** | Large | **Bruiser:** huge, slow, tough. The hero must fight it first. Its hits knock him away and stagger him |
+
+**Rage.** The red bar under your mana fills while the hordes fight: when your troops hurt the hero, when
+troops die (brutes count extra), and while the hero is surrounded. When you jump in, rage makes the landing
+hit harder (up to double) and makes you **ENRAGED** for up to 12 seconds (harder, faster slams). So the
+better your hordes do, the stronger your own entrance.
+
+**War spoils.** After a round, you get bonus mana for the next round for how much of the hero's health your
+troops (not the boss) took away: up to +30 mana.
 
 A round throws 30-40 troops at the hero in round 1 and 100+ in later rounds. The arena is big
 (about 51 x 35 m, Brotato-sized), so the camera follows the action instead of showing everything.
@@ -177,11 +187,15 @@ Extra notes:
 - Boss stats: open `scenes/boss.tscn`, select the root `Boss`, and change values in the Inspector.
 - Troop stats: `scenes/minions/*.tscn` (Inspector), costs in `scripts/minion_data.gd`.
 - Mana budget per round: select `Main` in `scenes/main.tscn` (`mana_per_round`).
-- Hero stats and how fast he grows each round (a fixed +130 health and +2.5 damage per round, not %),
+- Hero stats and how fast he grows each round (a fixed +145 health and +2.5 damage per round, not %),
   plus his cleave (how wide and far his sword swing hits): `scenes/hero.tscn` (Inspector).
 - Camera (how fast it follows, how much it zooms out during the hordes): select `Camera3D` in
   `scenes/main.tscn`.
 - Counter strength: `scripts/hero.gd` (look for `has_counter`).
+- Troop roles (swarm bonus, guard aura, brute knockback, gargoyle dives): `scenes/minions/*.tscn`, the
+  "Role" groups in the Inspector.
+- Rage and rally: select `Boss` in `scenes/boss.tscn`, groups "Rage" and "Rally".
+- War spoils: select `Main` in `scenes/main.tscn` (`war_spoils_max`).
 - Upgrades: `scripts/upgrade_list.gd`. Permanent perks: `scripts/progression_list.gd`.
 - Spells (damage, cooldowns): select `Boss` in `scenes/boss.tscn`, group "Spells".
 
