@@ -1,0 +1,90 @@
+[gd_scene format=3]
+
+[sub_resource type="StandardMaterial3D" id="mat0"]
+albedo_color = Color(0.35, 0.75, 0.15, 1)
+
+[sub_resource type="SphereMesh" id="mesh0"]
+radius = 0.35
+height = 0.7
+
+[sub_resource type="StandardMaterial3D" id="mat1"]
+albedo_color = Color(0.15, 0.2, 0.1, 1)
+
+[sub_resource type="SphereMesh" id="mesh1"]
+radius = 0.2
+height = 0.4
+
+[sub_resource type="StandardMaterial3D" id="mat2"]
+albedo_color = Color(0.6, 1, 0.2, 1)
+emission_enabled = true
+emission = Color(0.6, 1, 0.2, 1)
+emission_energy_multiplier = 1.5
+
+[sub_resource type="BoxMesh" id="mesh2"]
+size = Vector3(0.15, 0.1, 0.1)
+
+[sub_resource type="BoxMesh" id="mesh3"]
+size = Vector3(0.6, 0.06, 0.06)
+
+[sub_resource type="BoxMesh" id="mesh4"]
+size = Vector3(0.6, 0.06, 0.06)
+
+[sub_resource type="BoxMesh" id="mesh5"]
+size = Vector3(0.6, 0.06, 0.06)
+
+[sub_resource type="BoxMesh" id="mesh6"]
+size = Vector3(0.6, 0.06, 0.06)
+
+[sub_resource type="BoxMesh" id="mesh7"]
+size = Vector3(0.6, 0.06, 0.06)
+
+[sub_resource type="BoxMesh" id="mesh8"]
+size = Vector3(0.6, 0.06, 0.06)
+
+[node name="SpiderModel" type="Node3D"]
+editor_description = "Placeholder spider."
+
+[node name="Body" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.8, 0, 0, 0, 1.2, 0, 0.4, -0.15)
+mesh = SubResource("mesh0")
+surface_material_override/0 = SubResource("mat0")
+
+[node name="Head" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.4, 0.3)
+mesh = SubResource("mesh1")
+surface_material_override/0 = SubResource("mat1")
+
+[node name="Fang" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.3, 0.48)
+mesh = SubResource("mesh2")
+surface_material_override/0 = SubResource("mat2")
+
+[node name="Leg00" type="MeshInstance3D" parent="."]
+transform = Transform3D(0.8754, -0.4082, 0.2588, 0.4226, 0.9063, 0, -0.2346, 0.1094, 0.9659, -0.45, 0.25, -0.25)
+mesh = SubResource("mesh3")
+surface_material_override/0 = SubResource("mat1")
+
+[node name="Leg01" type="MeshInstance3D" parent="."]
+transform = Transform3D(0.9063, -0.4226, 0, 0.4226, 0.9063, 0, 0, 0, 1, -0.45, 0.25, 0)
+mesh = SubResource("mesh4")
+surface_material_override/0 = SubResource("mat1")
+
+[node name="Leg02" type="MeshInstance3D" parent="."]
+transform = Transform3D(0.8754, -0.4082, -0.2588, 0.4226, 0.9063, 0, 0.2346, -0.1094, 0.9659, -0.45, 0.25, 0.25)
+mesh = SubResource("mesh5")
+surface_material_override/0 = SubResource("mat1")
+
+[node name="Leg10" type="MeshInstance3D" parent="."]
+transform = Transform3D(0.8754, 0.4082, -0.2588, -0.4226, 0.9063, 0, 0.2346, 0.1094, 0.9659, 0.45, 0.25, -0.25)
+mesh = SubResource("mesh6")
+surface_material_override/0 = SubResource("mat1")
+
+[node name="Leg11" type="MeshInstance3D" parent="."]
+transform = Transform3D(0.9063, 0.4226, 0, -0.4226, 0.9063, 0, 0, 0, 1, 0.45, 0.25, 0)
+mesh = SubResource("mesh7")
+surface_material_override/0 = SubResource("mat1")
+
+[node name="Leg12" type="MeshInstance3D" parent="."]
+transform = Transform3D(0.8754, 0.4082, 0.2588, -0.4226, 0.9063, 0, -0.2346, -0.1094, 0.9659, 0.45, 0.25, 0.25)
+mesh = SubResource("mesh8")
+surface_material_override/0 = SubResource("mat1")

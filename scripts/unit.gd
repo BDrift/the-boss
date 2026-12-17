@@ -1,0 +1,133 @@
+class_name Unit
+extends CharacterBody3D
+## Base script for everything that has health: the boss, the hero and the minions.
+## boss.gd, hero.gd and minion.gd all start with "extends Unit", so they get
+## health, damage, poison and death handling from here for free.
+##
+## Every unit scene has a child node called "Model". That is ONLY the look
+## (placeholder shapes for now). The logic never cares what is inside it,
+## so you can swap it for your own Blender model.
+
+## Sent every time health goes up or down (used by the health bars).
+signal health_changed(current: float, maximum: float)
+## Sent when this unit takes damage. "source" says who did it, e.g. "skeleton".
+signal damaged(amount: float, source: String)
+## Sent once when health reaches zero.
+signal died(unit: Unit)
+
+@export var max_health: float = 100.0
+## Roughly how "wide" the unit is, used for attack ranges (big boss = big radius).
+@export var body_radius: float = 0.5
+## Flying units can only be hit well by the hero once he has a bow.
+@export var is_flying: bool = false
+## Large units take bonus damage from the hero's hammer.
+@export var is_large: bool = false
+
+var health: float = 0.0
+var is_dead: bool = false
+
+# Poison (damage over time) state.
+var _poison_dps: float = 0.0
+var _poison_time_left: float = 0.0
+var _poison_source: String = ""
+
+## The visual model. Can be anything (placeholder shapes or a .glb import).
+@onready var model: Node3D = get_node_or_null("Model")
+
+
+func _ready() -> void:
+	health = max_health
+
+
+## Call this to hurt the unit. "source" is who did it ("boss", "skeleton", "hero"...).
+## "is_poison" is true when the damage comes from poison ticking.
+func take_damage(amount: float, source: String, is_poison: bool = false) -> void:
+	if is_dead or amount <= 0.0:
+		return
+	amount = _modify_incoming_damage(amount, source, is_poison)
+	if amount <= 0.0:
+		return
+	health = maxf(health - amount, 0.0)
+	damaged.emit(amount, source)
+	health_changed.emit(health, max_health)
+	if not is_poison:
+		_hit_pop()
+	if health <= 0.0:
+		die()
+
+
+## Child scripts can override this to reduce damage (e.g. the hero's shield).
+func _modify_incoming_damage(amount: float, _source: String, _is_poison: bool) -> float:
+	return amount
+
+
+func heal(amount: float) -> void:
+	if is_dead:
+		return
+	health = minf(health + amount, max_health)
+	health_changed.emit(health, max_health)
+
+
+## Puts poison on this unit: it loses "dps" health per second for "duration" seconds.
+func apply_poison(dps: float, duration: float, source: String) -> void:
+	_poison_dps = maxf(_poison_dps, dps)
+	_poison_time_left = maxf(_poison_time_left, duration)
+	_poison_source = source
+
+
+func is_poisoned() -> bool:
+	return _poison_time_left > 0.0
+
+
+## Child scripts call this once per physics frame to make poison tick.
+func update_status_effects(delta: float) -> void:
+	if _poison_time_left > 0.0:
+		_poison_time_left -= delta
+		take_damage(_poison_dps * delta, _poison_source, true)
+		if _poison_time_left <= 0.0:
+			_poison_dps = 0.0
+
+
+func die() -> void:
+	if is_dead:
+		return
+	is_dead = true
+	died.emit(self)
+	_on_death()
+
+
+## What happens visually on death. Default: shrink and disappear.
+func _on_death() -> void:
+	collision_layer = 0
+	collision_mask = 0
+	var tween := create_tween()
+	tween.tween_property(self, "scale", Vector3(0.01, 0.01, 0.01), 0.3)
+	tween.tween_callback(queue_free)
+
+
+## Turns the unit (and its model) to face a point on the ground.
+## Models should face +Z (the default "front" of glTF/.glb files from Blender).
+func face_towards(point: Vector3) -> void:
+	var dir := point - global_position
+	dir.y = 0.0
+	if dir.length_squared() > 0.001:
+		rotation.y = atan2(dir.x, dir.z)
+
+
+## Small "squash" so you can see that the unit got hit.
+func _hit_pop() -> void:
+	if model == null:
+		return
+	model.scale = Vector3(1.15, 0.85, 1.15)
+	var tween := model.create_tween()
+	tween.tween_property(model, "scale", Vector3.ONE, 0.15)
+
+
+## Distance between the edges of two units (not their centers).
+func edge_distance_to(other: Node3D) -> float:
+	var other_radius := 0.5
+	if other is Unit:
+		other_radius = (other as Unit).body_radius
+	var flat := other.global_position - global_position
+	flat.y = 0.0
+	return flat.length() - body_radius - other_radius

@@ -1,0 +1,117 @@
+[gd_scene format=3]
+
+[sub_resource type="StandardMaterial3D" id="mat0"]
+albedo_color = Color(0.2, 0.45, 0.95, 1)
+
+[sub_resource type="CapsuleMesh" id="mesh0"]
+radius = 0.45
+height = 1.6
+
+[sub_resource type="StandardMaterial3D" id="mat1"]
+albedo_color = Color(0.95, 0.8, 0.65, 1)
+
+[sub_resource type="SphereMesh" id="mesh1"]
+radius = 0.3
+height = 0.6
+
+[sub_resource type="StandardMaterial3D" id="mat2"]
+albedo_color = Color(0.75, 0.78, 0.82, 1)
+
+[sub_resource type="CylinderMesh" id="mesh2"]
+top_radius = 0.15
+bottom_radius = 0.33
+height = 0.3
+
+[sub_resource type="BoxMesh" id="mesh3"]
+size = Vector3(0.1, 0.1, 1.0)
+
+[sub_resource type="StandardMaterial3D" id="mat3"]
+albedo_color = Color(1.0, 0.85, 0.2, 1)
+emission_enabled = true
+emission = Color(1.0, 0.85, 0.2, 1)
+emission_energy_multiplier = 1.5
+
+[sub_resource type="BoxMesh" id="mesh4"]
+size = Vector3(0.16, 0.16, 1.6)
+
+[sub_resource type="StandardMaterial3D" id="mat4"]
+albedo_color = Color(0.3, 1.0, 0.4, 1)
+emission_enabled = true
+emission = Color(0.3, 1.0, 0.4, 1)
+emission_energy_multiplier = 2.0
+
+[sub_resource type="SphereMesh" id="mesh5"]
+radius = 0.14
+height = 0.28
+
+[sub_resource type="StandardMaterial3D" id="mat5"]
+albedo_color = Color(0.5, 0.5, 0.55, 1)
+
+[sub_resource type="BoxMesh" id="mesh6"]
+size = Vector3(0.5, 0.35, 0.35)
+
+[sub_resource type="StandardMaterial3D" id="mat6"]
+albedo_color = Color(0.6, 0.4, 0.2, 1)
+
+[sub_resource type="TorusMesh" id="mesh7"]
+inner_radius = 0.45
+outer_radius = 0.55
+
+[sub_resource type="StandardMaterial3D" id="mat7"]
+albedo_color = Color(0.3, 0.5, 1.0, 1)
+
+[sub_resource type="BoxMesh" id="mesh8"]
+size = Vector3(0.12, 0.9, 0.7)
+
+[node name="HeroModel" type="Node3D"]
+editor_description = "Placeholder hero. Children named HolySword, Amulet, Hammer, Bow, Shield are shown when the hero learns that counter. BasicSword hides when he gets the holy sword."
+
+[node name="Body" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.8, 0)
+mesh = SubResource("mesh0")
+surface_material_override/0 = SubResource("mat0")
+
+[node name="Head" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.85, 0)
+mesh = SubResource("mesh1")
+surface_material_override/0 = SubResource("mat1")
+
+[node name="Helmet" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.1, 0)
+mesh = SubResource("mesh2")
+surface_material_override/0 = SubResource("mat2")
+
+[node name="BasicSword" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.55, 1, 0.5)
+mesh = SubResource("mesh3")
+surface_material_override/0 = SubResource("mat2")
+
+[node name="HolySword" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.6, 1, 0.75)
+mesh = SubResource("mesh4")
+surface_material_override/0 = SubResource("mat3")
+visible = false
+
+[node name="Amulet" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.35, 0.45)
+mesh = SubResource("mesh5")
+surface_material_override/0 = SubResource("mat4")
+visible = false
+
+[node name="Hammer" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.6, -0.55)
+mesh = SubResource("mesh6")
+surface_material_override/0 = SubResource("mat5")
+visible = false
+
+[node name="Bow" type="MeshInstance3D" parent="."]
+transform = Transform3D(6.123e-17, -1, 0, 1, 6.123e-17, 0, 0, 0, 1, -0.35, 1.2, -0.45)
+mesh = SubResource("mesh7")
+surface_material_override/0 = SubResource("mat6")
+visible = false
+
+[node name="Shield" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.6, 1, 0.2)
+mesh = SubResource("mesh8")
+surface_material_override/0 = SubResource("mat7")
+visible = false

@@ -1,0 +1,30 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/minion.gd" id="1_script"]
+[ext_resource type="PackedScene" path="res://models/spider_model.tscn" id="2_model"]
+
+[sub_resource type="CapsuleShape3D" id="shape"]
+radius = 0.4
+height = 0.8
+
+[node name="Spider" type="CharacterBody3D"]
+editor_description = "Spider: weak bite, but poisons the hero (damage over time)."
+collision_layer = 8
+collision_mask = 1
+motion_mode = 1
+script = ExtResource("1_script")
+max_health = 35.0
+body_radius = 0.45
+minion_type = "spider"
+move_speed = 4.8
+damage = 3.0
+attack_range = 0.6
+attack_cooldown = 1.2
+poison_dps = 4.0
+poison_duration = 4.0
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.4, 0)
+shape = SubResource("shape")
+
+[node name="Model" parent="." instance=ExtResource("2_model")]

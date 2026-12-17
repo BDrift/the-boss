@@ -1,0 +1,285 @@
+class_name Hero
+extends Unit
+## The hero: an AI that comes in through the door to kill the boss.
+## - Walks towards the boss, but first fights minions that get in his way
+##   (golems "taunt" him, so he hits those first).
+## - Sometimes dodges out of the boss's ground slam.
+## - Gets stronger every round (see setup()).
+## - Uses the counters he has learned (see hero_counters.gd for the list).
+
+@export_group("Base stats (round 1)")
+@export var base_health: float = 170.0
+@export var base_damage: float = 11.0
+@export var move_speed: float = 5.5
+## Reach of his sword, measured from his edge to the target's edge.
+@export var attack_range: float = 0.9
+@export var attack_cooldown: float = 0.75
+
+@export_group("Scaling per round")
+## Health is multiplied by this for every round after the first.
+@export var health_growth: float = 1.3
+## Damage grows by this fraction every round (0.18 = +18 %).
+@export var damage_growth: float = 0.18
+
+@export_group("Dodging")
+@export var dodge_speed: float = 13.0
+@export var dodge_duration: float = 0.25
+@export var dodge_cooldown: float = 2.0
+
+## Counter name -> level, e.g. {"holy_sword": 1, "shield": 2}.
+var counters: Dictionary = {}
+var damage: float = 11.0
+var dodge_chance: float = 0.3
+var round_number: int = 1
+
+var _attack_cooldown_left: float = 0.0
+var _dodge_cooldown_left: float = 0.0
+var _dodge_time_left: float = 0.0
+var _dodge_dir: Vector3 = Vector3.ZERO
+var _spin_cooldown_left: float = 1.0
+var _bow_cooldown_left: float = 0.5
+var _time: float = 0.0
+
+## Model child nodes that are shown when the hero has a counter.
+## If your own Blender model has nodes with these names, they work the same way.
+const GEAR_NODES := {
+	"holy_sword": "HolySword",
+	"antidote": "Amulet",
+	"hammer": "Hammer",
+	"bow": "Bow",
+	"shield": "Shield",
+}
+
+
+func _ready() -> void:
+	super()
+	add_to_group("hero")
+
+
+## Called by the game manager right after spawning the hero.
+func setup(round_num: int, learned_counters: Dictionary) -> void:
+	round_number = round_num
+	max_health = base_health * pow(health_growth, round_num - 1)
+	health = max_health
+	damage = base_damage * (1.0 + damage_growth * (round_num - 1))
+	dodge_chance = minf(0.25 + 0.05 * (round_num - 1), 0.6)
+	counters = learned_counters.duplicate()
+	_update_gear_visuals()
+	var boss := _get_boss()
+	if boss:
+		boss.slam_started.connect(_on_boss_slam_started)
+	health_changed.emit(health, max_health)
+
+
+func has_counter(counter: String) -> bool:
+	return counters.get(counter, 0) > 0
+
+
+func counter_level(counter: String) -> int:
+	return counters.get(counter, 0)
+
+
+func _physics_process(delta: float) -> void:
+	if is_dead:
+		return
+	_time += delta
+	update_status_effects(delta)
+	_attack_cooldown_left = maxf(_attack_cooldown_left - delta, 0.0)
+	_dodge_cooldown_left = maxf(_dodge_cooldown_left - delta, 0.0)
+	_spin_cooldown_left = maxf(_spin_cooldown_left - delta, 0.0)
+	_bow_cooldown_left = maxf(_bow_cooldown_left - delta, 0.0)
+
+	# 1) Dodging overrides everything else.
+	if _dodge_time_left > 0.0:
+		_dodge_time_left -= delta
+		velocity = _dodge_dir * dodge_speed
+		move_and_slide()
+		global_position = Arena.clamp_position(global_position, body_radius)
+		return
+
+	# 2) Counter abilities (they work on their own cooldowns).
+	if has_counter("bow"):
+		_try_shoot_bow()
+	if has_counter("holy_sword"):
+		_try_spin_attack()
+
+	# 3) Pick who to hit with the normal sword, walk there and attack.
+	var target := _choose_target()
+	var desired := Vector3.ZERO
+	if target:
+		face_towards(target.global_position)
+		var to_target := target.global_position - global_position
+		to_target.y = 0.0
+		if edge_distance_to(target) > attack_range:
+			desired = to_target.normalized() * move_speed
+		else:
+			# In range: attack, and shuffle sideways a little so he is harder to hit.
+			if _attack_cooldown_left <= 0.0:
+				_melee_attack(target)
+			var side := Vector3(-to_target.z, 0.0, to_target.x).normalized()
+			desired = side * sin(_time * 2.0) * move_speed * 0.35
+
+	velocity = desired
+	move_and_slide()
+	global_position = Arena.clamp_position(global_position, body_radius)
+
+
+# ---------------------------------------------------------------- Targeting
+
+## Minions close to the hero are "in the way" and get attacked first.
+## Golems taunt: if one is close, he always goes for it.
+func _choose_target() -> Unit:
+	var nearest: Unit = null
+	var nearest_dist := 3.0  # Only minions closer than this count as "in the way".
+	var golem: Unit = null
+	for node in get_tree().get_nodes_in_group("minions"):
+		var minion := node as Minion
+		if minion.is_dead:
+			continue
+		# Without a bow he ignores bats unless they are right next to him.
+		if minion.is_flying and not has_counter("bow") and edge_distance_to(minion) > 1.0:
+			continue
+		var dist := edge_distance_to(minion)
+		if minion.is_large and dist < 3.5:
+			golem = minion
+		if dist < nearest_dist:
+			nearest = minion
+			nearest_dist = dist
+	if golem:
+		return golem
+	if nearest:
+		return nearest
+	var boss := _get_boss()
+	if boss and not boss.is_dead:
+		return boss
+	return null
+
+
+func _melee_attack(target: Unit) -> void:
+	_attack_cooldown_left = attack_cooldown
+	var dmg := damage
+	# Hammer: bonus damage against large minions (golems).
+	if target.is_large and target is Minion and has_counter("hammer"):
+		dmg *= 1.5 + 0.5 * counter_level("hammer")
+	# Flying enemies are hard to reach with a sword.
+	if target.is_flying and not has_counter("bow"):
+		dmg *= 0.5
+	target.take_damage(dmg, "hero")
+	if model:
+		var tween := model.create_tween()
+		tween.tween_property(model, "position:z", 0.35, 0.07)
+		tween.tween_property(model, "position:z", 0.0, 0.12)
+
+
+# ---------------------------------------------------------------- Counters
+
+## Holy sword: spin attack that hits everything around him (minions AND the boss).
+func _try_spin_attack() -> void:
+	if _spin_cooldown_left > 0.0:
+		return
+	var level := counter_level("holy_sword")
+	var radius := 3.0 + 0.3 * (level - 1)
+	var victims: Array[Unit] = []
+	for node in get_tree().get_nodes_in_group("minions") + get_tree().get_nodes_in_group("boss"):
+		var unit := node as Unit
+		if not unit.is_dead and edge_distance_to(unit) < radius - body_radius:
+			victims.append(unit)
+	# Only spin when it's worth it: two or more enemies, or the boss is close.
+	var boss_close := victims.any(func(u): return u is Boss)
+	if victims.size() < 2 and not boss_close:
+		return
+	_spin_cooldown_left = 4.0 / (1.0 + 0.25 * (level - 1))
+	for unit in victims:
+		unit.take_damage(damage * (0.8 + 0.3 * (level - 1)), "hero")
+	Effects.spawn_ring(get_parent(), global_position, radius, Color(1, 0.95, 0.4, 0.6), 0.35)
+	Effects.spawn_text(get_parent(), global_position + Vector3(0, 2.5, 0), "SPIN!", Color(1, 0.95, 0.5), 48)
+	if model:
+		var tween := model.create_tween()
+		tween.tween_property(model, "rotation:y", TAU, 0.3).from(0.0)
+
+
+## Bow: shoots the nearest flying minion from a distance.
+func _try_shoot_bow() -> void:
+	if _bow_cooldown_left > 0.0:
+		return
+	var level := counter_level("bow")
+	var best: Unit = null
+	var best_dist := 11.0  # bow range
+	for node in get_tree().get_nodes_in_group("minions"):
+		var minion := node as Minion
+		if minion.is_dead or not minion.is_flying:
+			continue
+		var dist := global_position.distance_to(minion.global_position)
+		if dist < best_dist:
+			best = minion
+			best_dist = dist
+	if best == null:
+		return
+	_bow_cooldown_left = 1.2 / (1.0 + 0.3 * (level - 1))
+	Arrow.shoot(get_parent(), global_position + Vector3(0, 1.3, 0), best, damage * (1.3 + 0.4 * (level - 1)))
+
+
+## Antidote reduces poison, shield reduces (and sometimes parries) boss damage.
+func _modify_incoming_damage(amount: float, source: String, is_poison: bool) -> float:
+	if is_poison and has_counter("antidote"):
+		amount *= 0.25 / counter_level("antidote")
+	if source == "boss" and has_counter("shield"):
+		var level := counter_level("shield")
+		var parry_chance := minf(0.25 + 0.1 * (level - 1), 0.6)
+		if randf() < parry_chance:
+			Effects.spawn_text(get_parent(), global_position + Vector3(0, 2.5, 0), "PARRY!", Color(0.5, 0.7, 1.0))
+			var boss := _get_boss()
+			if boss:
+				boss.stun(0.8)
+			return 0.0
+		amount *= maxf(0.7 - 0.1 * (level - 1), 0.4)
+	return amount
+
+
+# ---------------------------------------------------------------- Dodging
+
+func _on_boss_slam_started(center: Vector3, radius: float) -> void:
+	if is_dead or _dodge_cooldown_left > 0.0:
+		return
+	var away := global_position - center
+	away.y = 0.0
+	if away.length() > radius + body_radius + 0.3:
+		return  # Not in danger.
+	if randf() > dodge_chance:
+		return  # Didn't react in time.
+	if away.length() < 0.1:
+		away = Vector3(randf_range(-1, 1), 0, randf_range(-1, 1))
+	_dodge_dir = away.normalized()
+	_dodge_time_left = dodge_duration
+	_dodge_cooldown_left = dodge_cooldown
+	Effects.spawn_text(get_parent(), global_position + Vector3(0, 2.3, 0), "dodge", Color(0.8, 0.9, 1.0), 40)
+
+
+# ---------------------------------------------------------------- Helpers
+
+func _get_boss() -> Boss:
+	return get_tree().get_first_node_in_group("boss") as Boss
+
+
+## Shows the gear for every counter the hero has (sword, amulet, hammer, bow, shield).
+func _update_gear_visuals() -> void:
+	if model == null:
+		return
+	for counter in GEAR_NODES:
+		var gear := model.get_node_or_null(GEAR_NODES[counter]) as Node3D
+		if gear:
+			gear.visible = has_counter(counter)
+	# The plain starting sword is hidden once he has the holy sword.
+	var basic := model.get_node_or_null("BasicSword") as Node3D
+	if basic:
+		basic.visible = not has_counter("holy_sword")
+
+
+func _on_death() -> void:
+	collision_layer = 0
+	collision_mask = 0
+	var tween := create_tween()
+	tween.tween_property(self, "rotation:x", PI / 2.0, 0.5)
+	tween.tween_interval(0.8)
+	tween.tween_property(self, "scale", Vector3(0.01, 0.01, 0.01), 0.3)
+	tween.tween_callback(queue_free)
