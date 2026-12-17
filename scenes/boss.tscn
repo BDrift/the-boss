@@ -1,7 +1,7 @@
 [gd_scene format=3]
 
 [ext_resource type="Script" path="res://scripts/boss.gd" id="1_script"]
-[ext_resource type="PackedScene" path="res://models/boss_model.tscn" id="2_model"]
+[ext_resource type="PackedScene" path="res://models/demons/boss.tscn" id="2_model"]
 
 [sub_resource type="CapsuleShape3D" id="shape"]
 radius = 1.3

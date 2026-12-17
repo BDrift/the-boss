@@ -1,0 +1,29 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://models/demons/demon_model.gd" id="1_script"]
+[ext_resource type="PackedScene" path="res://assets/models/boss.glb" id="2_glb"]
+
+[sub_resource type="StandardMaterial3D" id="shadow_mat"]
+transparency = 1
+shading_mode = 0
+albedo_color = Color(0, 0, 0, 0.4)
+
+[sub_resource type="CylinderMesh" id="shadow_mesh"]
+top_radius = 1.7
+bottom_radius = 1.7
+height = 0.01
+radial_segments = 24
+rings = 1
+
+[node name="BossModel" type="Node3D"]
+script = ExtResource("1_script")
+walk_reference_speed = 4.0
+attack_impact_time = 0.5
+
+[node name="ShadowBlob" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.03, 0)
+cast_shadow = 0
+mesh = SubResource("shadow_mesh")
+surface_material_override/0 = SubResource("shadow_mat")
+
+[node name="Mesh" parent="." instance=ExtResource("2_glb")]

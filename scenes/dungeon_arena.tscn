@@ -1,0 +1,513 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/fx/lava_flow.gd" id="lava_script"]
+[ext_resource type="Script" path="res://scripts/fx/brazier_fire.gd" id="fire_script"]
+[ext_resource type="PackedScene" path="res://assets/models/arena.glb" id="dungeon_glb"]
+
+[sub_resource type="FastNoiseLite" id="lava_noise"]
+noise_type = 3
+frequency = 0.02
+fractal_octaves = 4
+
+[sub_resource type="Gradient" id="lava_grad"]
+offsets = PackedFloat32Array(0, 0.45, 0.65, 1)
+colors = PackedColorArray(0.03, 0.0, 0.0, 1, 0.3, 0.02, 0.0, 1, 0.85, 0.22, 0.01, 1, 1.0, 0.6, 0.15, 1)
+
+[sub_resource type="NoiseTexture2D" id="lava_tex"]
+width = 512
+height = 512
+seamless = true
+color_ramp = SubResource("lava_grad")
+noise = SubResource("lava_noise")
+
+[sub_resource type="StandardMaterial3D" id="lava_mat"]
+albedo_color = Color(0.2, 0.03, 0.0, 1)
+emission_enabled = true
+emission_energy_multiplier = 1.3
+emission_texture = SubResource("lava_tex")
+uv1_scale = Vector3(3, 3, 3)
+roughness = 0.4
+
+[sub_resource type="PlaneMesh" id="lava_mesh"]
+size = Vector2(110, 80)
+
+[sub_resource type="StandardMaterial3D" id="mat_11"]
+transparency = 1
+shading_mode = 0
+albedo_color = Color(1, 0.45, 0.05, 0.85)
+roughness = 0.8
+emission_enabled = true
+emission = Color(1, 0.45, 0.05, 1)
+emission_energy_multiplier = 4
+
+[sub_resource type="StandardMaterial3D" id="mat_12"]
+transparency = 1
+shading_mode = 0
+albedo_color = Color(1, 0.85, 0.3, 0.9)
+roughness = 0.8
+emission_enabled = true
+emission = Color(1, 0.85, 0.3, 1)
+emission_energy_multiplier = 5
+
+[sub_resource type="CylinderMesh" id="mesh_172"]
+top_radius = 0
+bottom_radius = 0.42
+height = 1.1
+radial_segments = 8
+rings = 1
+
+[sub_resource type="CylinderMesh" id="mesh_173"]
+top_radius = 0
+bottom_radius = 0.25
+height = 0.7018
+radial_segments = 6
+rings = 1
+
+[sub_resource type="CylinderMesh" id="mesh_174"]
+top_radius = 0
+bottom_radius = 0.25
+height = 0.8008
+radial_segments = 6
+rings = 1
+
+[sub_resource type="CylinderMesh" id="mesh_175"]
+top_radius = 0
+bottom_radius = 0.22
+height = 0.65
+radial_segments = 6
+rings = 1
+
+[sub_resource type="CylinderMesh" id="mesh_183"]
+top_radius = 0
+bottom_radius = 0.42
+height = 1.1
+radial_segments = 8
+rings = 1
+
+[sub_resource type="CylinderMesh" id="mesh_184"]
+top_radius = 0
+bottom_radius = 0.25
+height = 0.7018
+radial_segments = 6
+rings = 1
+
+[sub_resource type="CylinderMesh" id="mesh_185"]
+top_radius = 0
+bottom_radius = 0.25
+height = 0.8008
+radial_segments = 6
+rings = 1
+
+[sub_resource type="CylinderMesh" id="mesh_186"]
+top_radius = 0
+bottom_radius = 0.22
+height = 0.65
+radial_segments = 6
+rings = 1
+
+[sub_resource type="CylinderMesh" id="mesh_194"]
+top_radius = 0
+bottom_radius = 0.42
+height = 1.1
+radial_segments = 8
+rings = 1
+
+[sub_resource type="CylinderMesh" id="mesh_195"]
+top_radius = 0
+bottom_radius = 0.25
+height = 0.7018
+radial_segments = 6
+rings = 1
+
+[sub_resource type="CylinderMesh" id="mesh_196"]
+top_radius = 0
+bottom_radius = 0.25
+height = 0.8008
+radial_segments = 6
+rings = 1
+
+[sub_resource type="CylinderMesh" id="mesh_197"]
+top_radius = 0
+bottom_radius = 0.22
+height = 0.65
+radial_segments = 6
+rings = 1
+
+[sub_resource type="CylinderMesh" id="mesh_205"]
+top_radius = 0
+bottom_radius = 0.42
+height = 1.1
+radial_segments = 8
+rings = 1
+
+[sub_resource type="CylinderMesh" id="mesh_206"]
+top_radius = 0
+bottom_radius = 0.25
+height = 0.7018
+radial_segments = 6
+rings = 1
+
+[sub_resource type="CylinderMesh" id="mesh_207"]
+top_radius = 0
+bottom_radius = 0.25
+height = 0.8008
+radial_segments = 6
+rings = 1
+
+[sub_resource type="CylinderMesh" id="mesh_208"]
+top_radius = 0
+bottom_radius = 0.22
+height = 0.65
+radial_segments = 6
+rings = 1
+
+[sub_resource type="CylinderMesh" id="mesh_216"]
+top_radius = 0
+bottom_radius = 0.42
+height = 1.1
+radial_segments = 8
+rings = 1
+
+[sub_resource type="CylinderMesh" id="mesh_217"]
+top_radius = 0
+bottom_radius = 0.25
+height = 0.7018
+radial_segments = 6
+rings = 1
+
+[sub_resource type="CylinderMesh" id="mesh_218"]
+top_radius = 0
+bottom_radius = 0.25
+height = 0.8008
+radial_segments = 6
+rings = 1
+
+[sub_resource type="CylinderMesh" id="mesh_219"]
+top_radius = 0
+bottom_radius = 0.22
+height = 0.65
+radial_segments = 6
+rings = 1
+
+[sub_resource type="CylinderMesh" id="mesh_227"]
+top_radius = 0
+bottom_radius = 0.42
+height = 1.1
+radial_segments = 8
+rings = 1
+
+[sub_resource type="CylinderMesh" id="mesh_228"]
+top_radius = 0
+bottom_radius = 0.25
+height = 0.7018
+radial_segments = 6
+rings = 1
+
+[sub_resource type="CylinderMesh" id="mesh_229"]
+top_radius = 0
+bottom_radius = 0.25
+height = 0.8008
+radial_segments = 6
+rings = 1
+
+[sub_resource type="CylinderMesh" id="mesh_230"]
+top_radius = 0
+bottom_radius = 0.22
+height = 0.65
+radial_segments = 6
+rings = 1
+
+[sub_resource type="StandardMaterial3D" id="ember_mat"]
+shading_mode = 0
+vertex_color_use_as_albedo = true
+billboard_mode = 3
+particles_anim_h_frames = 1
+particles_anim_v_frames = 1
+albedo_color = Color(1, 0.5, 0.1, 1)
+
+[sub_resource type="QuadMesh" id="ember_mesh"]
+material = SubResource("ember_mat")
+size = Vector2(0.07, 0.07)
+
+[sub_resource type="Gradient" id="ember_grad"]
+offsets = PackedFloat32Array(0, 0.2, 0.8, 1)
+colors = PackedColorArray(1, 0.6, 0.1, 0, 1, 0.55, 0.1, 1, 1, 0.25, 0.05, 1, 1, 0.1, 0.0, 0)
+
+[node name="Arena" type="Node3D"]
+editor_description = "The look of the arena (floor, walls, gates, braziers, lava). Purely visual: the walkable size is set in scripts/arena.gd."
+
+[node name="DungeonModel" parent="." instance=ExtResource("dungeon_glb")]
+
+[node name="Lava" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -3.2, 0)
+cast_shadow = 0
+mesh = SubResource("lava_mesh")
+surface_material_override/0 = SubResource("lava_mat")
+script = ExtResource("lava_script")
+
+[node name="LavaLight" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -2, 11)
+light_color = Color(1, 0.35, 0.05, 1)
+light_energy = 3.0
+omni_range = 16.0
+
+[node name="HeroDoorLight" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.2, -7.4)
+light_color = Color(0.6, 0.75, 1, 1)
+light_energy = 2.0
+omni_range = 7.0
+
+[node name="GateLightL" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.5, 1.5, 7.6)
+light_color = Color(1, 0.25, 0.05, 1)
+light_energy = 1.4
+omni_range = 5.0
+
+[node name="GateLightR" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.5, 1.5, 7.6)
+light_color = Color(1, 0.25, 0.05, 1)
+light_energy = 1.4
+omni_range = 5.0
+
+[node name="Brazier1" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -10.8, 0, -7.2)
+script = ExtResource("fire_script")
+
+[node name="Flames" type="Node3D" parent="Brazier1"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.8, 0)
+
+[node name="Part172" type="MeshInstance3D" parent="Brazier1/Flames"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.55, 0)
+cast_shadow = 0
+mesh = SubResource("mesh_172")
+surface_material_override/0 = SubResource("mat_11")
+
+[node name="Part173" type="MeshInstance3D" parent="Brazier1/Flames"]
+transform = Transform3D(0.9975, 0.0712, 0, -0.0712, 0.9975, 0, 0, 0, 1, 0.175, 0.35, 0.1)
+cast_shadow = 0
+mesh = SubResource("mesh_173")
+surface_material_override/0 = SubResource("mat_11")
+
+[node name="Part174" type="MeshInstance3D" parent="Brazier1/Flames"]
+transform = Transform3D(0.9993, -0.0375, -0.0009, 0.0375, 0.999, 0.025, 0, -0.025, 0.9997, -0.135, 0.4, -0.11)
+cast_shadow = 0
+mesh = SubResource("mesh_174")
+surface_material_override/0 = SubResource("mat_11")
+
+[node name="Part175" type="MeshInstance3D" parent="Brazier1/Flames"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.325, 0)
+cast_shadow = 0
+mesh = SubResource("mesh_175")
+surface_material_override/0 = SubResource("mat_12")
+
+[node name="Light" type="OmniLight3D" parent="Brazier1"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.4, 0)
+light_color = Color(1, 0.55, 0.2, 1)
+light_energy = 2.2
+omni_range = 8.5
+omni_attenuation = 1.4
+
+[node name="Brazier2" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10.8, 0, -7.2)
+script = ExtResource("fire_script")
+
+[node name="Flames" type="Node3D" parent="Brazier2"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.8, 0)
+
+[node name="Part183" type="MeshInstance3D" parent="Brazier2/Flames"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.55, 0)
+cast_shadow = 0
+mesh = SubResource("mesh_183")
+surface_material_override/0 = SubResource("mat_11")
+
+[node name="Part184" type="MeshInstance3D" parent="Brazier2/Flames"]
+transform = Transform3D(0.9975, 0.0712, 0, -0.0712, 0.9975, 0, 0, 0, 1, 0.175, 0.35, 0.1)
+cast_shadow = 0
+mesh = SubResource("mesh_184")
+surface_material_override/0 = SubResource("mat_11")
+
+[node name="Part185" type="MeshInstance3D" parent="Brazier2/Flames"]
+transform = Transform3D(0.9993, -0.0375, -0.0009, 0.0375, 0.999, 0.025, 0, -0.025, 0.9997, -0.135, 0.4, -0.11)
+cast_shadow = 0
+mesh = SubResource("mesh_185")
+surface_material_override/0 = SubResource("mat_11")
+
+[node name="Part186" type="MeshInstance3D" parent="Brazier2/Flames"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.325, 0)
+cast_shadow = 0
+mesh = SubResource("mesh_186")
+surface_material_override/0 = SubResource("mat_12")
+
+[node name="Light" type="OmniLight3D" parent="Brazier2"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.4, 0)
+light_color = Color(1, 0.55, 0.2, 1)
+light_energy = 2.2
+omni_range = 8.5
+omni_attenuation = 1.4
+
+[node name="Brazier3" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -11.4, 0, 0.3)
+script = ExtResource("fire_script")
+
+[node name="Flames" type="Node3D" parent="Brazier3"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.8, 0)
+
+[node name="Part194" type="MeshInstance3D" parent="Brazier3/Flames"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.55, 0)
+cast_shadow = 0
+mesh = SubResource("mesh_194")
+surface_material_override/0 = SubResource("mat_11")
+
+[node name="Part195" type="MeshInstance3D" parent="Brazier3/Flames"]
+transform = Transform3D(0.9975, 0.0712, 0, -0.0712, 0.9975, 0, 0, 0, 1, 0.175, 0.35, 0.1)
+cast_shadow = 0
+mesh = SubResource("mesh_195")
+surface_material_override/0 = SubResource("mat_11")
+
+[node name="Part196" type="MeshInstance3D" parent="Brazier3/Flames"]
+transform = Transform3D(0.9993, -0.0375, -0.0009, 0.0375, 0.999, 0.025, 0, -0.025, 0.9997, -0.135, 0.4, -0.11)
+cast_shadow = 0
+mesh = SubResource("mesh_196")
+surface_material_override/0 = SubResource("mat_11")
+
+[node name="Part197" type="MeshInstance3D" parent="Brazier3/Flames"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.325, 0)
+cast_shadow = 0
+mesh = SubResource("mesh_197")
+surface_material_override/0 = SubResource("mat_12")
+
+[node name="Light" type="OmniLight3D" parent="Brazier3"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.4, 0)
+light_color = Color(1, 0.55, 0.2, 1)
+light_energy = 2.2
+omni_range = 8.5
+omni_attenuation = 1.4
+
+[node name="Brazier4" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 11.4, 0, 0.3)
+script = ExtResource("fire_script")
+
+[node name="Flames" type="Node3D" parent="Brazier4"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.8, 0)
+
+[node name="Part205" type="MeshInstance3D" parent="Brazier4/Flames"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.55, 0)
+cast_shadow = 0
+mesh = SubResource("mesh_205")
+surface_material_override/0 = SubResource("mat_11")
+
+[node name="Part206" type="MeshInstance3D" parent="Brazier4/Flames"]
+transform = Transform3D(0.9975, 0.0712, 0, -0.0712, 0.9975, 0, 0, 0, 1, 0.175, 0.35, 0.1)
+cast_shadow = 0
+mesh = SubResource("mesh_206")
+surface_material_override/0 = SubResource("mat_11")
+
+[node name="Part207" type="MeshInstance3D" parent="Brazier4/Flames"]
+transform = Transform3D(0.9993, -0.0375, -0.0009, 0.0375, 0.999, 0.025, 0, -0.025, 0.9997, -0.135, 0.4, -0.11)
+cast_shadow = 0
+mesh = SubResource("mesh_207")
+surface_material_override/0 = SubResource("mat_11")
+
+[node name="Part208" type="MeshInstance3D" parent="Brazier4/Flames"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.325, 0)
+cast_shadow = 0
+mesh = SubResource("mesh_208")
+surface_material_override/0 = SubResource("mat_12")
+
+[node name="Light" type="OmniLight3D" parent="Brazier4"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.4, 0)
+light_color = Color(1, 0.55, 0.2, 1)
+light_energy = 2.2
+omni_range = 8.5
+omni_attenuation = 1.4
+
+[node name="Brazier5" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -10.8, 0, 7.3)
+script = ExtResource("fire_script")
+
+[node name="Flames" type="Node3D" parent="Brazier5"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.8, 0)
+
+[node name="Part216" type="MeshInstance3D" parent="Brazier5/Flames"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.55, 0)
+cast_shadow = 0
+mesh = SubResource("mesh_216")
+surface_material_override/0 = SubResource("mat_11")
+
+[node name="Part217" type="MeshInstance3D" parent="Brazier5/Flames"]
+transform = Transform3D(0.9975, 0.0712, 0, -0.0712, 0.9975, 0, 0, 0, 1, 0.175, 0.35, 0.1)
+cast_shadow = 0
+mesh = SubResource("mesh_217")
+surface_material_override/0 = SubResource("mat_11")
+
+[node name="Part218" type="MeshInstance3D" parent="Brazier5/Flames"]
+transform = Transform3D(0.9993, -0.0375, -0.0009, 0.0375, 0.999, 0.025, 0, -0.025, 0.9997, -0.135, 0.4, -0.11)
+cast_shadow = 0
+mesh = SubResource("mesh_218")
+surface_material_override/0 = SubResource("mat_11")
+
+[node name="Part219" type="MeshInstance3D" parent="Brazier5/Flames"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.325, 0)
+cast_shadow = 0
+mesh = SubResource("mesh_219")
+surface_material_override/0 = SubResource("mat_12")
+
+[node name="Light" type="OmniLight3D" parent="Brazier5"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.4, 0)
+light_color = Color(1, 0.55, 0.2, 1)
+light_energy = 2.2
+omni_range = 8.5
+omni_attenuation = 1.4
+
+[node name="Brazier6" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10.8, 0, 7.3)
+script = ExtResource("fire_script")
+
+[node name="Flames" type="Node3D" parent="Brazier6"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.8, 0)
+
+[node name="Part227" type="MeshInstance3D" parent="Brazier6/Flames"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.55, 0)
+cast_shadow = 0
+mesh = SubResource("mesh_227")
+surface_material_override/0 = SubResource("mat_11")
+
+[node name="Part228" type="MeshInstance3D" parent="Brazier6/Flames"]
+transform = Transform3D(0.9975, 0.0712, 0, -0.0712, 0.9975, 0, 0, 0, 1, 0.175, 0.35, 0.1)
+cast_shadow = 0
+mesh = SubResource("mesh_228")
+surface_material_override/0 = SubResource("mat_11")
+
+[node name="Part229" type="MeshInstance3D" parent="Brazier6/Flames"]
+transform = Transform3D(0.9993, -0.0375, -0.0009, 0.0375, 0.999, 0.025, 0, -0.025, 0.9997, -0.135, 0.4, -0.11)
+cast_shadow = 0
+mesh = SubResource("mesh_229")
+surface_material_override/0 = SubResource("mat_11")
+
+[node name="Part230" type="MeshInstance3D" parent="Brazier6/Flames"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.325, 0)
+cast_shadow = 0
+mesh = SubResource("mesh_230")
+surface_material_override/0 = SubResource("mat_12")
+
+[node name="Light" type="OmniLight3D" parent="Brazier6"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.4, 0)
+light_color = Color(1, 0.55, 0.2, 1)
+light_energy = 2.2
+omni_range = 8.5
+omni_attenuation = 1.4
+
+[node name="Embers" type="CPUParticles3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.2, 0)
+amount = 90
+lifetime = 7.0
+preprocess = 7.0
+mesh = SubResource("ember_mesh")
+emission_shape = 3
+emission_box_extents = Vector3(14, 0.5, 10)
+direction = Vector3(0, 1, 0)
+spread = 25.0
+gravity = Vector3(0.15, 0.25, 0)
+initial_velocity_min = 0.3
+initial_velocity_max = 0.9
+color_ramp = SubResource("ember_grad")
