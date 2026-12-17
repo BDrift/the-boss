@@ -2,7 +2,7 @@
 
 [ext_resource type="Script" path="res://scripts/main_menu.gd" id="1_script"]
 [ext_resource type="PackedScene" path="res://scenes/arena.tscn" id="2_arena"]
-[ext_resource type="PackedScene" path="res://models/boss_model.tscn" id="3_boss"]
+[ext_resource type="PackedScene" path="res://models/trellis/boss.tscn" id="3_boss"]
 
 [sub_resource type="Environment" id="env"]
 background_mode = 1

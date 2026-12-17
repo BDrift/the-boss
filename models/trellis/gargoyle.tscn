@@ -1,0 +1,36 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://models/trellis/trellis_model.gd" id="1_script"]
+[ext_resource type="PackedScene" path="res://assets/trellis/figures/gargoyle.glb" id="2_glb"]
+
+[sub_resource type="StandardMaterial3D" id="shadow_mat"]
+transparency = 1
+shading_mode = 0
+albedo_color = Color(0, 0, 0, 0.4)
+
+[sub_resource type="CylinderMesh" id="shadow_mesh"]
+top_radius = 0.5
+bottom_radius = 0.5
+height = 0.01
+radial_segments = 24
+rings = 1
+
+[node name="GargoyleModel" type="Node3D"]
+editor_description = "Kasper's Trellis model. The .glb is scaled to 1.6 m and its feet are put on the ground in Body/Mesh."
+script = ExtResource("1_script")
+walk_reference_speed = 6.5
+bob_height = 0.0
+sway_degrees = 10.0
+lean_degrees = 15.0
+hover_height = 1.4
+
+[node name="ShadowBlob" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.03, 0)
+cast_shadow = 0
+mesh = SubResource("shadow_mesh")
+surface_material_override/0 = SubResource("shadow_mat")
+
+[node name="Body" type="Node3D" parent="."]
+
+[node name="Mesh" parent="Body" instance=ExtResource("2_glb")]
+transform = Transform3D(1.5957, 0, 0, 0, 1.5957, 0, 0, 0, 1.5957, 0, 0.8004, 0)

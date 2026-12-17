@@ -1,0 +1,33 @@
+[gd_scene format=3]
+
+[ext_resource type="Texture2D" path="res://assets/dungeon/textures/wall_chains.webp" id="1_tex"]
+[ext_resource type="Texture2D" path="res://assets/dungeon/textures/wall_plain.webp" id="2_tex"]
+
+[sub_resource type="StandardMaterial3D" id="front_mat"]
+albedo_texture = ExtResource("1_tex")
+roughness = 0.95
+
+[sub_resource type="QuadMesh" id="front"]
+size = Vector2(3, 3)
+
+[sub_resource type="StandardMaterial3D" id="body_mat"]
+albedo_color = Color(0.45, 0.45, 0.48, 1)
+albedo_texture = ExtResource("2_tex")
+uv1_scale = Vector3(1, 0.35, 1)
+roughness = 0.95
+
+[sub_resource type="BoxMesh" id="body"]
+size = Vector3(3, 3, 1)
+
+[node name="WallChains" type="Node3D"]
+editor_description = "A wall piece: 3 m wide, 3 m tall. The picture faces forward (+Z, the blue arrow). Snap pieces 3 m apart."
+
+[node name="Front" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, 0.01)
+mesh = SubResource("front")
+surface_material_override/0 = SubResource("front_mat")
+
+[node name="Body" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, -0.5)
+mesh = SubResource("body")
+surface_material_override/0 = SubResource("body_mat")

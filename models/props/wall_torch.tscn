@@ -1,0 +1,19 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://assets/trellis/props/wall_torch.glb" id="1_glb"]
+[ext_resource type="Script" path="res://scripts/fx/brazier_fire.gd" id="2_fire"]
+
+[node name="WallTorch" type="Node3D"]
+editor_description = "Prop from Trellis (1.2 m tall). Move, turn and scale it freely."
+script = ExtResource("2_fire")
+base_energy = 1.8
+
+[node name="Mesh" parent="." instance=ExtResource("1_glb")]
+transform = Transform3D(1.202, 0, 0, 0, 1.202, 0, -0, 0, 1.202, -0.0001, 0.5971, 0.0005)
+
+[node name="Light" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, -0, 0, 1, 0, 1.14, 0)
+light_color = Color(1.0, 0.55, 0.2, 1)
+light_energy = 1.8
+omni_range = 7.0
+omni_attenuation = 1.3

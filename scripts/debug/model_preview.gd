@@ -5,12 +5,12 @@ extends Node3D
 ## (With "-- --shot=path.png" on the command line it saves a screenshot and quits.)
 
 const MODELS := [
-	"res://models/hero_model.tscn",
-	"res://models/imp_model.tscn",
-	"res://models/minion_model.tscn",
-	"res://models/brute_model.tscn",
-	"res://models/gargoyle_model.tscn",
-	"res://models/boss_model.tscn",
+	"res://models/trellis/hero.tscn",
+	"res://models/trellis/imp.tscn",
+	"res://models/trellis/minion.tscn",
+	"res://models/trellis/brute.tscn",
+	"res://models/trellis/gargoyle.tscn",
+	"res://models/trellis/boss.tscn",
 ]
 
 

@@ -1,0 +1,87 @@
+[gd_resource type="MeshLibrary" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/dungeon/textures/floor_plain.webp" id="t0"]
+[ext_resource type="Texture2D" path="res://assets/dungeon/textures/floor_cross.webp" id="t1"]
+[ext_resource type="Texture2D" path="res://assets/dungeon/textures/floor_rune.webp" id="t2"]
+[ext_resource type="Texture2D" path="res://assets/dungeon/textures/floor_moss.webp" id="t3"]
+[ext_resource type="Texture2D" path="res://assets/dungeon/textures/floor_lava.webp" id="t4"]
+[ext_resource type="Texture2D" path="res://assets/dungeon/textures/floor_grate.webp" id="t5"]
+
+[sub_resource type="StandardMaterial3D" id="m0"]
+albedo_texture = ExtResource("t0")
+roughness = 0.9
+
+[sub_resource type="PlaneMesh" id="p0"]
+material = SubResource("m0")
+size = Vector2(3, 3)
+
+[sub_resource type="StandardMaterial3D" id="m1"]
+albedo_texture = ExtResource("t1")
+roughness = 0.9
+
+[sub_resource type="PlaneMesh" id="p1"]
+material = SubResource("m1")
+size = Vector2(3, 3)
+
+[sub_resource type="StandardMaterial3D" id="m2"]
+albedo_texture = ExtResource("t2")
+roughness = 0.9
+
+[sub_resource type="PlaneMesh" id="p2"]
+material = SubResource("m2")
+size = Vector2(3, 3)
+
+[sub_resource type="StandardMaterial3D" id="m3"]
+albedo_texture = ExtResource("t3")
+roughness = 0.9
+
+[sub_resource type="PlaneMesh" id="p3"]
+material = SubResource("m3")
+size = Vector2(3, 3)
+
+[sub_resource type="StandardMaterial3D" id="m4"]
+albedo_texture = ExtResource("t4")
+roughness = 0.9
+emission_enabled = true
+emission = Color(1, 0.3, 0.05, 1)
+emission_energy_multiplier = 0.7
+emission_operator = 1
+emission_texture = ExtResource("t4")
+
+[sub_resource type="PlaneMesh" id="p4"]
+material = SubResource("m4")
+size = Vector2(3, 3)
+
+[sub_resource type="StandardMaterial3D" id="m5"]
+albedo_texture = ExtResource("t5")
+roughness = 0.9
+
+[sub_resource type="PlaneMesh" id="p5"]
+material = SubResource("m5")
+size = Vector2(3, 3)
+
+[resource]
+item/0/name = "floor_plain"
+item/0/mesh = SubResource("p0")
+item/0/mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/0/shapes = []
+item/1/name = "floor_cross"
+item/1/mesh = SubResource("p1")
+item/1/mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/1/shapes = []
+item/2/name = "floor_rune"
+item/2/mesh = SubResource("p2")
+item/2/mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/2/shapes = []
+item/3/name = "floor_moss"
+item/3/mesh = SubResource("p3")
+item/3/mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/3/shapes = []
+item/4/name = "floor_lava"
+item/4/mesh = SubResource("p4")
+item/4/mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/4/shapes = []
+item/5/name = "floor_grate"
+item/5/mesh = SubResource("p5")
+item/5/mesh_transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+item/5/shapes = []

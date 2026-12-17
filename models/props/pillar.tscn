@@ -1,0 +1,9 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://assets/trellis/props/pillar.glb" id="1_glb"]
+
+[node name="Pillar" type="Node3D"]
+editor_description = "Prop from Trellis (4.5 m tall). Move, turn and scale it freely."
+
+[node name="Mesh" parent="." instance=ExtResource("1_glb")]
+transform = Transform3D(4.4848, 0, 0, 0, 4.4848, 0, -0, 0, 4.4848, 0.0068, 2.2509, -0.0192)

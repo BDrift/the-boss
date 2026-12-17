@@ -1,0 +1,19 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://assets/trellis/props/skull_lamp.glb" id="1_glb"]
+[ext_resource type="Script" path="res://scripts/fx/brazier_fire.gd" id="2_fire"]
+
+[node name="SkullLamp" type="Node3D"]
+editor_description = "Prop from Trellis (0.9 m tall). Move, turn and scale it freely."
+script = ExtResource("2_fire")
+base_energy = 0.9
+
+[node name="Mesh" parent="." instance=ExtResource("1_glb")]
+transform = Transform3D(0.9102, 0, 0, 0, 0.9102, 0, -0, 0, 0.9102, -0.001, 0.449, 0.0002)
+
+[node name="Light" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, -0, 0, 1, 0, 0.81, 0)
+light_color = Color(1.0, 0.7, 0.35, 1)
+light_energy = 0.9
+omni_range = 4.0
+omni_attenuation = 1.3

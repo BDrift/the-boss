@@ -1,0 +1,9 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://assets/trellis/props/standing_coffin.glb" id="1_glb"]
+
+[node name="StandingCoffin" type="Node3D"]
+editor_description = "Prop from Trellis (2.6 m tall). Move, turn and scale it freely."
+
+[node name="Mesh" parent="." instance=ExtResource("1_glb")]
+transform = Transform3D(2.5921, 0, 0, 0, 2.5921, 0, -0, 0, 2.5921, 0.0062, 1.3011, -0.0102)

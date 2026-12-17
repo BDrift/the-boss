@@ -5,19 +5,19 @@ class_name Arena
 ## change the numbers here too.
 
 ## Half the width (x) and half the depth (z) of the walkable area, in meters.
-## The arena is about 51 x 35 meters (Brotato-sized: bigger than the screen,
+## The arena is about 54 x 36 meters (Brotato-sized: bigger than the screen,
 ## the camera follows the action).
-const ARENA_HALF_SIZE := Vector2(25.6, 17.4)
+const ARENA_HALF_SIZE := Vector2(26.2, 17.4)
 
 ## Where the hero walks in from (the door in the north wall).
 const HERO_DOOR := Vector3(0.0, 0.0, -16.6)
 
 ## Where the hordes come in: two gates in the south wall, one in each side wall.
 const GATES: Array[Vector3] = [
-	Vector3(-10.0, 0.0, 16.4),
-	Vector3(10.0, 0.0, 16.4),
-	Vector3(-24.4, 0.0, 2.0),
-	Vector3(24.4, 0.0, 2.0),
+	Vector3(-10.5, 0.0, 16.4),
+	Vector3(10.5, 0.0, 16.4),
+	Vector3(-25.0, 0.0, 1.5),
+	Vector3(25.0, 0.0, 1.5),
 ]
 
 

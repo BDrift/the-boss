@@ -105,8 +105,10 @@ project.godot              Project settings and the input keys (Project > Projec
 scenes/
   ui/main_menu.tscn        The main menu (the first scene when you press F5)
   main.tscn                The game: camera, light, arena, boss, wave manager and all UI
-  arena.tscn               The LOOK of the big dungeon (floor, walls, gates, braziers, lava). Purely visual.
-  dungeon_arena.tscn       The Blender dungeon in the OLD small size. Not used right now (too small).
+  arena.tscn               The LOOK of the big dungeon (floor tiles, walls, gates, props, lights, lava).
+                           Purely visual: edit it freely in the editor (see "Editing the arena" below)
+  dungeon/wall_*.tscn      Wall pieces (3 x 3 m) with your wall pictures on the front
+  dungeon_arena.tscn       The Blender dungeon in the OLD small size. Not used any more.
   boss.tscn                The boss (logic + "Model" child)
   hero.tscn                The hero (logic + "Model" child)
   minions/*.tscn           The four troops. Click the root node to tweak health/speed/damage in the Inspector
@@ -118,8 +120,19 @@ scenes/
   ui/theme.tres            Colours and styles for all buttons and panels
   debug/model_preview.tscn Shows all models side by side (press F6 with it open)
 models/
-  *_model.tscn             PLACEHOLDER LOOKS ONLY, built from simple shapes. Replace these with your own.
-  creature_animator.gd     Simple code animation for the placeholders (wings, legs, breathing)
+  trellis/*.tscn           The figures in the game, made from your Trellis models (boss, hero, imp, ...)
+  trellis/trellis_model.gd Code animation for the Trellis figures (walk bob, sway, breathing, attack lunge)
+  props/*.tscn             All your Trellis props, scaled to a real size, ready to drag into a scene
+  demons/, *_model.tscn    The older Blender and placeholder models. Not used any more, kept as backup.
+  creature_animator.gd     Code animation for the old placeholders
+assets/
+  trellis/figures/*.glb    Your Trellis figures, made lighter for the game (see "Trellis models" below)
+  trellis/props/*.glb      Your Trellis props, made lighter for the game
+  dungeon/textures/*.webp  Your floor and wall pictures, cut to tiles
+  dungeon/floor_tiles.tres The floor tiles you can paint with (a MeshLibrary for the GridMap)
+tools/
+  gen_dungeon.py           Builds models/props, the wall pieces, the floor tiles and arena.tscn from the
+                           assets. WARNING: running it again OVERWRITES scenes/arena.tscn.
 scripts/
   main.gd                  The game manager: the three phases, hero spawning, learning, game over
   wave_manager.gd          Sends the planned waves into the arena one by one
@@ -148,39 +161,64 @@ scripts/
   debug/model_preview.gd   Script for the model preview scene
 ```
 
-## Swapping placeholder models for your Blender models
+## Trellis models
+
+The figures and props are Kasper's Trellis models. Trellis gives very heavy files (about 230,000
+triangles and 18 MB each), so they were made lighter before going into the game: about 20,000-45,000
+triangles, smaller textures (webp) and metal turned off (Trellis marks everything as metal, which
+renders almost black in Godot). Godot also makes simpler versions automatically for figures far away.
 
 Every unit scene has the same layout:
 
 ```
 Boss (CharacterBody3D, has the script)
 ├── CollisionShape3D      <- the physical size, keep it roughly matching your model
-└── Model                 <- ONLY the look. Replace this.
+└── Model                 <- ONLY the look: an instance of models/trellis/boss.tscn
 ```
 
-The scripts never look inside `Model`, so you can put anything there.
+And every figure in `models/trellis/` looks like this:
 
-1. Export from Blender as **glTF 2.0 (.glb)** and drop it into the `models/` folder.
-2. Make the model face **forward along +Z** in Godot (Blender's default glTF export with "+Y Up" does this
-   when the model faces Blender's **-Y** axis, i.e. the "Front" view). Feet at the origin (y = 0).
-3. Open e.g. `scenes/boss.tscn`, delete the `Model` node, drag your `.glb` into the scene as a child of
-   the root, and **rename it to `Model`**.
-4. Adjust `CollisionShape3D` and `body_radius` (in the Inspector on the root) if your model is a
-   different size.
+```
+BossModel (trellis_model.gd)  <- tweak walk bob, sway, lean, breathing, hover and lunge in the Inspector
+├── ShadowBlob                <- the soft dark circle under the feet
+└── Body                      <- moved by the script
+    └── Mesh                  <- the .glb. Scale/move THIS to change the size or put the feet on the ground
+```
 
-Extra notes:
-- **Hero gear:** the hero shows/hides nodes anywhere inside `Model` named `HolySword`, `Amulet`, `Hammer`,
-  `Bow`, `Shield` and `BasicSword`. Give the matching objects in Blender those names and it keeps working.
-  If a name is missing, it is simply skipped.
-- **Gargoyle:** the gargoyle model is lifted about 2.2 m in the air inside its model scene. Do the same with yours.
-- **Animations:** the placeholders are animated by `models/creature_animator.gd`. Your own model can use an
-  AnimationPlayer instead. If your model's root script has a `play_attack(windup)` function, units call it
-  when they attack.
-- **Arena:** `scenes/arena.tscn` is only the look. Swap it in `main.tscn` for your own dungeon. The walkable
-  area is about 51 x 35 m (x from -25.6 to 25.6, z from -17.4 to 17.4). The hero door is in the north wall
-  (z = -17.4), the horde gates are at x = -10 and 10 in the south wall and at z = 2 in the side walls. If your
-  dungeon is a different size, update `ARENA_HALF_SIZE`, `HERO_DOOR` and `GATES` in `scripts/arena.gd`.
-- Use `scenes/debug/model_preview.tscn` (open it, press F6) to check your models with the game's lighting.
+**Trellis models have no skeleton**, so arms and legs can't bend. `trellis_model.gd` makes them feel alive
+by moving the whole body. For real walk/attack animations, put a humanoid model (hero, imp, minion, brute)
+through **Mixamo** (free, auto-rig, about 10 minutes each) and export animations named `idle`, `walk`
+and `attack`. The boss and the gargoyle (wings, tail) need a rig made by hand in Blender. Then use
+`models/demons/demon_model.gd` as the root script instead.
+
+**To swap a model for a new version:** overwrite the `.glb` in `assets/trellis/figures/` with a new file
+of the same name. It must be made lighter first and have metal turned off, otherwise it will be slow
+and nearly black. If it has another size, change the scale of `Body/Mesh` in its `models/trellis` scene.
+
+- **Figure light:** `main.tscn` has a `FigureLight` that only shines on the figures (render layer 2), so
+  they stand out from the dark floor. Change its `light_energy` to make all figures brighter or darker.
+- **Hero gear:** the hero shows/hides nodes inside `Model` named `HolySword`, `Amulet`, `Hammer`, `Bow`,
+  `Shield` and `BasicSword`. The Trellis hero has none, so this is simply skipped (the gear is still
+  shown under the health bar).
+- Use `scenes/debug/model_preview.tscn` (open it, press F6) to check the figures side by side.
+
+## Editing the arena
+
+`scenes/arena.tscn` is a normal scene. Open it and change anything; the gameplay only uses the walkable
+rectangle and the gates in `scripts/arena.gd`, so moving props can't break the game.
+
+- **Floor:** select the `Floor` node (a GridMap). The tiles appear in a panel at the bottom. Pick a tile and
+  paint in the 3D view. Each tile is 3 x 3 m. (`DemonSeal` is the big seal in the middle.)
+- **Walls:** the `Walls` node holds wall pieces from `scenes/dungeon/`. Duplicate (Ctrl+D) and move them 3 m
+  apart, or swap a piece for another type. The south wall is low on purpose, so the camera can look over it.
+- **Props:** drag any scene from `models/props/` into the `Props` node and move, turn and scale it.
+  Props that burn (torches, fire pits, candles, portals) bring their own flickering light.
+- **Gates and door:** `Gates` holds the hero's door and the four portals. If you move a portal, also
+  change `GATES` in `scripts/arena.gd` so the hordes come out where the portal is.
+- Props don't block movement yet: units walk through them. The walkable area is about 52 x 35 m
+  (x from -26.2 to 26.2, z from -17.4 to 17.4).
+- `tools/gen_dungeon.py` built this scene the first time. Don't run it again unless you want to start
+  over: it overwrites `scenes/arena.tscn` and everything you changed in it.
 
 ## Tweaking the balance
 

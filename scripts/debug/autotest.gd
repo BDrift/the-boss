@@ -55,7 +55,8 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	_time += delta
 	if _args.has("quit_after") and _time >= float(_args["quit_after"]):
-		take_screenshot("final")
+		set_process(false)
+		await take_screenshot("final")
 		get_tree().quit()
 		return
 	if not _args.has("autotest") or get_tree().paused:
@@ -90,7 +91,7 @@ func _on_planning_visibility() -> void:
 			continue
 		if plan.add_to_wave(wave, type):
 			wave = (wave + 1) % plan.wave_count
-	take_screenshot("round%d_planning" % _game.round_number)
+	await take_screenshot("round%d_planning" % _game.round_number)
 	plan.confirm()
 
 
@@ -152,7 +153,7 @@ func _on_round_screen_visibility() -> void:
 		return
 	var round_number: int = _game.round_number
 	await get_tree().create_timer(0.3, true, false, true).timeout
-	take_screenshot("round%d_learned" % round_number)
+	await take_screenshot("round%d_learned" % round_number)
 	var rounds_wanted := int(_args.get("rounds", "999"))
 	if round_number >= rounds_wanted:
 		print("[autotest] PASSED: won %d rounds. Counters: %s" % [round_number, _game.hero_counters])
@@ -171,7 +172,7 @@ func _on_game_over_visibility() -> void:
 	if not _game.game_over_screen.visible:
 		return
 	await get_tree().create_timer(0.3, true, false, true).timeout
-	take_screenshot("game_over")
+	await take_screenshot("game_over")
 	print("[autotest] GAME OVER after round %d. Label: %s" % [_game.round_number, _game.game_over_screen.rounds_label.text])
 	get_tree().quit()
 
@@ -180,5 +181,7 @@ func take_screenshot(shot_name: String) -> void:
 	if _shot_dir == "":
 		return
 	var path := ProjectSettings.globalize_path("res://%s/%s.png" % [_shot_dir, shot_name])
+	# Wait until the current frame is drawn, so the picture is never empty.
+	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png(path)
 	print("[autotest] screenshot ", path)

@@ -1,0 +1,19 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://assets/trellis/props/portal.glb" id="1_glb"]
+[ext_resource type="Script" path="res://scripts/fx/brazier_fire.gd" id="2_fire"]
+
+[node name="Portal" type="Node3D"]
+editor_description = "Prop from Trellis (4.2 m tall). Move, turn and scale it freely."
+script = ExtResource("2_fire")
+base_energy = 2.5
+
+[node name="Mesh" parent="." instance=ExtResource("1_glb")]
+transform = Transform3D(4.3929, 0, 0, 0, 4.3929, 0, -0, 0, 4.3929, 0.0024, 2.1018, 0.0017)
+
+[node name="Light" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, -0, 0, 1, 0, 1.89, 0)
+light_color = Color(1.0, 0.25, 0.08, 1)
+light_energy = 2.5
+omni_range = 7.0
+omni_attenuation = 1.3
