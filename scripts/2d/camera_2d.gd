@@ -1,0 +1,67 @@
+extends Camera2D
+## The 2D version of camera_rig.gd: follows the hero (and his horde) during
+## planning and hordes, then the boss in the boss fight.
+
+@export var follow_speed: float = 4.0
+@export var horde_pull: float = 0.3
+@export var hero_pull: float = 0.2
+## Zoom out in the horde phase (1.18 = see 18 % more).
+@export var horde_zoom: float = 1.18
+## Normal zoom (1 = one pixel per pixel).
+@export var base_zoom: float = 1.25
+
+var _game: Node
+var _zoom_out: float = 1.0
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	_game = get_parent()
+	var half := Arena2D.half_size()
+	var margin := 3.0 * Arena2D.PX
+	limit_left = int(-half.x - margin)
+	limit_right = int(half.x + margin)
+	limit_top = int(-half.y - margin)
+	limit_bottom = int(half.y + margin)
+
+
+func _process(delta: float) -> void:
+	var goal := _goal_point()
+	var goal_zoom := horde_zoom if _game.phase == _game.Phase.HORDES else 1.0
+	var weight := 1.0 - exp(-follow_speed * delta)
+	global_position = global_position.lerp(goal, weight)
+	_zoom_out = lerpf(_zoom_out, goal_zoom, weight)
+	zoom = Vector2.ONE * base_zoom / _zoom_out
+
+
+func snap() -> void:
+	global_position = _goal_point()
+	reset_smoothing()
+
+
+func _goal_point() -> Vector2:
+	var boss: Boss2D = _game.boss
+	var hero: Hero2D = _game.hero if is_instance_valid(_game.hero) else null
+	var goal := global_position
+	if _game.phase == _game.Phase.BOSS and boss.in_arena:
+		goal = boss.global_position
+		if hero and not hero.is_dead:
+			goal = goal.lerp(hero.global_position, hero_pull)
+	elif hero:
+		goal = hero.global_position
+		var horde := _horde_center(hero.global_position, 14.0 * Arena2D.PX)
+		if horde != Vector2.INF:
+			goal = goal.lerp(horde, horde_pull)
+	return goal
+
+
+func _horde_center(around: Vector2, radius: float) -> Vector2:
+	var sum := Vector2.ZERO
+	var count := 0
+	for node in get_tree().get_nodes_in_group("minions"):
+		var minion := node as Minion2D
+		if minion.is_dead or minion.global_position.distance_to(around) > radius:
+			continue
+		sum += minion.global_position
+		count += 1
+	return sum / count if count > 0 else Vector2.INF

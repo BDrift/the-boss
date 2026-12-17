@@ -4,6 +4,8 @@ extends Node3D
 ## turning camera. Play starts the game (scenes/main.tscn).
 
 const GAME_SCENE := "res://scenes/main.tscn"
+## The 2D version of the game (same rules, upgrades and perks, seen from above).
+const GAME_SCENE_2D := "res://scenes/2d/main_2d.tscn"
 
 @onready var camera_pivot: Node3D = $CameraPivot
 @onready var menu_box: VBoxContainer = %MenuBox
@@ -20,9 +22,10 @@ func _ready() -> void:
 	# The automatic test skips the menu and starts the game directly.
 	var args := OS.get_cmdline_user_args()
 	if "--autotest" in args:
-		get_tree().change_scene_to_file.call_deferred(GAME_SCENE)
+		get_tree().change_scene_to_file.call_deferred(GAME_SCENE_2D if "--2d" in args else GAME_SCENE)
 		return
 	_add_button("Play", func(): get_tree().change_scene_to_file(GAME_SCENE))
+	_add_button("Play 2D", func(): get_tree().change_scene_to_file(GAME_SCENE_2D))
 	_add_button("The Dark Altar", _open_altar)
 	_add_button("Settings", _open_settings)
 	_add_button("Quit", func(): get_tree().quit())

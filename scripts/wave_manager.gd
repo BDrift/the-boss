@@ -15,11 +15,11 @@ var waves: Array = []
 var next_wave_index: int = 0
 var running: bool = false
 
-var _boss: Boss
+var _boss
 var _time_since_last_wave: float = 0.0
 
 
-func start(planned_waves: Array, boss: Boss) -> void:
+func start(planned_waves: Array, boss) -> void:
 	_boss = boss
 	# Skip empty waves.
 	waves = planned_waves.filter(func(w): return _pack_count(w) > 0)

@@ -39,7 +39,7 @@ func buy(perk: Dictionary) -> bool:
 
 
 ## Adds every bought perk to the boss's bonuses. Called at the start of a run.
-func apply_perks(boss: Boss) -> void:
+func apply_perks(boss) -> void:
 	for perk in ProgressionList.ALL:
 		var level := perk_level(perk["id"])
 		if level > 0:

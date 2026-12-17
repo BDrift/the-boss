@@ -1,0 +1,49 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/2d/main_2d.gd" id="1_main"]
+[ext_resource type="Script" path="res://scripts/2d/arena_look_2d.gd" id="2_arena"]
+[ext_resource type="PackedScene" path="res://scenes/2d/boss_2d.tscn" id="3_boss"]
+[ext_resource type="Script" path="res://scripts/wave_manager.gd" id="4_waves"]
+[ext_resource type="PackedScene" path="res://scenes/ui/hud.tscn" id="5_hud"]
+[ext_resource type="PackedScene" path="res://scenes/ui/planning_screen.tscn" id="6_plan"]
+[ext_resource type="PackedScene" path="res://scenes/ui/round_screen.tscn" id="7_round"]
+[ext_resource type="PackedScene" path="res://scenes/ui/game_over_screen.tscn" id="8_gameover"]
+[ext_resource type="PackedScene" path="res://scenes/ui/pause_menu.tscn" id="9_pause"]
+[ext_resource type="Script" path="res://scripts/2d/camera_2d.gd" id="10_camera"]
+[ext_resource type="Script" path="res://scripts/2d/ground_circle_2d.gd" id="11_circle"]
+
+[node name="Main2D" type="Node2D"]
+script = ExtResource("1_main")
+
+[node name="Camera2D" type="Camera2D" parent="."]
+script = ExtResource("10_camera")
+
+[node name="Arena" type="Node2D" parent="."]
+script = ExtResource("2_arena")
+
+[node name="Units" type="Node2D" parent="."]
+y_sort_enabled = true
+
+[node name="Boss" parent="Units" instance=ExtResource("3_boss")]
+position = Vector2(0, 144)
+
+[node name="LandingMarker" type="Node2D" parent="."]
+visible = false
+z_index = -1
+script = ExtResource("11_circle")
+radius = 192.0
+color = Color(1, 0.75, 0.2, 0.8)
+outline_width = 6.0
+
+[node name="WaveManager" type="Node" parent="."]
+script = ExtResource("4_waves")
+
+[node name="HUD" parent="." instance=ExtResource("5_hud")]
+
+[node name="PlanningScreen" parent="." instance=ExtResource("6_plan")]
+
+[node name="RoundScreen" parent="." instance=ExtResource("7_round")]
+
+[node name="GameOverScreen" parent="." instance=ExtResource("8_gameover")]
+
+[node name="PauseMenu" parent="." instance=ExtResource("9_pause")]
