@@ -14,7 +14,6 @@ extends Node
 ##   --shots=DIR    folder (inside the project) for screenshots
 ##   --quit_after=S quit after S seconds
 ##   --give=a,b     start with these upgrades (ids from upgrade_list.gd)
-##   --2d           test the 2D version (scenes/2d/main_2d.tscn) instead of 3D
 
 var _args := {}
 var _shot_dir := ""
@@ -98,14 +97,14 @@ func _on_planning_visibility() -> void:
 # ---------------------------------------------------------------- Hordes
 
 func _watch_hordes() -> void:
-	var hero = _game.hero
+	var hero: Hero = _game.hero
 	if not is_instance_valid(hero) or hero.is_dead:
 		return
 	# Screenshot when the horde has reached the hero (8+ troops close to him).
 	if _hordes_shot_taken != _game.round_number:
 		var close := 0
 		for minion in get_tree().get_nodes_in_group("minions"):
-			if _flat(hero.global_position - minion.global_position).length() < 6.0:
+			if minion.global_position.distance_to(hero.global_position) < 6.0:
 				close += 1
 		if close >= 8:
 			_hordes_shot_taken = _game.round_number
@@ -115,8 +114,7 @@ func _watch_hordes() -> void:
 	var all_done: bool = not _game.wave_manager.has_more_waves() and get_tree().get_nodes_in_group("minions").is_empty()
 	if all_done or hero.health < hero.max_health * 0.35:
 		print("[autotest] jumping in. Hero health %d / %d" % [hero.health, hero.max_health])
-		var offset = Vector2(0, 2.5 * Arena2D.PX) if _is_2d() else Vector3(0, 0, 2.5)
-		_game.jump_in(hero.global_position + offset)
+		_game.jump_in(hero.global_position + Vector3(0, 0, 2.5))
 
 
 # ---------------------------------------------------------------- Boss fight
@@ -124,15 +122,15 @@ func _watch_hordes() -> void:
 ## Very simple boss bot: walk towards the hero, slam when he is in range,
 ## summon troops with leftover mana.
 func _play_boss(delta: float) -> void:
-	var boss = _game.boss
-	var hero = _game.hero
+	var boss: Boss = _game.boss
+	var hero: Hero = _game.hero
 	if boss.is_dead or not boss.in_arena or hero == null or not is_instance_valid(hero) or hero.is_dead:
 		boss.ai_move_input = Vector2.ZERO
 		return
 	boss.aim_point = hero.global_position
-	var to_hero := _flat(hero.global_position - boss.global_position)
-	var dist := to_hero.length()
-	boss.ai_move_input = to_hero.normalized() if dist > boss.slam_reach + 1.0 else Vector2.ZERO
+	var to_hero := hero.global_position - boss.global_position
+	var dist := Vector2(to_hero.x, to_hero.z).length()
+	boss.ai_move_input = Vector2(to_hero.x, to_hero.z).normalized() if dist > boss.slam_reach + 1.0 else Vector2.ZERO
 	if dist < boss.slam_reach + boss.get_slam_radius():
 		boss.try_slam()
 	if dist < 8.0:
@@ -176,17 +174,6 @@ func _on_game_over_visibility() -> void:
 	take_screenshot("game_over")
 	print("[autotest] GAME OVER after round %d. Label: %s" % [_game.round_number, _game.game_over_screen.rounds_label.text])
 	get_tree().quit()
-
-
-func _is_2d() -> bool:
-	return "is_2d" in _game
-
-
-## A ground vector in meters as a Vector2, for both the 3D (x, z) and the 2D (pixels) game.
-func _flat(v) -> Vector2:
-	if v is Vector3:
-		return Vector2(v.x, v.z)
-	return v / Arena2D.PX
 
 
 func take_screenshot(shot_name: String) -> void:

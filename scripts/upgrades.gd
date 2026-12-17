@@ -5,7 +5,7 @@ class_name Upgrades
 
 ## Returns up to "count" different random upgrades the boss is allowed to take.
 ## Rarer upgrades show up less often (see UpgradeList.RARITY_WEIGHT).
-static func random_choices(count: int, boss) -> Array:
+static func random_choices(count: int, boss: Boss) -> Array:
 	var pool: Array = []
 	for upgrade in UpgradeList.ALL:
 		if is_available(upgrade, boss):
@@ -25,7 +25,7 @@ static func random_choices(count: int, boss) -> Array:
 	return choices
 
 
-static func is_available(upgrade: Dictionary, boss) -> bool:
+static func is_available(upgrade: Dictionary, boss: Boss) -> bool:
 	if boss.upgrade_level(upgrade["id"]) >= upgrade["max"]:
 		return false
 	if upgrade.has("requires") and boss.upgrade_level(upgrade["requires"]) == 0:
@@ -39,7 +39,7 @@ static func describe(upgrade: Dictionary) -> String:
 
 
 ## Applies one upgrade to the boss.
-static func apply(upgrade_id: String, boss) -> void:
+static func apply(upgrade_id: String, boss: Boss) -> void:
 	for upgrade in UpgradeList.ALL:
 		if upgrade["id"] == upgrade_id:
 			boss.add_upgrade(upgrade)

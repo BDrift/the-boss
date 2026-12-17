@@ -16,7 +16,7 @@ signal upgrade_chosen(upgrade_id: String)
 
 ## The upgrades currently on screen (used by the automatic test).
 var current_choices: Array = []
-var _boss
+var _boss: Boss
 var _reroll_button: Button
 
 
@@ -40,7 +40,7 @@ func set_spoils(troop_share: float, spoils: float) -> void:
 
 
 func show_round_end(round_number: int, damage_totals: Dictionary, top_source: String,
-		counter: String, learn_message: String, choices: Array, boss) -> void:
+		counter: String, learn_message: String, choices: Array, boss: Boss) -> void:
 	title_label.text = "Hero %d defeated!" % round_number
 	breakdown_label.text = _build_breakdown(damage_totals, top_source)
 	if counter != "":
@@ -81,7 +81,7 @@ func choose(upgrade_id: String) -> void:
 
 
 ## One clickable upgrade card: rarity-coloured border, title, text and level.
-func _make_card(upgrade: Dictionary, boss) -> Button:
+func _make_card(upgrade: Dictionary, boss: Boss) -> Button:
 	var color: Color = UpgradeList.RARITY_COLOR[upgrade["rarity"]]
 	var button := Button.new()
 	button.custom_minimum_size = Vector2(250, 150)
