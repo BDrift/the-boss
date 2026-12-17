@@ -5,6 +5,11 @@ boss** of a dungeon. A hero walks in to kill you. You fight him yourself and sum
 Every time you kill a hero, the next one is stronger and has **learned from you**: he gets a
 counter to whatever hurt him the most. Your best tactic keeps becoming your worst.
 
+## 2D version
+
+The folder **`2d/`** holds the 2D version of the game as its own, separate Godot project.
+Open it by importing `2d/project.godot` in Godot. See `2d/README.md`. The 3D project here ignores it.
+
 ## How to run
 
 1. Open Godot 4.8, click **Import**, and pick the `project.godot` file in this folder.
@@ -198,53 +203,6 @@ Extra notes:
 - War spoils: select `Main` in `scenes/main.tscn` (`war_spoils_max`).
 - Upgrades: `scripts/upgrade_list.gd`. Permanent perks: `scripts/progression_list.gd`.
 - Spells (damage, cooldowns): select `Boss` in `scenes/boss.tscn`, group "Spells".
-
-## 2D version
-
-The main menu has a **Play 2D** button. It is the same game seen from above, with flat
-placeholder sprites. Same controls, same rounds, same hero learning, same upgrades and perks.
-
-The two versions **share everything that is not graphics**, so a balance change hits both:
-
-| Shared file / scene | What it is |
-|---|---|
-| `scripts/upgrade_list.gd`, `scripts/upgrades.gd` | Upgrades |
-| `scripts/progression_list.gd`, `scripts/progress.gd` | Dark Altar perks and the save file (souls are shared too) |
-| `scripts/hero_counters.gd`, `scripts/damage_tracker.gd` | The hero learns |
-| `scripts/minion_data.gd`, `scripts/wave_manager.gd` | Troop costs, pack sizes, waves |
-| `scripts/arena.gd` | Arena size, hero door, horde gates |
-| `scenes/boss.tscn`, `scenes/hero.tscn`, `scenes/minions/*.tscn` | **All unit stats.** The 2D units copy their Inspector values from these 3D scenes when they spawn (see `scripts/2d/stats_from_3d.gd`) |
-| `scenes/main.tscn` (`mana_per_round`, `heal_between_rounds`) | Read by the 2D game too |
-| `scenes/ui/*` | HUD, planning screen, round screen, game over, pause menu |
-
-Only the 2D world itself is separate:
-
-```
-scenes/2d/main_2d.tscn        The 2D game (same layout as main.tscn)
-scenes/2d/boss_2d.tscn        2D boss, hero and troops. Each has a "Model" child = only the look
-scenes/2d/hero_2d.tscn
-scenes/2d/minions/*.tscn
-scripts/2d/main_2d.gd         2D game manager (same phases as main.gd)
-scripts/2d/unit_2d.gd, boss_2d.gd, hero_2d.gd, minion_2d.gd   2D versions of the unit scripts
-scripts/2d/arena_2d.gd        Meters <-> pixels (PX = 48 pixels per meter)
-scripts/2d/arena_look_2d.gd   The arena floor, walls and gates, drawn in code (placeholder)
-scripts/2d/placeholder_sprite_2d.gd   Placeholder figures drawn in code
-scripts/2d/effects_2d.gd, arrow_2d.gd, camera_2d.gd, ground_circle_2d.gd
-```
-
-All distances and speeds in the 2D scripts are in **meters**, like in 3D, and are multiplied by
-`Arena2D.PX` when used. That is why the 3D numbers can be reused as they are.
-
-**Swapping the placeholder sprites:** open e.g. `scenes/2d/boss_2d.tscn`, delete `Model` and add a
-`Sprite2D` or `AnimatedSprite2D` named `Model`, with the feet at (0, 0). The scripts call
-`set_facing(dir)`, `play_attack(windup)` and (hero only) `set_gear(counters)` on the Model if it has
-those functions; otherwise they are skipped.
-
-Run the automatic test on the 2D version with `--2d`:
-
-```
-Godot_v4.8-stable_win64_console.exe --path . -- --autotest --2d --rounds=3 --speed=2 --shots=test_output
-```
 
 ## Automatic test (optional)
 

@@ -3,8 +3,8 @@ extends CanvasLayer
 ## the hero's learned counters, and the four minion buttons (with costs).
 ## You can click the buttons or press 1-4.
 
-var _boss
-var _hero
+var _boss: Boss
+var _hero: Hero
 var _buttons: Array[Button] = []
 
 @onready var boss_health_bar: ProgressBar = %BossHealthBar
@@ -26,7 +26,7 @@ var _game
 
 
 ## Called once by main.gd when the game starts.
-func setup(game, boss) -> void:
+func setup(game, boss: Boss) -> void:
 	_game = game
 	_boss = boss
 	game.phase_changed.connect(_on_phase_changed)
@@ -50,7 +50,7 @@ func _process(_delta: float) -> void:
 	# (upgrades can make minions cheaper).
 	for i in _buttons.size():
 		var type: String = MinionData.ORDER[i]
-		var cost: float = _boss.get_minion_cost(type)
+		var cost := _boss.get_minion_cost(type)
 		_buttons[i].disabled = _boss.mana < cost or _boss.is_dead
 		_buttons[i].text = "%d  %s\n%d mana" % [i + 1, MinionData.INFO[type]["name"], cost]
 
@@ -68,7 +68,7 @@ func _build_minion_buttons() -> void:
 		_buttons.append(button)
 
 
-func _on_round_started(round_number: int, hero) -> void:
+func _on_round_started(round_number: int, hero: Hero) -> void:
 	_hero = hero
 	round_label.text = "Round %d" % round_number
 	hero.health_changed.connect(_on_hero_health_changed)

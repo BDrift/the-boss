@@ -1,0 +1,45 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/boss.gd" id="1_script"]
+[ext_resource type="Script" path="res://scripts/placeholder_sprite.gd" id="2_model"]
+
+[node name="Boss" type="CharacterBody2D"]
+motion_mode = 1
+script = ExtResource("1_script")
+move_speed = 4.0
+slam_damage = 40.0
+slam_radius = 3.3
+slam_reach = 2.2
+slam_cooldown = 1.6
+slam_windup = 0.35
+landing_damage = 50.0
+landing_radius = 4.0
+max_mana = 150.0
+mana_regen = 4.0
+rage_per_hero_damage_percent = 1.0
+rage_per_troop_death = 0.3
+rage_per_brute_death = 3.0
+rage_surrounded_per_second = 3.0
+surround_count = 6
+rage_landing_bonus = 1.0
+enrage_max_seconds = 12.0
+enrage_slam_bonus = 0.5
+enrage_cooldown_cut = 0.3
+enrage_speed_bonus = 0.2
+rally_damage_bonus = 0.25
+rally_speed_bonus = 0.15
+fire_rain_damage_per_second = 30.0
+fire_rain_radius = 2.8
+fire_rain_duration = 3.0
+fire_rain_cooldown = 12.0
+fear_roar_range = 9.0
+fear_roar_duration = 2.0
+fear_roar_cooldown = 15.0
+max_health = 1000.0
+body_radius = 1.3
+is_flying = false
+is_large = true
+
+[node name="Model" type="Node2D" parent="."]
+script = ExtResource("2_model")
+kind = "boss"
