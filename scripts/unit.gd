@@ -31,6 +31,10 @@ var _poison_dps: float = 0.0
 var _poison_time_left: float = 0.0
 var _poison_source: String = ""
 
+# Slow state: 0.4 = 40% slower.
+var slow_amount: float = 0.0
+var _slow_time_left: float = 0.0
+
 ## The visual model. Can be anything (placeholder shapes or a .glb import).
 @onready var model: Node3D = get_node_or_null("Model")
 
@@ -75,12 +79,22 @@ func apply_poison(dps: float, duration: float, source: String) -> void:
 	_poison_source = source
 
 
+## Slows this unit down by "amount" (0.4 = 40%) for "duration" seconds.
+func apply_slow(amount: float, duration: float) -> void:
+	slow_amount = maxf(slow_amount, amount)
+	_slow_time_left = maxf(_slow_time_left, duration)
+
+
 func is_poisoned() -> bool:
 	return _poison_time_left > 0.0
 
 
 ## Child scripts call this once per physics frame to make poison tick.
 func update_status_effects(delta: float) -> void:
+	if _slow_time_left > 0.0:
+		_slow_time_left -= delta
+		if _slow_time_left <= 0.0:
+			slow_amount = 0.0
 	if _poison_time_left > 0.0:
 		_poison_time_left -= delta
 		take_damage(_poison_dps * delta, _poison_source, true)

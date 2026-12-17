@@ -7,7 +7,8 @@ extends CanvasLayer
 ## (troop type -> number of packs).
 signal plan_confirmed(waves: Array)
 
-const WAVE_COUNT := 3
+## Number of waves you can plan (upgrades like "Endless Hordes" add more).
+const BASE_WAVE_COUNT := 3
 
 @onready var title_label: Label = %TitleLabel
 @onready var hero_label: RichTextLabel = %HeroLabel
@@ -16,6 +17,7 @@ const WAVE_COUNT := 3
 @onready var start_button: Button = %StartButton
 
 var waves: Array = []
+var wave_count: int = BASE_WAVE_COUNT
 var _boss: Boss
 var _wave_labels: Array[RichTextLabel] = []
 var _add_buttons: Array = []  # One Array[Button] per wave.
@@ -31,8 +33,9 @@ func open(round_number: int, hero: Hero, boss: Boss) -> void:
 	_boss = boss
 	title_label.text = "Round %d - Plan your hordes" % round_number
 	hero_label.text = _hero_text(hero)
+	wave_count = BASE_WAVE_COUNT + int(boss.bonus("wave_count"))
 	waves.clear()
-	for i in WAVE_COUNT:
+	for i in wave_count:
 		waves.append({})
 	_build_wave_columns()
 	_refresh()
@@ -70,9 +73,9 @@ func _build_wave_columns() -> void:
 		child.queue_free()
 	_wave_labels.clear()
 	_add_buttons.clear()
-	for i in WAVE_COUNT:
+	for i in wave_count:
 		var panel := PanelContainer.new()
-		panel.custom_minimum_size = Vector2(250, 0)
+		panel.custom_minimum_size = Vector2(200 if wave_count > 3 else 250, 0)
 		var box := VBoxContainer.new()
 		box.add_theme_constant_override("separation", 6)
 		panel.add_child(box)
@@ -85,7 +88,7 @@ func _build_wave_columns() -> void:
 		contents.bbcode_enabled = true
 		contents.fit_content = true
 		contents.scroll_active = false
-		contents.custom_minimum_size = Vector2(230, 80)
+		contents.custom_minimum_size = Vector2(180, 80)
 		contents.add_theme_font_size_override("normal_font_size", 16)
 		box.add_child(contents)
 		_wave_labels.append(contents)
@@ -111,14 +114,14 @@ func _build_wave_columns() -> void:
 func _refresh() -> void:
 	mana_label.text = "Mana left: %d   (unspent mana is kept for when you jump in yourself)" % floori(_boss.mana)
 	_boss.mana_changed.emit(_boss.mana, _boss.max_mana)
-	for i in WAVE_COUNT:
+	for i in wave_count:
 		var text := ""
 		for troop_type in MinionData.ORDER:
 			var packs: int = waves[i].get(troop_type, 0)
 			if packs == 0:
 				continue
 			var info: Dictionary = MinionData.INFO[troop_type]
-			var units: int = packs * (info["count"] + (_boss.extra_imps if troop_type == "imp" else 0))
+			var units: int = packs * _boss.get_pack_size(troop_type)
 			text += "[color=#%s]%d x %s[/color]\n" % [info["color"].to_html(false), units, info["plural"] if units > 1 else info["name"]]
 		_wave_labels[i].text = text if text != "" else "[color=#777777](empty)[/color]"
 		for j in MinionData.ORDER.size():
@@ -126,7 +129,7 @@ func _refresh() -> void:
 			var info: Dictionary = MinionData.INFO[troop_type]
 			var button: Button = _add_buttons[i][j]
 			var cost := _boss.get_minion_cost(troop_type)
-			var units: int = info["count"] + (_boss.extra_imps if troop_type == "imp" else 0)
+			var units: int = _boss.get_pack_size(troop_type)
 			button.text = "+ %s%s  (%d)" % ["%d " % units if units > 1 else "", info["plural"] if units > 1 else info["name"], cost]
 			button.disabled = _boss.mana < cost
 	var anything := waves.any(func(w): return not w.is_empty())

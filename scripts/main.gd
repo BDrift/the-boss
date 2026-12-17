@@ -70,8 +70,8 @@ func start_round(number: int) -> void:
 	round_number = number
 	damage_tracker.reset()
 	boss.leave_arena()
-	# The mana budget grows every round. Upgrades ("War Chest") raise max_mana too.
-	boss.max_mana += mana_per_round if number > 1 else 0.0
+	# The mana budget grows every round. Upgrades ("War Chest") add to it.
+	boss.max_mana = _base_max_mana + mana_per_round * (number - 1) + boss.bonus("mana_budget")
 	boss.mana = boss.max_mana
 
 	hero = HERO_SCENE.instantiate()
@@ -111,7 +111,7 @@ func _process(_delta: float) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if phase != Phase.HORDES or boss.controlled_by_ai:
 		return
-	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_SPACE:
+	if event.is_action_pressed("send_wave"):
 		wave_manager.send_next_wave()
 	elif event.is_action_pressed("attack"):
 		jump_in(boss.get_mouse_ground_point())
@@ -160,12 +160,12 @@ func _on_hero_died(_unit: Unit) -> void:
 	print("Round %d won. Damage to hero: %s -> learned %s" % [round_number, damage_tracker.totals, counter])
 
 	get_tree().paused = true
-	round_screen.show_round_end(round_number, damage_tracker.totals, top_source, counter, learn_message, Upgrades.random_choices(3))
+	round_screen.show_round_end(round_number, damage_tracker.totals, top_source, counter, learn_message, Upgrades.random_choices(3, boss), boss)
 
 
 func _on_upgrade_chosen(upgrade_id: String) -> void:
 	Upgrades.apply(upgrade_id, boss)
-	boss.heal(boss.max_health * heal_between_rounds)
+	boss.heal(boss.max_health * (heal_between_rounds + boss.bonus("round_heal") / 100.0))
 	get_tree().paused = false
 	start_round(round_number + 1)
 

@@ -23,7 +23,7 @@ func _ready() -> void:
 
 
 func show_round_end(round_number: int, damage_totals: Dictionary, top_source: String,
-		counter: String, learn_message: String, choices: Array) -> void:
+		counter: String, learn_message: String, choices: Array, boss: Boss) -> void:
 	title_label.text = "Hero %d defeated!" % round_number
 	breakdown_label.text = _build_breakdown(damage_totals, top_source)
 	if counter != "":
@@ -39,19 +39,56 @@ func show_round_end(round_number: int, damage_totals: Dictionary, top_source: St
 	for child in choices_box.get_children():
 		child.queue_free()
 	for upgrade in choices:
-		var button := Button.new()
-		button.custom_minimum_size = Vector2(250, 110)
-		button.text = "%s\n\n%s" % [upgrade["title"], upgrade["text"]]
-		button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		button.add_theme_font_size_override("font_size", 17)
-		button.pressed.connect(choose.bind(upgrade["id"]))
-		choices_box.add_child(button)
+		choices_box.add_child(_make_card(upgrade, boss))
 	show()
 
 
 func choose(upgrade_id: String) -> void:
 	hide()
 	upgrade_chosen.emit(upgrade_id)
+
+
+## One clickable upgrade card: rarity-coloured border, title, text and level.
+func _make_card(upgrade: Dictionary, boss: Boss) -> Button:
+	var color: Color = UpgradeList.RARITY_COLOR[upgrade["rarity"]]
+	var button := Button.new()
+	button.custom_minimum_size = Vector2(250, 150)
+	button.focus_mode = Control.FOCUS_NONE
+	for state in ["normal", "hover", "pressed"]:
+		var box := StyleBoxFlat.new()
+		box.bg_color = Color(0.12, 0.07, 0.08, 0.97) if state == "normal" else Color(0.22, 0.1, 0.1, 0.97)
+		box.border_color = color if state != "normal" else color.darkened(0.3)
+		box.set_border_width_all(3 if state != "normal" else 2)
+		box.set_corner_radius_all(8)
+		button.add_theme_stylebox_override(state, box)
+	button.pressed.connect(choose.bind(upgrade["id"]))
+	var box := VBoxContainer.new()
+	box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 10)
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.alignment = BoxContainer.ALIGNMENT_CENTER
+	button.add_child(box)
+	var rarity := Label.new()
+	rarity.text = String(upgrade["rarity"]).to_upper()
+	rarity.add_theme_color_override("font_color", color)
+	rarity.add_theme_font_size_override("font_size", 13)
+	var title := Label.new()
+	title.text = upgrade["title"]
+	title.add_theme_font_size_override("font_size", 21)
+	var text := Label.new()
+	text.text = Upgrades.describe(upgrade)
+	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	text.custom_minimum_size = Vector2(225, 0)
+	text.add_theme_font_size_override("font_size", 15)
+	text.add_theme_color_override("font_color", Color(0.85, 0.82, 0.8))
+	var level := Label.new()
+	level.text = "Level %d / %d" % [boss.upgrade_level(upgrade["id"]) + 1, upgrade["max"]] if upgrade["max"] > 1 else ""
+	level.add_theme_font_size_override("font_size", 13)
+	level.add_theme_color_override("font_color", Color(0.6, 0.58, 0.55))
+	for label in [rarity, title, text, level]:
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		box.add_child(label)
+	return button
 
 
 ## Makes a small text "bar chart" of the damage per source, biggest first.

@@ -88,3 +88,37 @@ static func spawn_sparks(parent: Node, pos: Vector3, color: Color, amount: int =
 	particles.global_position = pos
 	particles.emitting = true
 	particles.finished.connect(particles.queue_free)
+
+
+## A fireball that falls from the sky and bursts on the ground (Fire Rain spell).
+static func spawn_fireball(parent: Node, ground_pos: Vector3) -> void:
+	var ball := MeshInstance3D.new()
+	var mesh := SphereMesh.new()
+	mesh.radius = 0.25
+	mesh.height = 0.5
+	ball.mesh = mesh
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = Color(1, 0.55, 0.15)
+	mat.emission_enabled = true
+	mat.emission = Color(1, 0.45, 0.1)
+	mat.emission_energy_multiplier = 4.0
+	ball.material_override = mat
+	ball.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(ball)
+	ball.global_position = ground_pos + Vector3(randf_range(-1, 1), 9.0, randf_range(-1, 1))
+	var tween := ball.create_tween()
+	tween.tween_property(ball, "global_position", ground_pos, 0.35).set_ease(Tween.EASE_IN)
+	tween.tween_callback(func():
+		spawn_sparks(parent, ground_pos + Vector3(0, 0.2, 0), Color(1, 0.5, 0.1), 8, 4.0, 0.12)
+		ball.queue_free())
+
+
+## Freezes the game for a split second on a big hit ("hit-stop"). Makes hits feel heavy.
+static func hit_stop(tree: SceneTree, duration: float) -> void:
+	if Engine.time_scale < 0.5:
+		return  # Already in a hit-stop.
+	var old_scale := Engine.time_scale
+	Engine.time_scale = 0.05
+	await tree.create_timer(duration, true, false, true).timeout
+	Engine.time_scale = old_scale

@@ -13,6 +13,7 @@ extends Node
 ##   --speed=X      run the game X times faster
 ##   --shots=DIR    folder (inside the project) for screenshots
 ##   --quit_after=S quit after S seconds
+##   --give=a,b     start with these upgrades (ids from upgrade_list.gd)
 
 var _args := {}
 var _shot_dir := ""
@@ -38,6 +39,9 @@ func _ready() -> void:
 	Engine.time_scale = float(_args.get("speed", "1"))
 	_game = get_parent()
 	print("[autotest] started with ", _args)
+	if _args.has("give"):
+		for id in String(_args["give"]).split(","):
+			Upgrades.apply(id, _game.boss)
 	if _args.has("autotest"):
 		_game.boss.controlled_by_ai = true
 		_game.planning_screen.visibility_changed.connect(_on_planning_visibility)
@@ -84,7 +88,7 @@ func _on_planning_visibility() -> void:
 		if _game.boss.mana - _game.boss.get_minion_cost(type) < keep * 0.5:
 			continue
 		if plan.add_to_wave(wave, type):
-			wave = (wave + 1) % 3
+			wave = (wave + 1) % plan.wave_count
 	take_screenshot("round%d_planning" % _game.round_number)
 	plan.confirm()
 
@@ -120,8 +124,11 @@ func _play_boss(delta: float) -> void:
 	var to_hero := hero.global_position - boss.global_position
 	var dist := Vector2(to_hero.x, to_hero.z).length()
 	boss.ai_move_input = Vector2(to_hero.x, to_hero.z).normalized() if dist > boss.slam_reach + 1.0 else Vector2.ZERO
-	if dist < boss.slam_reach + boss.slam_radius:
+	if dist < boss.slam_reach + boss.get_slam_radius():
 		boss.try_slam()
+	if dist < 8.0:
+		boss.try_fear_roar()
+		boss.try_fire_rain()
 	_summon_timer -= delta
 	if _summon_timer <= 0.0:
 		_summon_timer = 1.5
@@ -144,7 +151,11 @@ func _on_round_screen_visibility() -> void:
 		print("[autotest] PASSED: won %d rounds. Counters: %s" % [round_number, _game.hero_counters])
 		get_tree().quit()
 		return
+	# Prefer spells and rare upgrades so the test covers them.
 	var choice: Dictionary = _game.round_screen.current_choices[0]
+	for c in _game.round_screen.current_choices:
+		if c["rarity"] != "common":
+			choice = c
 	print("[autotest] picking upgrade ", choice["title"])
 	_game.round_screen.choose(choice["id"])
 

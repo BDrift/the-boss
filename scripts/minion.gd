@@ -22,6 +22,7 @@ extends Unit
 @export var poison_duration: float = 0.0
 
 var _attack_cooldown_left: float = 0.0
+var _boss: Boss
 
 
 func _ready() -> void:
@@ -32,15 +33,12 @@ func _ready() -> void:
 
 ## Called by the boss right after summoning, to apply upgrades the boss has picked.
 func apply_boss_bonuses(boss: Boss) -> void:
-	var health_mult := boss.minion_health_mult
-	if minion_type == "brute":
-		health_mult *= boss.brute_health_mult
-	max_health *= health_mult
+	_boss = boss
+	max_health *= 1.0 + (boss.bonus("troop_health") + boss.bonus(minion_type + "_health")) / 100.0
 	health = max_health
-	damage *= boss.minion_damage_mult
-	if minion_type == "gargoyle":
-		damage *= boss.gargoyle_damage_mult
-	poison_dps *= boss.minion_poison_mult
+	damage *= 1.0 + (boss.bonus("troop_damage") + boss.bonus(minion_type + "_damage")) / 100.0
+	move_speed *= boss.mult("troop_speed")
+	poison_dps *= boss.mult("minion_poison")
 
 
 func _physics_process(delta: float) -> void:
@@ -70,6 +68,9 @@ func _attack(hero: Unit) -> void:
 	hero.take_damage(damage, minion_type)
 	if poison_dps > 0.0:
 		hero.apply_poison(poison_dps, poison_duration, minion_type)
+	# Crippling Blows upgrade: brute hits slow the hero.
+	if minion_type == "brute" and _boss and _boss.bonus("brute_slow") > 0.0:
+		hero.apply_slow(_boss.bonus("brute_slow") / 100.0, 2.0)
 	play_attack_animation(0.15)
 
 
@@ -91,3 +92,14 @@ func _separation_push() -> Vector3:
 		elif dist <= 0.001:
 			push += Vector3(randf_range(-1, 1), 0, randf_range(-1, 1))
 	return push
+
+
+func _on_death() -> void:
+	# Exploding Imps upgrade: imps blow up and hurt the hero if he is close.
+	if minion_type == "imp" and _boss and _boss.bonus("imp_explode") > 0.0:
+		Effects.spawn_ring(get_parent(), global_position, 2.0, Color(1, 0.5, 0.1, 0.7), 0.3)
+		Effects.spawn_sparks(get_parent(), global_position + Vector3(0, 0.5, 0), Color(1, 0.6, 0.1), 24, 6.0, 0.15)
+		var hero := get_tree().get_first_node_in_group("hero") as Unit
+		if hero and not hero.is_dead and global_position.distance_to(hero.global_position) < 2.0 + hero.body_radius:
+			hero.take_damage(_boss.bonus("imp_explode"), "imp")
+	super()

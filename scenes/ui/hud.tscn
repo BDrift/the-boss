@@ -40,7 +40,7 @@ script = ExtResource("1_script")
 offset_left = 20.0
 offset_top = 20.0
 offset_right = 400.0
-offset_bottom = 140.0
+offset_bottom = 170.0
 theme_override_constants/separation = 6
 
 [node name="BossHealthBar" type="ProgressBar" parent="BossPanel"]
@@ -101,6 +101,12 @@ theme_override_styles/fill = SubResource("orange")
 max_value = 1.0
 value = 1.0
 show_percentage = false
+
+[node name="SpellLabel" type="Label" parent="BossPanel"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.75, 0.45, 1)
+theme_override_font_sizes/font_size = 15
 
 [node name="HeroPanel" type="VBoxContainer" parent="."]
 anchors_preset = 5

@@ -18,6 +18,7 @@ var _buttons: Array[Button] = []
 @onready var hero_gear_label: Label = %HeroGearLabel
 @onready var minion_buttons: HBoxContainer = %MinionButtons
 @onready var phase_label: Label = %PhaseLabel
+@onready var spell_label: Label = %SpellLabel
 
 var _game
 
@@ -40,6 +41,7 @@ func _process(_delta: float) -> void:
 	if _boss == null:
 		return
 	slam_bar.value = 1.0 - _boss.get_slam_cooldown_ratio()
+	spell_label.text = _spell_text()
 	# Grey out the buttons you can't afford, and keep the costs up to date
 	# (upgrades can make minions cheaper).
 	for i in _buttons.size():
@@ -110,3 +112,12 @@ func _update_phase_text() -> void:
 			phase_label.text = ""
 		_:
 			phase_label.text = ""
+
+
+func _spell_text() -> String:
+	var parts: Array[String] = []
+	for spell in [["fire_rain", "Q  Fire Rain"], ["fear_roar", "E  Fear Roar"]]:
+		if _boss.has_spell(spell[0]):
+			var left: float = _boss.spell_cooldowns[spell[0]]
+			parts.append("%s: %s" % [spell[1], "READY" if left <= 0.0 else "%ds" % ceili(left)])
+	return "    ".join(parts)

@@ -16,10 +16,10 @@ extends Unit
 @export var attack_cooldown: float = 0.75
 
 @export_group("Scaling per round")
-## Health is multiplied by this for every round after the first.
-@export var health_growth: float = 1.3
-## Damage grows by this fraction every round (0.18 = +18 %).
-@export var damage_growth: float = 0.18
+## Health is multiplied by this for every round after the first (1.18 = +18 % per round).
+@export var health_growth: float = 1.18
+## Damage is multiplied by this for every round after the first (1.15 = +15 % per round).
+@export var damage_growth: float = 1.15
 
 @export_group("Dodging")
 @export var dodge_speed: float = 13.0
@@ -41,6 +41,8 @@ var _dodge_dir: Vector3 = Vector3.ZERO
 var _spin_cooldown_left: float = 1.0
 var _bow_cooldown_left: float = 0.5
 var _time: float = 0.0
+var _fear_time_left: float = 0.0
+var _fear_from: Vector3 = Vector3.ZERO
 
 ## Nodes inside the model that are shown when the hero has a counter
 ## (searched anywhere inside the model, e.g. "Model/ArmL/Shield").
@@ -64,7 +66,7 @@ func setup(round_num: int, learned_counters: Dictionary) -> void:
 	round_number = round_num
 	max_health = base_health * pow(health_growth, round_num - 1)
 	health = max_health
-	damage = base_damage * (1.0 + damage_growth * (round_num - 1))
+	damage = base_damage * pow(damage_growth, round_num - 1)
 	dodge_chance = minf(0.25 + 0.05 * (round_num - 1), 0.6)
 	counters = learned_counters.duplicate()
 	_update_gear_visuals()
@@ -94,6 +96,19 @@ func _physics_process(delta: float) -> void:
 	_spin_cooldown_left = maxf(_spin_cooldown_left - delta, 0.0)
 	_bow_cooldown_left = maxf(_bow_cooldown_left - delta, 0.0)
 
+	var speed_mult := 1.0 - slow_amount
+
+	# 0) Feared (the boss's Fear Roar): run away, no attacks.
+	if _fear_time_left > 0.0:
+		_fear_time_left -= delta
+		var away := global_position - _fear_from
+		away.y = 0.0
+		velocity = away.normalized() * move_speed * speed_mult
+		face_towards(global_position + away)
+		move_and_slide()
+		global_position = Arena.clamp_position(global_position, body_radius)
+		return
+
 	# 1) Dodging overrides everything else.
 	if _dodge_time_left > 0.0:
 		_dodge_time_left -= delta
@@ -116,7 +131,7 @@ func _physics_process(delta: float) -> void:
 		var to_target := target.global_position - global_position
 		to_target.y = 0.0
 		if edge_distance_to(target) > attack_range:
-			desired = to_target.normalized() * move_speed
+			desired = to_target.normalized() * move_speed * speed_mult
 		else:
 			# In range: attack, and shuffle sideways a little so he is harder to hit.
 			if _attack_cooldown_left <= 0.0:
@@ -246,6 +261,16 @@ func _modify_incoming_damage(amount: float, source: String, is_poison: bool) -> 
 			return 0.0
 		amount *= maxf(0.7 - 0.1 * (level - 1), 0.4)
 	return amount
+
+
+# ---------------------------------------------------------------- Fear
+
+## Makes the hero run away from "from" for "duration" seconds.
+func fear(from: Vector3, duration: float) -> void:
+	_fear_from = from
+	_fear_time_left = duration
+	_dodge_time_left = 0.0
+	Effects.spawn_text(get_parent(), global_position + Vector3(0, 2.5, 0), "FEAR!", Color(0.8, 0.5, 1.0), 56)
 
 
 # ---------------------------------------------------------------- Dodging
