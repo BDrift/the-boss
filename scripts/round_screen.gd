@@ -1,7 +1,7 @@
 extends CanvasLayer
 ## The screen between rounds. Shows:
 ##  - how much damage the hero took from each of your sources,
-##  - what the hero learned ("The hero learned from your skeletons - he found a holy sword!"),
+##  - what the hero learned ("The hero learned from your imps - he found a holy sword!"),
 ##  - three random upgrades for you to pick from.
 ## The game is paused while this is open (this node keeps running because its
 ## Process Mode is set to "Always").

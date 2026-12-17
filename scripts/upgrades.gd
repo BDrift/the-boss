@@ -9,14 +9,14 @@ const ALL := [
 	{"id": "slam_speed", "title": "Fury", "text": "Ground slam cooldown -15%."},
 	{"id": "boss_speed", "title": "Long Strides", "text": "Boss moves 15% faster."},
 	{"id": "mana_regen", "title": "Dark Pact", "text": "Mana refills 25% faster."},
-	{"id": "max_mana", "title": "Deep Well", "text": "Max mana +25."},
-	{"id": "minion_health", "title": "Unholy Vigor", "text": "All minions get +20% health."},
-	{"id": "minion_damage", "title": "Sharpened Claws", "text": "All minions deal +20% damage."},
-	{"id": "minion_cost", "title": "Cheap Labor", "text": "Minions cost 15% less mana."},
-	{"id": "more_skeletons", "title": "Mass Grave", "text": "Each skeleton summon brings +1 skeleton."},
-	{"id": "spider_poison", "title": "Potent Venom", "text": "Spider poison +40%."},
-	{"id": "golem_health", "title": "Granite Core", "text": "Golems get +40% health."},
-	{"id": "bat_damage", "title": "Vampire Bats", "text": "Bats deal +40% damage."},
+	{"id": "max_mana", "title": "War Chest", "text": "+25 mana to spend every round."},
+	{"id": "minion_health", "title": "Unholy Vigor", "text": "All your troops get +20% health."},
+	{"id": "minion_damage", "title": "Sharpened Claws", "text": "All your troops deal +20% damage."},
+	{"id": "minion_cost", "title": "Cheap Labor", "text": "All troops cost 15% less mana."},
+	{"id": "more_imps", "title": "Imp Nest", "text": "Each imp pack brings +1 imp."},
+	{"id": "minion_poison", "title": "Potent Venom", "text": "Minion poison +40%."},
+	{"id": "brute_health", "title": "Iron Hide", "text": "Brutes get +40% health."},
+	{"id": "gargoyle_damage", "title": "Stone Talons", "text": "Gargoyles deal +40% damage."},
 ]
 
 
@@ -52,13 +52,13 @@ static func apply(id: String, boss: Boss) -> void:
 			boss.minion_damage_mult *= 1.2
 		"minion_cost":
 			boss.minion_cost_mult *= 0.85
-		"more_skeletons":
-			boss.extra_skeletons += 1
-		"spider_poison":
-			boss.spider_poison_mult *= 1.4
-		"golem_health":
-			boss.golem_health_mult *= 1.4
-		"bat_damage":
-			boss.bat_damage_mult *= 1.4
+		"more_imps":
+			boss.extra_imps += 1
+		"minion_poison":
+			boss.minion_poison_mult *= 1.4
+		"brute_health":
+			boss.brute_health_mult *= 1.4
+		"gargoyle_damage":
+			boss.gargoyle_damage_mult *= 1.4
 		_:
 			push_warning("Unknown upgrade: " + id)

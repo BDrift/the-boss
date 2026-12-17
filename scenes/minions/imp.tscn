@@ -1,28 +1,28 @@
 [gd_scene format=3]
 
 [ext_resource type="Script" path="res://scripts/minion.gd" id="1_script"]
-[ext_resource type="PackedScene" path="res://models/skeleton_model.tscn" id="2_model"]
+[ext_resource type="PackedScene" path="res://models/imp_model.tscn" id="2_model"]
 
 [sub_resource type="CapsuleShape3D" id="shape"]
 radius = 0.3
-height = 1.4
+height = 1.1
 
-[node name="Skeleton" type="CharacterBody3D"]
-editor_description = "Skeleton: cheap, weak, comes in groups."
+[node name="Imp" type="CharacterBody3D"]
+editor_description = "Imp: small, weak and cheap. Comes in packs."
 collision_layer = 8
 collision_mask = 1
 motion_mode = 1
 script = ExtResource("1_script")
-max_health = 25.0
+max_health = 22.0
 body_radius = 0.35
-minion_type = "skeleton"
-move_speed = 3.8
-damage = 5.0
+minion_type = "imp"
+move_speed = 4.4
+damage = 4.0
 attack_range = 0.6
-attack_cooldown = 1.0
+attack_cooldown = 0.9
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.7, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.55, 0)
 shape = SubResource("shape")
 
 [node name="Model" parent="." instance=ExtResource("2_model")]

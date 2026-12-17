@@ -1,117 +1,685 @@
 [gd_scene format=3]
 
-[sub_resource type="StandardMaterial3D" id="mat0"]
-albedo_color = Color(0.2, 0.45, 0.95, 1)
+[ext_resource type="Script" path="res://models/creature_animator.gd" id="1_anim"]
 
-[sub_resource type="CapsuleMesh" id="mesh0"]
-radius = 0.45
-height = 1.6
+[sub_resource type="StandardMaterial3D" id="mat_0"]
+albedo_color = Color(0.72, 0.74, 0.8, 1)
+metallic = 0.75
+roughness = 0.3
+rim_enabled = true
+rim = 0.35
+rim_tint = 0.6
 
-[sub_resource type="StandardMaterial3D" id="mat1"]
-albedo_color = Color(0.95, 0.8, 0.65, 1)
+[sub_resource type="StandardMaterial3D" id="mat_1"]
+albedo_color = Color(0.12, 0.28, 0.8, 1)
+roughness = 0.8
+rim_enabled = true
+rim = 0.35
+rim_tint = 0.6
 
-[sub_resource type="SphereMesh" id="mesh1"]
-radius = 0.3
-height = 0.6
+[sub_resource type="StandardMaterial3D" id="mat_2"]
+albedo_color = Color(0.7, 0.08, 0.08, 1)
+roughness = 0.9
+rim_enabled = true
+rim = 0.35
+rim_tint = 0.6
 
-[sub_resource type="StandardMaterial3D" id="mat2"]
-albedo_color = Color(0.75, 0.78, 0.82, 1)
+[sub_resource type="StandardMaterial3D" id="mat_3"]
+albedo_color = Color(1, 0.8, 0.3, 1)
+metallic = 0.9
+roughness = 0.25
+rim_enabled = true
+rim = 0.35
+rim_tint = 0.6
 
-[sub_resource type="CylinderMesh" id="mesh2"]
-top_radius = 0.15
-bottom_radius = 0.33
-height = 0.3
+[sub_resource type="StandardMaterial3D" id="mat_4"]
+albedo_color = Color(0.95, 0.78, 0.62, 1)
+roughness = 0.8
+rim_enabled = true
+rim = 0.35
+rim_tint = 0.6
 
-[sub_resource type="BoxMesh" id="mesh3"]
-size = Vector3(0.1, 0.1, 1.0)
+[sub_resource type="StandardMaterial3D" id="mat_5"]
+albedo_color = Color(0.35, 0.22, 0.12, 1)
+roughness = 0.8
+rim_enabled = true
+rim = 0.35
+rim_tint = 0.6
 
-[sub_resource type="StandardMaterial3D" id="mat3"]
-albedo_color = Color(1.0, 0.85, 0.2, 1)
+[sub_resource type="StandardMaterial3D" id="mat_6"]
+albedo_color = Color(1, 0.9, 0.4, 1)
+roughness = 0.8
 emission_enabled = true
-emission = Color(1.0, 0.85, 0.2, 1)
-emission_energy_multiplier = 1.5
+emission = Color(1, 0.9, 0.4, 1)
+emission_energy_multiplier = 4
 
-[sub_resource type="BoxMesh" id="mesh4"]
-size = Vector3(0.16, 0.16, 1.6)
-
-[sub_resource type="StandardMaterial3D" id="mat4"]
-albedo_color = Color(0.3, 1.0, 0.4, 1)
+[sub_resource type="StandardMaterial3D" id="mat_7"]
+albedo_color = Color(0.3, 1, 0.45, 1)
+roughness = 0.8
 emission_enabled = true
-emission = Color(0.3, 1.0, 0.4, 1)
-emission_energy_multiplier = 2.0
+emission = Color(0.3, 1, 0.45, 1)
+emission_energy_multiplier = 5
 
-[sub_resource type="SphereMesh" id="mesh5"]
-radius = 0.14
-height = 0.28
+[sub_resource type="StandardMaterial3D" id="mat_8"]
+albedo_color = Color(0.05, 0.05, 0.07, 1)
+roughness = 0.8
+rim_enabled = true
+rim = 0.35
+rim_tint = 0.6
 
-[sub_resource type="StandardMaterial3D" id="mat5"]
-albedo_color = Color(0.5, 0.5, 0.55, 1)
+[sub_resource type="StandardMaterial3D" id="mat_9"]
+transparency = 1
+shading_mode = 0
+albedo_color = Color(0, 0, 0, 0.45)
+roughness = 0.8
 
-[sub_resource type="BoxMesh" id="mesh6"]
-size = Vector3(0.5, 0.35, 0.35)
+[sub_resource type="CylinderMesh" id="mesh_1"]
+top_radius = 0.5
+bottom_radius = 0.5
+height = 0.01
+radial_segments = 24
+rings = 1
 
-[sub_resource type="StandardMaterial3D" id="mat6"]
-albedo_color = Color(0.6, 0.4, 0.2, 1)
+[sub_resource type="CylinderMesh" id="mesh_2"]
+top_radius = 0.36
+bottom_radius = 0.3
+height = 0.65
+radial_segments = 14
+rings = 1
 
-[sub_resource type="TorusMesh" id="mesh7"]
-inner_radius = 0.45
-outer_radius = 0.55
+[sub_resource type="SphereMesh" id="mesh_3"]
+radius = 0.36
+height = 0.72
+radial_segments = 16
+rings = 8
 
-[sub_resource type="StandardMaterial3D" id="mat7"]
-albedo_color = Color(0.3, 0.5, 1.0, 1)
+[sub_resource type="PrismMesh" id="mesh_4"]
+left_to_right = 0.5
+size = Vector3(1, 1, 0.04)
 
-[sub_resource type="BoxMesh" id="mesh8"]
-size = Vector3(0.12, 0.9, 0.7)
+[sub_resource type="CylinderMesh" id="mesh_5"]
+top_radius = 0.32
+bottom_radius = 0.32
+height = 0.08
+radial_segments = 14
+rings = 1
+
+[sub_resource type="PrismMesh" id="mesh_6"]
+left_to_right = 0.5
+size = Vector3(1, 1, 0.04)
+
+[sub_resource type="PrismMesh" id="mesh_7"]
+left_to_right = 0.5
+size = Vector3(1, 1, 0.04)
+
+[sub_resource type="PrismMesh" id="mesh_8"]
+left_to_right = 0.5
+size = Vector3(1, 1, 0.04)
+
+[sub_resource type="SphereMesh" id="mesh_9"]
+radius = 0.16
+height = 0.32
+radial_segments = 16
+rings = 8
+
+[sub_resource type="SphereMesh" id="mesh_10"]
+radius = 0.16
+height = 0.32
+radial_segments = 16
+rings = 8
+
+[sub_resource type="SphereMesh" id="mesh_11"]
+radius = 0.2
+height = 0.4
+radial_segments = 16
+rings = 8
+
+[sub_resource type="SphereMesh" id="mesh_12"]
+radius = 0.23
+height = 0.46
+radial_segments = 16
+rings = 8
+
+[sub_resource type="BoxMesh" id="mesh_13"]
+size = Vector3(0.28, 0.04, 0.04)
+
+[sub_resource type="CylinderMesh" id="mesh_14"]
+top_radius = 0.0567
+bottom_radius = 0.07
+height = 0.1921
+radial_segments = 6
+rings = 1
+
+[sub_resource type="CylinderMesh" id="mesh_15"]
+top_radius = 0.0433
+bottom_radius = 0.0567
+height = 0.2377
+radial_segments = 6
+rings = 1
+
+[sub_resource type="SphereMesh" id="mesh_16"]
+radius = 0.0567
+height = 0.1133
+radial_segments = 6
+rings = 6
+
+[sub_resource type="CylinderMesh" id="mesh_17"]
+top_radius = 0.03
+bottom_radius = 0.0433
+height = 0.1972
+radial_segments = 6
+rings = 1
+
+[sub_resource type="SphereMesh" id="mesh_18"]
+radius = 0.0433
+height = 0.0867
+radial_segments = 6
+rings = 6
+
+[sub_resource type="CylinderMesh" id="mesh_19"]
+top_radius = 0.11
+bottom_radius = 0.13
+height = 0.7301
+radial_segments = 10
+rings = 1
+
+[sub_resource type="SphereMesh" id="mesh_20"]
+radius = 0.11
+height = 0.22
+radial_segments = 16
+rings = 8
+
+[sub_resource type="CylinderMesh" id="mesh_21"]
+top_radius = 0.11
+bottom_radius = 0.13
+height = 0.7301
+radial_segments = 10
+rings = 1
+
+[sub_resource type="SphereMesh" id="mesh_22"]
+radius = 0.11
+height = 0.22
+radial_segments = 16
+rings = 8
+
+[sub_resource type="CylinderMesh" id="mesh_23"]
+top_radius = 0.09
+bottom_radius = 0.11
+height = 0.5255
+radial_segments = 8
+rings = 1
+
+[sub_resource type="SphereMesh" id="mesh_24"]
+radius = 0.1
+height = 0.2
+radial_segments = 16
+rings = 8
+
+[sub_resource type="BoxMesh" id="mesh_25"]
+size = Vector3(0.06, 0.12, 1)
+
+[sub_resource type="BoxMesh" id="mesh_26"]
+size = Vector3(0.3, 0.06, 0.06)
+
+[sub_resource type="BoxMesh" id="mesh_27"]
+size = Vector3(0.1, 0.18, 1.4)
+
+[sub_resource type="BoxMesh" id="mesh_28"]
+size = Vector3(0.44, 0.08, 0.08)
+
+[sub_resource type="SphereMesh" id="mesh_29"]
+radius = 0.07
+height = 0.14
+radial_segments = 16
+rings = 8
+
+[sub_resource type="CylinderMesh" id="mesh_30"]
+top_radius = 0.09
+bottom_radius = 0.11
+height = 0.5255
+radial_segments = 8
+rings = 1
+
+[sub_resource type="SphereMesh" id="mesh_31"]
+radius = 0.1
+height = 0.2
+radial_segments = 16
+rings = 8
+
+[sub_resource type="StandardMaterial3D" id="mat_10"]
+albedo_color = Color(0.15, 0.3, 0.85, 1)
+metallic = 0.3
+roughness = 0.5
+rim_enabled = true
+rim = 0.35
+rim_tint = 0.6
+
+[sub_resource type="BoxMesh" id="mesh_32"]
+size = Vector3(0.06, 0.5, 0.6)
+
+[sub_resource type="PrismMesh" id="mesh_33"]
+left_to_right = 0.5
+size = Vector3(1, 1, 0.06)
+
+[sub_resource type="BoxMesh" id="mesh_34"]
+size = Vector3(0.02, 0.75, 0.1)
+
+[sub_resource type="BoxMesh" id="mesh_35"]
+size = Vector3(0.02, 0.1, 0.45)
+
+[sub_resource type="SphereMesh" id="mesh_36"]
+radius = 0.08
+height = 0.16
+radial_segments = 16
+rings = 8
+
+[sub_resource type="TorusMesh" id="mesh_37"]
+inner_radius = 0.2
+outer_radius = 0.22
+rings = 24
+ring_segments = 8
+
+[sub_resource type="CylinderMesh" id="mesh_38"]
+top_radius = 0.04
+bottom_radius = 0.04
+height = 1.118
+radial_segments = 6
+rings = 1
+
+[sub_resource type="StandardMaterial3D" id="mat_11"]
+albedo_color = Color(0.45, 0.45, 0.5, 1)
+metallic = 0.8
+roughness = 0.4
+rim_enabled = true
+rim = 0.35
+rim_tint = 0.6
+
+[sub_resource type="BoxMesh" id="mesh_39"]
+size = Vector3(0.45, 0.28, 0.28)
+
+[sub_resource type="CylinderMesh" id="mesh_40"]
+top_radius = 0.03
+bottom_radius = 0.03
+height = 0.2225
+radial_segments = 6
+rings = 1
+
+[sub_resource type="CylinderMesh" id="mesh_41"]
+top_radius = 0.03
+bottom_radius = 0.03
+height = 0.2138
+radial_segments = 6
+rings = 1
+
+[sub_resource type="SphereMesh" id="mesh_42"]
+radius = 0.03
+height = 0.06
+radial_segments = 6
+rings = 6
+
+[sub_resource type="CylinderMesh" id="mesh_43"]
+top_radius = 0.03
+bottom_radius = 0.03
+height = 0.2049
+radial_segments = 6
+rings = 1
+
+[sub_resource type="SphereMesh" id="mesh_44"]
+radius = 0.03
+height = 0.06
+radial_segments = 6
+rings = 6
+
+[sub_resource type="CylinderMesh" id="mesh_45"]
+top_radius = 0.03
+bottom_radius = 0.03
+height = 0.2049
+radial_segments = 6
+rings = 1
+
+[sub_resource type="SphereMesh" id="mesh_46"]
+radius = 0.03
+height = 0.06
+radial_segments = 6
+rings = 6
+
+[sub_resource type="CylinderMesh" id="mesh_47"]
+top_radius = 0.03
+bottom_radius = 0.03
+height = 0.2138
+radial_segments = 6
+rings = 1
+
+[sub_resource type="SphereMesh" id="mesh_48"]
+radius = 0.03
+height = 0.06
+radial_segments = 6
+rings = 6
+
+[sub_resource type="CylinderMesh" id="mesh_49"]
+top_radius = 0.03
+bottom_radius = 0.03
+height = 0.2225
+radial_segments = 6
+rings = 1
+
+[sub_resource type="SphereMesh" id="mesh_50"]
+radius = 0.03
+height = 0.06
+radial_segments = 6
+rings = 6
+
+[sub_resource type="StandardMaterial3D" id="mat_12"]
+albedo_color = Color(0.9, 0.9, 0.85, 1)
+roughness = 0.8
+rim_enabled = true
+rim = 0.35
+rim_tint = 0.6
+
+[sub_resource type="CylinderMesh" id="mesh_51"]
+top_radius = 0.008
+bottom_radius = 0.008
+height = 1.2207
+radial_segments = 4
+rings = 1
 
 [node name="HeroModel" type="Node3D"]
-editor_description = "Placeholder hero. Children named HolySword, Amulet, Hammer, Bow, Shield are shown when the hero learns that counter. BasicSword hides when he gets the holy sword."
+editor_description = "Placeholder hero. Child nodes named HolySword, Amulet, Hammer, Bow and Shield are shown when he learns that counter; BasicSword hides when he gets the holy sword."
+script = ExtResource("1_anim")
+arm_names = PackedStringArray("ArmL", "ArmR")
+leg_names = PackedStringArray("LegL", "LegR")
+walk_speed = 11.0
+walk_amount = 0.6
+breath_amount = 0.02
 
-[node name="Body" type="MeshInstance3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.8, 0)
-mesh = SubResource("mesh0")
-surface_material_override/0 = SubResource("mat0")
+[node name="ShadowBlob" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.03, 0)
+cast_shadow = 0
+mesh = SubResource("mesh_1")
+surface_material_override/0 = SubResource("mat_9")
 
-[node name="Head" type="MeshInstance3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.85, 0)
-mesh = SubResource("mesh1")
-surface_material_override/0 = SubResource("mat1")
+[node name="Body" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
 
-[node name="Helmet" type="MeshInstance3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.1, 0)
-mesh = SubResource("mesh2")
-surface_material_override/0 = SubResource("mat2")
+[node name="Part2" type="MeshInstance3D" parent="Body"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.175, 0)
+mesh = SubResource("mesh_2")
+surface_material_override/0 = SubResource("mat_0")
 
-[node name="BasicSword" type="MeshInstance3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.55, 1, 0.5)
-mesh = SubResource("mesh3")
-surface_material_override/0 = SubResource("mat2")
+[node name="Part3" type="MeshInstance3D" parent="Body"]
+transform = Transform3D(1, 0, 0, 0, 0.5, 0, 0, 0, 0.9, 0, 1.5, 0)
+mesh = SubResource("mesh_3")
+surface_material_override/0 = SubResource("mat_0")
 
-[node name="HolySword" type="MeshInstance3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.6, 1, 0.75)
-mesh = SubResource("mesh4")
-surface_material_override/0 = SubResource("mat3")
-visible = false
+[node name="Part4" type="MeshInstance3D" parent="Body"]
+transform = Transform3D(0.48, 0, 0, 0, -0.8, 0.025, 0, -0.02, -0.9997, 0, 0.95, 0.3)
+mesh = SubResource("mesh_4")
+surface_material_override/0 = SubResource("mat_1")
 
-[node name="Amulet" type="MeshInstance3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.35, 0.45)
-mesh = SubResource("mesh5")
-surface_material_override/0 = SubResource("mat4")
-visible = false
+[node name="Part5" type="MeshInstance3D" parent="Body"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.94, 0)
+mesh = SubResource("mesh_5")
+surface_material_override/0 = SubResource("mat_5")
 
-[node name="Hammer" type="MeshInstance3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.6, -0.55)
-mesh = SubResource("mesh6")
-surface_material_override/0 = SubResource("mat5")
-visible = false
+[node name="Part6" type="MeshInstance3D" parent="Body"]
+transform = Transform3D(0.6, 0, 0, 0, -1.15, 0.1713, 0, -0.2, -0.9852, 0, 0.925, -0.35)
+mesh = SubResource("mesh_6")
+surface_material_override/0 = SubResource("mat_2")
 
-[node name="Bow" type="MeshInstance3D" parent="."]
-transform = Transform3D(6.123e-17, -1, 0, 1, 6.123e-17, 0, 0, 0, 1, -0.35, 1.2, -0.45)
-mesh = SubResource("mesh7")
-surface_material_override/0 = SubResource("mat6")
-visible = false
+[node name="Part7" type="MeshInstance3D" parent="Body"]
+transform = Transform3D(-0.15, 0.375, 0.0758, -1.05, -0.625, -0.1516, -0.15, -0.125, 0.9855, -0.1875, 0.6625, -0.3875)
+mesh = SubResource("mesh_7")
+surface_material_override/0 = SubResource("mat_2")
 
-[node name="Shield" type="MeshInstance3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.6, 1, 0.2)
-mesh = SubResource("mesh8")
-surface_material_override/0 = SubResource("mat7")
-visible = false
+[node name="Part8" type="MeshInstance3D" parent="Body"]
+transform = Transform3D(-0.3, 0.3, -0.0758, -1.15, -0.475, -0.1516, -0.2, -0.05, 0.9855, 0.3, 0.6875, -0.375)
+mesh = SubResource("mesh_8")
+surface_material_override/0 = SubResource("mat_2")
+
+[node name="Part9" type="MeshInstance3D" parent="Body"]
+transform = Transform3D(1, 0, 0, 0, 0.8, 0, 0, 0, 1, 0.36, 1.48, 0)
+mesh = SubResource("mesh_9")
+surface_material_override/0 = SubResource("mat_0")
+
+[node name="Part10" type="MeshInstance3D" parent="Body"]
+transform = Transform3D(1, 0, 0, 0, 0.8, 0, 0, 0, 1, -0.36, 1.48, 0)
+mesh = SubResource("mesh_10")
+surface_material_override/0 = SubResource("mat_0")
+
+[node name="Head" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.6, 0)
+
+[node name="Part11" type="MeshInstance3D" parent="Head"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.18, 0)
+mesh = SubResource("mesh_11")
+surface_material_override/0 = SubResource("mat_4")
+
+[node name="Part12" type="MeshInstance3D" parent="Head"]
+transform = Transform3D(1, 0, 0, 0, 1.08, 0, 0, 0, 1, 0, 0.22, 0)
+mesh = SubResource("mesh_12")
+surface_material_override/0 = SubResource("mat_0")
+
+[node name="Part13" type="MeshInstance3D" parent="Head"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.18, 0.21)
+mesh = SubResource("mesh_13")
+surface_material_override/0 = SubResource("mat_8")
+
+[node name="Part14" type="MeshInstance3D" parent="Head"]
+transform = Transform3D(1, 0, 0, 0, 0.7809, 0.6247, 0, -0.6247, 0.7809, 0, 0.505, -0.06)
+mesh = SubResource("mesh_14")
+surface_material_override/0 = SubResource("mat_2")
+
+[node name="Part15" type="MeshInstance3D" parent="Head"]
+transform = Transform3D(0, 0, 1, -0.9676, -0.2524, 0, 0.2524, -0.9676, 0, 0, 0.55, -0.235)
+mesh = SubResource("mesh_15")
+surface_material_override/0 = SubResource("mat_2")
+
+[node name="Part16" type="MeshInstance3D" parent="Head"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.58, -0.12)
+mesh = SubResource("mesh_16")
+surface_material_override/0 = SubResource("mat_2")
+
+[node name="Part17" type="MeshInstance3D" parent="Head"]
+transform = Transform3D(-1, 0, 0, 0, -0.8619, -0.507, 0, -0.507, 0.8619, 0, 0.435, -0.4)
+mesh = SubResource("mesh_17")
+surface_material_override/0 = SubResource("mat_2")
+
+[node name="Part18" type="MeshInstance3D" parent="Head"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.52, -0.35)
+mesh = SubResource("mesh_18")
+surface_material_override/0 = SubResource("mat_2")
+
+[node name="LegR" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.15, 0.85, 0)
+
+[node name="Part19" type="MeshInstance3D" parent="LegR"]
+transform = Transform3D(-0.9999, 0.0137, 0, -0.0137, -0.9999, 0, 0, 0, 1, 0.005, -0.365, 0)
+mesh = SubResource("mesh_19")
+surface_material_override/0 = SubResource("mat_0")
+
+[node name="Part20" type="MeshInstance3D" parent="LegR"]
+transform = Transform3D(1, 0, 0, 0, 0.7, 0, 0, 0, 1.5, 0.01, -0.77, 0.05)
+mesh = SubResource("mesh_20")
+surface_material_override/0 = SubResource("mat_5")
+
+[node name="LegL" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.15, 0.85, 0)
+
+[node name="Part21" type="MeshInstance3D" parent="LegL"]
+transform = Transform3D(-0.9999, -0.0137, 0, 0.0137, -0.9999, 0, 0, 0, 1, -0.005, -0.365, 0)
+mesh = SubResource("mesh_21")
+surface_material_override/0 = SubResource("mat_0")
+
+[node name="Part22" type="MeshInstance3D" parent="LegL"]
+transform = Transform3D(1, 0, 0, 0, 0.7, 0, 0, 0, 1.5, -0.01, -0.77, 0.05)
+mesh = SubResource("mesh_22")
+surface_material_override/0 = SubResource("mat_5")
+
+[node name="ArmR" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.42, 1.45, 0)
+
+[node name="Part23" type="MeshInstance3D" parent="ArmR"]
+transform = Transform3D(-0.9929, 0.1142, -0.034, -0.1191, -0.9516, 0.2834, 0, 0.2855, 0.9584, 0.03, -0.25, 0.075)
+mesh = SubResource("mesh_23")
+surface_material_override/0 = SubResource("mat_0")
+
+[node name="Part24" type="MeshInstance3D" parent="ArmR"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.06, -0.53, 0.18)
+mesh = SubResource("mesh_24")
+surface_material_override/0 = SubResource("mat_5")
+
+[node name="BasicSword" type="Node3D" parent="ArmR"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.06, -0.53, 0.18)
+
+[node name="Part25" type="MeshInstance3D" parent="ArmR/BasicSword"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.57)
+mesh = SubResource("mesh_25")
+surface_material_override/0 = SubResource("mat_0")
+
+[node name="Part26" type="MeshInstance3D" parent="ArmR/BasicSword"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.08)
+mesh = SubResource("mesh_26")
+surface_material_override/0 = SubResource("mat_3")
+
+[node name="HolySword" type="Node3D" parent="ArmR"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.06, -0.53, 0.18)
+
+[node name="Part27" type="MeshInstance3D" parent="ArmR/HolySword"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.77)
+mesh = SubResource("mesh_27")
+surface_material_override/0 = SubResource("mat_6")
+
+[node name="Part28" type="MeshInstance3D" parent="ArmR/HolySword"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.08)
+mesh = SubResource("mesh_28")
+surface_material_override/0 = SubResource("mat_3")
+
+[node name="Part29" type="MeshInstance3D" parent="ArmR/HolySword"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.02)
+mesh = SubResource("mesh_29")
+surface_material_override/0 = SubResource("mat_3")
+
+[node name="ArmL" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.42, 1.45, 0)
+
+[node name="Part30" type="MeshInstance3D" parent="ArmL"]
+transform = Transform3D(-0.9929, -0.1142, 0.034, 0.1191, -0.9516, 0.2834, 0, 0.2855, 0.9584, -0.03, -0.25, 0.075)
+mesh = SubResource("mesh_30")
+surface_material_override/0 = SubResource("mat_0")
+
+[node name="Part31" type="MeshInstance3D" parent="ArmL"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.06, -0.53, 0.18)
+mesh = SubResource("mesh_31")
+surface_material_override/0 = SubResource("mat_5")
+
+[node name="Shield" type="Node3D" parent="ArmL"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.18, -0.45, 0.2)
+
+[node name="Part32" type="MeshInstance3D" parent="ArmL/Shield"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.02, 0.12, 0)
+mesh = SubResource("mesh_32")
+surface_material_override/0 = SubResource("mat_10")
+
+[node name="Part33" type="MeshInstance3D" parent="ArmL/Shield"]
+transform = Transform3D(0, 0, -1, 0, -0.42, 0, -0.6, 0, 0, -0.02, -0.34, 0)
+mesh = SubResource("mesh_33")
+surface_material_override/0 = SubResource("mat_10")
+
+[node name="Part34" type="MeshInstance3D" parent="ArmL/Shield"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.06, 0, 0)
+mesh = SubResource("mesh_34")
+surface_material_override/0 = SubResource("mat_3")
+
+[node name="Part35" type="MeshInstance3D" parent="ArmL/Shield"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.06, 0.15, 0)
+mesh = SubResource("mesh_35")
+surface_material_override/0 = SubResource("mat_3")
+
+[node name="Amulet" type="Node3D" parent="Body"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.35, 0.33)
+
+[node name="Part36" type="MeshInstance3D" parent="Body/Amulet"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.05, 0.03)
+mesh = SubResource("mesh_36")
+surface_material_override/0 = SubResource("mat_7")
+
+[node name="Part37" type="MeshInstance3D" parent="Body/Amulet"]
+transform = Transform3D(1, 0, 0, 0, 0.342, 0.9397, 0, -0.9397, 0.342, 0, 0.1, -0.13)
+mesh = SubResource("mesh_37")
+surface_material_override/0 = SubResource("mat_3")
+
+[node name="Hammer" type="Node3D" parent="Body"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.4, -0.4)
+
+[node name="Part38" type="MeshInstance3D" parent="Body/Hammer"]
+transform = Transform3D(0.8944, -0.4472, 0, 0.4472, 0.8944, 0, 0, 0, 1, 0, -0.05, 0.02)
+mesh = SubResource("mesh_38")
+surface_material_override/0 = SubResource("mat_5")
+
+[node name="Part39" type="MeshInstance3D" parent="Body/Hammer"]
+transform = Transform3D(0.891, 0.454, 0, -0.454, 0.891, 0, 0, 0, 1, -0.27, 0.5, 0.02)
+mesh = SubResource("mesh_39")
+surface_material_override/0 = SubResource("mat_11")
+
+[node name="Bow" type="Node3D" parent="Body"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.2, 1.2, -0.4)
+
+[node name="Part40" type="MeshInstance3D" parent="Body/Bow"]
+transform = Transform3D(0.8192, 0.5244, 0.232, -0.5735, 0.7492, 0.3314, 0, -0.4046, 0.9145, -0.4917, -0.5667, -0.065)
+mesh = SubResource("mesh_40")
+surface_material_override/0 = SubResource("mat_5")
+
+[node name="Part41" type="MeshInstance3D" parent="Body/Bow"]
+transform = Transform3D(0.8192, 0.5456, 0.1767, -0.5735, 0.7794, 0.2524, 0, -0.3081, 0.9514, -0.375, -0.4, -0.1429)
+mesh = SubResource("mesh_41")
+surface_material_override/0 = SubResource("mat_5")
+
+[node name="Part42" type="MeshInstance3D" parent="Body/Bow"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.4333, -0.4833, -0.11)
+mesh = SubResource("mesh_42")
+surface_material_override/0 = SubResource("mat_5")
+
+[node name="Part43" type="MeshInstance3D" parent="Body/Bow"]
+transform = Transform3D(0.8192, 0.5695, 0.0675, -0.5735, 0.8135, 0.0964, 0, -0.1177, 0.993, -0.2583, -0.2333, -0.1879)
+mesh = SubResource("mesh_43")
+surface_material_override/0 = SubResource("mat_5")
+
+[node name="Part44" type="MeshInstance3D" parent="Body/Bow"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.3167, -0.3167, -0.1759)
+mesh = SubResource("mesh_44")
+surface_material_override/0 = SubResource("mat_5")
+
+[node name="Part45" type="MeshInstance3D" parent="Body/Bow"]
+transform = Transform3D(0.8192, 0.5695, -0.0675, -0.5735, 0.8135, -0.0964, 0, 0.1177, 0.993, -0.1417, -0.0667, -0.1879)
+mesh = SubResource("mesh_45")
+surface_material_override/0 = SubResource("mat_5")
+
+[node name="Part46" type="MeshInstance3D" parent="Body/Bow"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.2, -0.15, -0.2)
+mesh = SubResource("mesh_46")
+surface_material_override/0 = SubResource("mat_5")
+
+[node name="Part47" type="MeshInstance3D" parent="Body/Bow"]
+transform = Transform3D(0.8192, 0.5456, -0.1767, -0.5735, 0.7794, -0.2524, 0, 0.3081, 0.9514, -0.025, 0.1, -0.1429)
+mesh = SubResource("mesh_47")
+surface_material_override/0 = SubResource("mat_5")
+
+[node name="Part48" type="MeshInstance3D" parent="Body/Bow"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.0833, 0.0167, -0.1759)
+mesh = SubResource("mesh_48")
+surface_material_override/0 = SubResource("mat_5")
+
+[node name="Part49" type="MeshInstance3D" parent="Body/Bow"]
+transform = Transform3D(0.8192, 0.5244, -0.232, -0.5735, 0.7492, -0.3314, 0, 0.4046, 0.9145, 0.0917, 0.2667, -0.065)
+mesh = SubResource("mesh_49")
+surface_material_override/0 = SubResource("mat_5")
+
+[node name="Part50" type="MeshInstance3D" parent="Body/Bow"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0333, 0.1833, -0.11)
+mesh = SubResource("mesh_50")
+surface_material_override/0 = SubResource("mat_5")
+
+[node name="Part51" type="MeshInstance3D" parent="Body/Bow"]
+transform = Transform3D(0.8192, 0.5735, 0, -0.5735, 0.8192, 0, 0, 0, 1, -0.2, -0.15, -0.02)
+mesh = SubResource("mesh_51")
+surface_material_override/0 = SubResource("mat_12")

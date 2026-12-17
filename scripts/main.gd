@@ -1,21 +1,31 @@
 extends Node3D
 ## THE GAME MANAGER (attached to the root of main.tscn).
-## Runs the round loop:
-##   1. A hero walks in through the door (stronger every round).
-##   2. Fight until the hero or the boss dies.
-##   3. Hero died  -> the hero "learns" (gets a counter to your best damage source),
-##                    you pick 1 of 3 upgrades, next round starts.
-##      Boss died  -> game over screen with the number of rounds survived.
+## Every round has three phases:
+##   1. PLANNING  - the game is paused. You spend mana on troops for 3 waves.
+##   2. HORDES    - the waves attack the hero one at a time. You watch.
+##                  Space = send the next wave early. Left click = jump in.
+##   3. BOSS      - the boss jumps into the arena and you fight with WASD/mouse.
+##                  Leftover mana can still summon troops with 1-4.
+## Hero dies -> the hero "learns" (counter to your biggest damage source),
+##              you pick 1 of 3 upgrades, the next round starts.
+## Boss dies -> game over screen with the number of rounds survived.
+
+enum Phase { PLANNING, HORDES, BOSS, ROUND_END, GAME_OVER }
 
 ## Sent when a round starts (the HUD listens to this).
 signal round_started(round_number: int, hero: Hero)
+## Sent whenever the phase changes (the HUD listens to this).
+signal phase_changed(phase: Phase)
 
 const HERO_SCENE := preload("res://scenes/hero.tscn")
 
 ## Fraction of the boss's max health restored between rounds.
 @export var heal_between_rounds: float = 0.3
+## Extra mana to spend for every round after the first.
+@export var mana_per_round: float = 25.0
 
 var round_number: int = 0
+var phase: Phase = Phase.PLANNING
 ## Counters the hero has learned so far: counter name -> level.
 var hero_counters: Dictionary = {}
 var damage_tracker := DamageTracker.new()
@@ -24,14 +34,22 @@ var is_game_over: bool = false
 
 @onready var units: Node3D = $Units
 @onready var boss: Boss = $Units/Boss
+@onready var wave_manager: WaveManager = $WaveManager
+@onready var landing_marker: Node3D = $LandingMarker
 @onready var hud = $HUD
+@onready var planning_screen = $PlanningScreen
 @onready var round_screen = $RoundScreen
 @onready var game_over_screen = $GameOverScreen
+
+var _base_max_mana: float = 0.0
 
 
 func _ready() -> void:
 	boss.died.connect(_on_boss_died)
+	boss.landed.connect(_on_boss_landed)
+	planning_screen.plan_confirmed.connect(_on_plan_confirmed)
 	round_screen.upgrade_chosen.connect(_on_upgrade_chosen)
+	_base_max_mana = boss.max_mana
 	hud.setup(self, boss)
 	# The automatic test only runs when the game is started with extra
 	# command line arguments. Pressing F5 in Godot never starts it.
@@ -40,12 +58,26 @@ func _ready() -> void:
 	start_round(1)
 
 
+func _set_phase(new_phase: Phase) -> void:
+	phase = new_phase
+	landing_marker.visible = phase == Phase.HORDES
+	phase_changed.emit(phase)
+
+
+# ---------------------------------------------------------------- 1. Planning
+
 func start_round(number: int) -> void:
 	round_number = number
 	damage_tracker.reset()
+	boss.leave_arena()
+	# The mana budget grows every round. Upgrades ("War Chest") raise max_mana too.
+	boss.max_mana += mana_per_round if number > 1 else 0.0
+	boss.mana = boss.max_mana
+
 	hero = HERO_SCENE.instantiate()
 	units.add_child(hero)
 	hero.global_position = Arena.HERO_DOOR
+	hero.face_towards(Vector3.ZERO)
 	hero.setup(round_number, hero_counters)
 	hero.damaged.connect(_on_hero_damaged)
 	hero.died.connect(_on_hero_died)
@@ -53,16 +85,66 @@ func start_round(number: int) -> void:
 	print("Round %d: hero has %d health, %.1f damage, counters %s" % [
 		round_number, hero.max_health, hero.damage, hero_counters])
 
+	_set_phase(Phase.PLANNING)
+	get_tree().paused = true
+	planning_screen.open(round_number, hero, boss)
+
+
+# ---------------------------------------------------------------- 2. Hordes
+
+func _on_plan_confirmed(waves: Array) -> void:
+	get_tree().paused = false
+	print("Waves planned: %s (mana left %d)" % [waves, boss.mana])
+	_set_phase(Phase.HORDES)
+	hero.active = true
+	wave_manager.start(waves, boss)
+	if not wave_manager.has_more_waves():
+		# No troops bought: the boss jumps straight in.
+		jump_in(Vector3(0, 0, 2))
+
+
+func _process(_delta: float) -> void:
+	if phase == Phase.HORDES:
+		landing_marker.global_position = boss.get_mouse_ground_point() if not boss.controlled_by_ai else landing_marker.global_position
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if phase != Phase.HORDES or boss.controlled_by_ai:
+		return
+	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_SPACE:
+		wave_manager.send_next_wave()
+	elif event.is_action_pressed("attack"):
+		jump_in(boss.get_mouse_ground_point())
+
+
+# ---------------------------------------------------------------- 3. Boss fight
+
+func jump_in(target: Vector3) -> void:
+	if phase != Phase.HORDES:
+		return
+	# Waves that were not sent yet are cancelled (their mana is lost).
+	wave_manager.stop()
+	_set_phase(Phase.BOSS)
+	boss.jump_in(target)
+
+
+func _on_boss_landed() -> void:
+	print("Boss jumped in. Hero health left: %d / %d" % [hero.health, hero.max_health] if is_instance_valid(hero) else "")
+
 
 func _on_hero_damaged(amount: float, source: String) -> void:
 	damage_tracker.record(amount, source)
 
 
+# ---------------------------------------------------------------- Round end
+
 func _on_hero_died(_unit: Unit) -> void:
 	if is_game_over:
 		return
+	wave_manager.stop()
+	_set_phase(Phase.ROUND_END)
 	# Let the death animation play for a moment.
-	await get_tree().create_timer(1.2).timeout
+	await get_tree().create_timer(1.5).timeout
 	if is_game_over:
 		return
 	_clear_minions()
@@ -84,17 +166,17 @@ func _on_hero_died(_unit: Unit) -> void:
 func _on_upgrade_chosen(upgrade_id: String) -> void:
 	Upgrades.apply(upgrade_id, boss)
 	boss.heal(boss.max_health * heal_between_rounds)
-	boss.mana = boss.max_mana
 	get_tree().paused = false
 	start_round(round_number + 1)
 
 
 func _on_boss_died(_unit: Unit) -> void:
 	is_game_over = true
+	_set_phase(Phase.GAME_OVER)
 	# Rounds survived = heroes defeated (the current round was lost).
 	var rounds_survived := round_number - 1
 	print("Game over. Rounds survived: %d" % rounds_survived)
-	await get_tree().create_timer(1.0).timeout
+	await get_tree().create_timer(1.5).timeout
 	get_tree().paused = true
 	game_over_screen.show_game_over(rounds_survived, hero_counters)
 

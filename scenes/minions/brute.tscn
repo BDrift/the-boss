@@ -1,29 +1,29 @@
 [gd_scene format=3]
 
 [ext_resource type="Script" path="res://scripts/minion.gd" id="1_script"]
-[ext_resource type="PackedScene" path="res://models/golem_model.tscn" id="2_model"]
+[ext_resource type="PackedScene" path="res://models/brute_model.tscn" id="2_model"]
 
 [sub_resource type="CapsuleShape3D" id="shape"]
-radius = 0.9
-height = 2.5
+radius = 1.0
+height = 2.8
 
-[node name="Golem" type="CharacterBody3D"]
-editor_description = "Golem: expensive, slow, lots of health. The hero is forced to fight it."
+[node name="Brute" type="CharacterBody3D"]
+editor_description = "Brute: the strongest troop. Huge, slow and tough. The hero is forced to fight it."
 collision_layer = 8
 collision_mask = 1
 motion_mode = 1
 script = ExtResource("1_script")
-max_health = 260.0
-body_radius = 0.95
+max_health = 300.0
+body_radius = 1.1
 is_large = true
-minion_type = "golem"
+minion_type = "brute"
 move_speed = 2.0
-damage = 14.0
+damage = 18.0
 attack_range = 0.6
 attack_cooldown = 1.8
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.25, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.4, 0)
 shape = SubResource("shape")
 
 [node name="Model" parent="." instance=ExtResource("2_model")]

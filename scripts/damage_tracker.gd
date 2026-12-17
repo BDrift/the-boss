@@ -1,7 +1,7 @@
 class_name DamageTracker
 extends RefCounted
 ## Counts how much damage the hero took from each source during one round:
-## "skeleton", "spider", "golem", "bat" and "boss".
+## "imp", "minion", "brute", "gargoyle" and "boss".
 ## The game manager asks it for the biggest source at the end of the round.
 
 var totals: Dictionary = {}
@@ -9,7 +9,7 @@ var totals: Dictionary = {}
 
 func reset() -> void:
 	totals.clear()
-	for source in ["boss", "skeleton", "spider", "golem", "bat"]:
+	for source in ["boss", "imp", "minion", "brute", "gargoyle"]:
 		totals[source] = 0.0
 
 

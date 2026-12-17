@@ -1,22 +1,22 @@
 class_name Minion
 extends Unit
-## Shared behaviour for all four minion types (skeleton, spider, golem, bat).
+## Shared behaviour for all four troop types (imp, minion, brute, gargoyle).
 ## Each minion scene in scenes/minions/ uses this script and just sets
 ## different numbers in the Inspector.
 ##
 ## Behaviour: walk (or fly) towards the hero, attack him when close enough.
 ## Minions push gently away from each other so they don't stack on one spot.
 
-## Must match a key in MinionData.INFO ("skeleton", "spider", "golem", "bat").
+## Must match a key in MinionData.INFO ("imp", "minion", "brute", "gargoyle").
 ## Damage the minion deals is reported to the hero under this name.
-@export var minion_type: String = "skeleton"
+@export var minion_type: String = "imp"
 @export var move_speed: float = 3.5
 @export var damage: float = 5.0
 ## Attack reach, measured from the minion's edge to the hero's edge.
 @export var attack_range: float = 0.6
 @export var attack_cooldown: float = 1.0
 
-@export_group("Poison (spider)")
+@export_group("Poison (minion)")
 ## Poison damage per second put on the hero (0 = no poison).
 @export var poison_dps: float = 0.0
 @export var poison_duration: float = 0.0
@@ -33,14 +33,14 @@ func _ready() -> void:
 ## Called by the boss right after summoning, to apply upgrades the boss has picked.
 func apply_boss_bonuses(boss: Boss) -> void:
 	var health_mult := boss.minion_health_mult
-	if minion_type == "golem":
-		health_mult *= boss.golem_health_mult
+	if minion_type == "brute":
+		health_mult *= boss.brute_health_mult
 	max_health *= health_mult
 	health = max_health
 	damage *= boss.minion_damage_mult
-	if minion_type == "bat":
-		damage *= boss.bat_damage_mult
-	poison_dps *= boss.spider_poison_mult
+	if minion_type == "gargoyle":
+		damage *= boss.gargoyle_damage_mult
+	poison_dps *= boss.minion_poison_mult
 
 
 func _physics_process(delta: float) -> void:
@@ -70,11 +70,7 @@ func _attack(hero: Unit) -> void:
 	hero.take_damage(damage, minion_type)
 	if poison_dps > 0.0:
 		hero.apply_poison(poison_dps, poison_duration, minion_type)
-	# Small lunge so the attack is visible.
-	if model:
-		var tween := model.create_tween()
-		tween.tween_property(model, "position:z", 0.4, 0.08)
-		tween.tween_property(model, "position:z", 0.0, 0.12)
+	play_attack_animation(0.15)
 
 
 ## Pushes away from other minions that are too close (flyers only avoid flyers).

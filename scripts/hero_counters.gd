@@ -9,10 +9,10 @@ class_name HeroCounters
 
 ## Which counter the hero gets for each damage source.
 const COUNTER_FOR_SOURCE := {
-	"skeleton": "holy_sword",
-	"spider": "antidote",
-	"golem": "hammer",
-	"bat": "bow",
+	"imp": "holy_sword",
+	"minion": "antidote",
+	"brute": "hammer",
+	"gargoyle": "bow",
 	"boss": "shield",
 }
 
@@ -32,7 +32,7 @@ const INFO := {
 	"hammer": {
 		"name": "Hammer",
 		"found": "he found a hammer!",
-		"effect": "Bonus damage against large enemies like golems.",
+		"effect": "Bonus damage against large enemies like brutes.",
 		"color": Color(0.75, 0.75, 0.8),
 	},
 	"bow": {
@@ -49,18 +49,18 @@ const INFO := {
 	},
 }
 
-## Short text used for the message on the round screen ("from your skeletons").
+## Short text used for the message on the round screen ("from your imps").
 const SOURCE_PHRASE := {
-	"skeleton": "your skeletons",
-	"spider": "your spiders' poison",
-	"golem": "your golems",
-	"bat": "your bats",
+	"imp": "your imps",
+	"minion": "your minions' poison",
+	"brute": "your brutes",
+	"gargoyle": "your gargoyles",
 	"boss": "your own attacks",
 }
 
 
 ## Builds the big message shown between rounds, e.g.
-## "The hero learned from your skeletons - he found a holy sword!"
+## "The hero learned from your imps - he found a holy sword!"
 static func learn_message(source: String, counter: String, new_level: int) -> String:
 	var info: Dictionary = INFO[counter]
 	if new_level <= 1:

@@ -1,15 +1,15 @@
 extends Node
 ## AUTOMATIC TEST - not part of the game.
 ## Only runs when the game is started with extra command line arguments, e.g.
-##   godot --path . -- --autotest --rounds=6 --shots=test_output --speed=3
-## A simple "bot" plays the boss (moves, slams, summons minions), picks upgrades,
-## takes screenshots and prints a log, so the game can be checked without a
-## person playing. Pressing F5 in Godot never starts this.
+##   godot --path . -- --autotest --rounds=6 --shots=test_output --speed=2
+## A simple "bot" plays: it plans waves, waits while the hordes fight, jumps in,
+## fights with the boss, picks upgrades, takes screenshots and prints a log.
+## Pressing F5 in Godot never starts this.
 ##
 ## Options:
 ##   --rounds=N     stop after N rounds have been won
-##   --passive      the bot does nothing (to test the game over screen)
-##   --favor=TYPE   summon mostly this minion type (skeleton/spider/golem/bat/none)
+##   --passive      the boss does nothing after jumping in (to test game over)
+##   --favor=TYPE   buy mostly this troop type (imp/minion/brute/gargoyle)
 ##   --speed=X      run the game X times faster
 ##   --shots=DIR    folder (inside the project) for screenshots
 ##   --quit_after=S quit after S seconds
@@ -19,8 +19,9 @@ var _shot_dir := ""
 var _time := 0.0
 var _game: Node
 var _summon_timer := 0.0
-var _round_shot_taken := -1
+var _hordes_shot_taken := -1
 var _fight_shot_taken := -1
+var _planned_round := -1
 var _rng := RandomNumberGenerator.new()
 
 
@@ -37,10 +38,13 @@ func _ready() -> void:
 	Engine.time_scale = float(_args.get("speed", "1"))
 	_game = get_parent()
 	print("[autotest] started with ", _args)
-	if _args.has("autotest") and not _args.has("passive"):
+	if _args.has("autotest"):
 		_game.boss.controlled_by_ai = true
-	_game.round_screen.visibility_changed.connect(_on_round_screen_visibility)
-	_game.game_over_screen.visibility_changed.connect(_on_game_over_visibility)
+		_game.planning_screen.visibility_changed.connect(_on_planning_visibility)
+		_game.round_screen.visibility_changed.connect(_on_round_screen_visibility)
+		_game.game_over_screen.visibility_changed.connect(_on_game_over_visibility)
+		# The planning screen may already be open.
+		_on_planning_visibility.call_deferred()
 
 
 func _process(delta: float) -> void:
@@ -49,46 +53,85 @@ func _process(delta: float) -> void:
 		take_screenshot("final")
 		get_tree().quit()
 		return
-	if _args.has("autotest") and not _args.has("passive") and not get_tree().paused:
-		_play_boss(delta)
+	if not _args.has("autotest") or get_tree().paused:
+		return
+	match _game.phase:
+		_game.Phase.HORDES:
+			_watch_hordes()
+		_game.Phase.BOSS:
+			if not _args.has("passive"):
+				_play_boss(delta)
 
+
+# ---------------------------------------------------------------- Planning
+
+func _on_planning_visibility() -> void:
+	if not _game.planning_screen.visible or _planned_round == _game.round_number:
+		return
+	_planned_round = _game.round_number
+	await get_tree().create_timer(0.3, true, false, true).timeout
+	var plan = _game.planning_screen
+	var favor: String = _args.get("favor", "")
+	# Fill the waves until about 30% of the mana is left for the boss fight.
+	var keep: float = _game.boss.max_mana * 0.3
+	var wave := 0
+	var tries := 0
+	while _game.boss.mana > keep and tries < 50:
+		tries += 1
+		var type: String = MinionData.ORDER[_rng.randi_range(0, 3)]
+		if favor != "" and _rng.randf() < 0.75:
+			type = favor
+		if _game.boss.mana - _game.boss.get_minion_cost(type) < keep * 0.5:
+			continue
+		if plan.add_to_wave(wave, type):
+			wave = (wave + 1) % 3
+	take_screenshot("round%d_planning" % _game.round_number)
+	plan.confirm()
+
+
+# ---------------------------------------------------------------- Hordes
+
+func _watch_hordes() -> void:
+	var hero: Hero = _game.hero
+	if not is_instance_valid(hero) or hero.is_dead:
+		return
+	if _hordes_shot_taken != _game.round_number and get_tree().get_nodes_in_group("minions").size() >= 1:
+		_hordes_shot_taken = _game.round_number
+		await get_tree().create_timer(2.0).timeout
+		take_screenshot("round%d_hordes" % _game.round_number)
+	# Jump in when all waves are dead, or when the hero is badly hurt.
+	var all_done: bool = not _game.wave_manager.has_more_waves() and get_tree().get_nodes_in_group("minions").is_empty()
+	if all_done or hero.health < hero.max_health * 0.35:
+		print("[autotest] jumping in. Hero health %d / %d" % [hero.health, hero.max_health])
+		_game.jump_in(hero.global_position + Vector3(0, 0, 2.5))
+
+
+# ---------------------------------------------------------------- Boss fight
 
 ## Very simple boss bot: walk towards the hero, slam when he is in range,
-## summon minions whenever there is mana.
+## summon troops with leftover mana.
 func _play_boss(delta: float) -> void:
 	var boss: Boss = _game.boss
 	var hero: Hero = _game.hero
-	if boss.is_dead or hero == null or not is_instance_valid(hero) or hero.is_dead:
+	if boss.is_dead or not boss.in_arena or hero == null or not is_instance_valid(hero) or hero.is_dead:
 		boss.ai_move_input = Vector2.ZERO
 		return
 	boss.aim_point = hero.global_position
 	var to_hero := hero.global_position - boss.global_position
 	var dist := Vector2(to_hero.x, to_hero.z).length()
-	if dist > boss.slam_reach + 1.0:
-		boss.ai_move_input = Vector2(to_hero.x, to_hero.z).normalized()
-	else:
-		boss.ai_move_input = Vector2.ZERO
+	boss.ai_move_input = Vector2(to_hero.x, to_hero.z).normalized() if dist > boss.slam_reach + 1.0 else Vector2.ZERO
 	if dist < boss.slam_reach + boss.slam_radius:
 		boss.try_slam()
-
 	_summon_timer -= delta
 	if _summon_timer <= 0.0:
-		_summon_timer = 1.0
-		var favor: String = _args.get("favor", "")
-		var type: String
-		if favor == "none":
-			return
-		if favor != "" and _rng.randf() < 0.75:
-			type = favor
-		else:
-			type = MinionData.ORDER[_rng.randi_range(0, 3)]
-		boss.try_summon(type)
-
-	# A screenshot in the middle of each fight.
-	if _fight_shot_taken != _game.round_number and hero.health < hero.max_health * 0.5:
+		_summon_timer = 1.5
+		boss.try_summon(MinionData.ORDER[_rng.randi_range(0, 3)])
+	if _fight_shot_taken != _game.round_number and hero.health < hero.max_health * 0.25:
 		_fight_shot_taken = _game.round_number
-		take_screenshot("round%d_fight" % _game.round_number)
+		take_screenshot("round%d_boss" % _game.round_number)
 
+
+# ---------------------------------------------------------------- Screens
 
 func _on_round_screen_visibility() -> void:
 	if not _game.round_screen.visible:

@@ -1,39 +1,47 @@
 class_name MinionData
-## The list of minions the boss can summon: name, mana cost, how many appear,
+## The list of minions the boss can send: name, mana cost, how many appear,
 ## and which scene to spawn. The fighting stats (health, speed, damage) are set
 ## on each minion scene in scenes/minions/ (select the root node, look in the Inspector).
 
-## The order here is the order of the keys: 1 = skeleton, 2 = spider, ...
-const ORDER: Array[String] = ["skeleton", "spider", "golem", "bat"]
+## The order here is the order of the keys and buttons: 1 = imp, 2 = minion, ...
+const ORDER: Array[String] = ["imp", "minion", "brute", "gargoyle"]
 
 const INFO := {
-	"skeleton": {
-		"name": "Skeleton",
+	"imp": {
+		"name": "Imp",
+		"plural": "Imps",
 		"cost": 15.0,
 		"count": 3,
-		"scene": "res://scenes/minions/skeleton.tscn",
-		"color": Color(0.92, 0.9, 0.8),
+		"scene": "res://scenes/minions/imp.tscn",
+		"color": Color(1.0, 0.45, 0.3),
+		"text": "Small and cheap. Comes in groups of 3.",
 	},
-	"spider": {
-		"name": "Spider",
+	"minion": {
+		"name": "Minion",
+		"plural": "Minions",
 		"cost": 20.0,
 		"count": 1,
-		"scene": "res://scenes/minions/spider.tscn",
-		"color": Color(0.45, 0.85, 0.2),
+		"scene": "res://scenes/minions/minion.tscn",
+		"color": Color(0.55, 0.95, 0.35),
+		"text": "Medium. Poison claws hurt over time.",
 	},
-	"golem": {
-		"name": "Golem",
+	"brute": {
+		"name": "Brute",
+		"plural": "Brutes",
 		"cost": 50.0,
 		"count": 1,
-		"scene": "res://scenes/minions/golem.tscn",
-		"color": Color(0.6, 0.5, 0.4),
+		"scene": "res://scenes/minions/brute.tscn",
+		"color": Color(1.0, 0.65, 0.2),
+		"text": "Huge, slow and tough. The hero must fight it.",
 	},
-	"bat": {
-		"name": "Bat",
-		"cost": 15.0,
+	"gargoyle": {
+		"name": "Gargoyle",
+		"plural": "Gargoyles",
+		"cost": 20.0,
 		"count": 1,
-		"scene": "res://scenes/minions/bat.tscn",
-		"color": Color(0.6, 0.3, 0.85),
+		"scene": "res://scenes/minions/gargoyle.tscn",
+		"color": Color(0.65, 0.6, 1.0),
+		"text": "Fast and flying. Hard to hit without a bow.",
 	},
 }
 

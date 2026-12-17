@@ -1,13 +1,14 @@
 class_name Arena
 ## Small helper with the size of the arena floor.
 ## Everything walks on the flat ground (y = 0), so we only need X and Z limits.
-## If you make the arena bigger in main.tscn, change ARENA_HALF_SIZE here too.
+## The look of the arena is in scenes/arena.tscn. If you change its size,
+## change ARENA_HALF_SIZE here too.
 
 ## Half the width (x) and half the depth (z) of the walkable area, in meters.
-const ARENA_HALF_SIZE := Vector2(14.0, 9.5)
+const ARENA_HALF_SIZE := Vector2(11.4, 7.6)
 
 ## Where the hero walks in from (the door at the far end of the arena).
-const HERO_DOOR := Vector3(0.0, 0.0, -9.0)
+const HERO_DOOR := Vector3(0.0, 0.0, -7.0)
 
 
 ## Keeps a position inside the arena walls.

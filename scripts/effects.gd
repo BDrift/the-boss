@@ -40,3 +40,51 @@ static func spawn_text(parent: Node, pos: Vector3, text: String, color: Color = 
 	tween.tween_property(label, "global_position", pos + Vector3(0, 1.5, 0), 0.9)
 	tween.tween_property(label, "modulate:a", 0.0, 0.9).set_delay(0.3)
 	tween.chain().tween_callback(label.queue_free)
+
+
+## Shakes the active camera for a moment (big hits feel heavier).
+static func shake_camera(viewport: Viewport, strength: float, duration: float) -> void:
+	var camera := viewport.get_camera_3d()
+	if camera == null:
+		return
+	var tween := camera.create_tween()
+	var steps := int(duration / 0.04)
+	for i in steps:
+		var fade := 1.0 - float(i) / steps
+		var offset := Vector2(randf_range(-1, 1), randf_range(-1, 1)) * strength * fade
+		tween.tween_property(camera, "h_offset", offset.x, 0.04)
+		tween.parallel().tween_property(camera, "v_offset", offset.y, 0.04)
+	tween.tween_property(camera, "h_offset", 0.0, 0.04)
+	tween.parallel().tween_property(camera, "v_offset", 0.0, 0.04)
+
+
+## A quick burst of glowing particles (hits, deaths, landings).
+static func spawn_sparks(parent: Node, pos: Vector3, color: Color, amount: int = 10, speed: float = 4.0, size: float = 0.09) -> void:
+	var particles := CPUParticles3D.new()
+	particles.one_shot = true
+	particles.emitting = false
+	particles.amount = amount
+	particles.lifetime = 0.5
+	particles.explosiveness = 1.0
+	particles.direction = Vector3.UP
+	particles.spread = 80.0
+	particles.initial_velocity_min = speed * 0.5
+	particles.initial_velocity_max = speed
+	particles.gravity = Vector3(0, -9, 0)
+	particles.scale_amount_min = 0.5
+	particles.scale_amount_max = 1.0
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	mat.albedo_color = color
+	mat.emission_enabled = true
+	mat.emission = color
+	mat.emission_energy_multiplier = 3.0
+	var quad := QuadMesh.new()
+	quad.size = Vector2(size, size)
+	quad.material = mat
+	particles.mesh = quad
+	parent.add_child(particles)
+	particles.global_position = pos
+	particles.emitting = true
+	particles.finished.connect(particles.queue_free)

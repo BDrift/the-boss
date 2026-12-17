@@ -2,7 +2,7 @@ class_name Hero
 extends Unit
 ## The hero: an AI that comes in through the door to kill the boss.
 ## - Walks towards the boss, but first fights minions that get in his way
-##   (golems "taunt" him, so he hits those first).
+##   (brutes "taunt" him, so he hits those first).
 ## - Sometimes dodges out of the boss's ground slam.
 ## - Gets stronger every round (see setup()).
 ## - Uses the counters he has learned (see hero_counters.gd for the list).
@@ -31,6 +31,8 @@ var counters: Dictionary = {}
 var damage: float = 11.0
 var dodge_chance: float = 0.3
 var round_number: int = 1
+## False while the player is planning (the hero just waits at the door).
+var active: bool = false
 
 var _attack_cooldown_left: float = 0.0
 var _dodge_cooldown_left: float = 0.0
@@ -40,7 +42,8 @@ var _spin_cooldown_left: float = 1.0
 var _bow_cooldown_left: float = 0.5
 var _time: float = 0.0
 
-## Model child nodes that are shown when the hero has a counter.
+## Nodes inside the model that are shown when the hero has a counter
+## (searched anywhere inside the model, e.g. "Model/ArmL/Shield").
 ## If your own Blender model has nodes with these names, they work the same way.
 const GEAR_NODES := {
 	"holy_sword": "HolySword",
@@ -84,6 +87,8 @@ func _physics_process(delta: float) -> void:
 		return
 	_time += delta
 	update_status_effects(delta)
+	if not active:
+		return
 	_attack_cooldown_left = maxf(_attack_cooldown_left - delta, 0.0)
 	_dodge_cooldown_left = maxf(_dodge_cooldown_left - delta, 0.0)
 	_spin_cooldown_left = maxf(_spin_cooldown_left - delta, 0.0)
@@ -118,6 +123,13 @@ func _physics_process(delta: float) -> void:
 				_melee_attack(target)
 			var side := Vector3(-to_target.z, 0.0, to_target.x).normalized()
 			desired = side * sin(_time * 2.0) * move_speed * 0.35
+	else:
+		# Nothing to fight: walk carefully towards the middle of the arena.
+		var to_middle := Vector3(0, 0, -2) - global_position
+		to_middle.y = 0.0
+		if to_middle.length() > 1.0:
+			face_towards(Vector3(0, 0, -2))
+			desired = to_middle.normalized() * move_speed * 0.4
 
 	velocity = desired
 	move_and_slide()
@@ -127,30 +139,30 @@ func _physics_process(delta: float) -> void:
 # ---------------------------------------------------------------- Targeting
 
 ## Minions close to the hero are "in the way" and get attacked first.
-## Golems taunt: if one is close, he always goes for it.
+## Brutes taunt: if one is close, he always goes for it.
 func _choose_target() -> Unit:
 	var nearest: Unit = null
 	var nearest_dist := 3.0  # Only minions closer than this count as "in the way".
-	var golem: Unit = null
+	var brute: Unit = null
 	for node in get_tree().get_nodes_in_group("minions"):
 		var minion := node as Minion
 		if minion.is_dead:
 			continue
-		# Without a bow he ignores bats unless they are right next to him.
+		# Without a bow he ignores gargoyles unless they are right next to him.
 		if minion.is_flying and not has_counter("bow") and edge_distance_to(minion) > 1.0:
 			continue
 		var dist := edge_distance_to(minion)
 		if minion.is_large and dist < 3.5:
-			golem = minion
+			brute = minion
 		if dist < nearest_dist:
 			nearest = minion
 			nearest_dist = dist
-	if golem:
-		return golem
+	if brute:
+		return brute
 	if nearest:
 		return nearest
 	var boss := _get_boss()
-	if boss and not boss.is_dead:
+	if boss and not boss.is_dead and boss.in_arena:
 		return boss
 	return null
 
@@ -158,17 +170,15 @@ func _choose_target() -> Unit:
 func _melee_attack(target: Unit) -> void:
 	_attack_cooldown_left = attack_cooldown
 	var dmg := damage
-	# Hammer: bonus damage against large minions (golems).
+	# Hammer: bonus damage against large troops (brutes).
 	if target.is_large and target is Minion and has_counter("hammer"):
 		dmg *= 1.5 + 0.5 * counter_level("hammer")
 	# Flying enemies are hard to reach with a sword.
 	if target.is_flying and not has_counter("bow"):
 		dmg *= 0.5
 	target.take_damage(dmg, "hero")
-	if model:
-		var tween := model.create_tween()
-		tween.tween_property(model, "position:z", 0.35, 0.07)
-		tween.tween_property(model, "position:z", 0.0, 0.12)
+	play_attack_animation(0.12)
+	Effects.spawn_sparks(get_parent(), target.global_position + Vector3(0, 1.0, 0), Color(1.0, 0.85, 0.5))
 
 
 # ---------------------------------------------------------------- Counters
@@ -182,6 +192,8 @@ func _try_spin_attack() -> void:
 	var victims: Array[Unit] = []
 	for node in get_tree().get_nodes_in_group("minions") + get_tree().get_nodes_in_group("boss"):
 		var unit := node as Unit
+		if unit is Boss and not (unit as Boss).in_arena:
+			continue
 		if not unit.is_dead and edge_distance_to(unit) < radius - body_radius:
 			victims.append(unit)
 	# Only spin when it's worth it: two or more enemies, or the boss is close.
@@ -198,7 +210,7 @@ func _try_spin_attack() -> void:
 		tween.tween_property(model, "rotation:y", TAU, 0.3).from(0.0)
 
 
-## Bow: shoots the nearest flying minion from a distance.
+## Bow: shoots the nearest flying troop (gargoyle) from a distance.
 func _try_shoot_bow() -> void:
 	if _bow_cooldown_left > 0.0:
 		return
@@ -266,11 +278,11 @@ func _update_gear_visuals() -> void:
 	if model == null:
 		return
 	for counter in GEAR_NODES:
-		var gear := model.get_node_or_null(GEAR_NODES[counter]) as Node3D
+		var gear := model.find_child(GEAR_NODES[counter]) as Node3D
 		if gear:
 			gear.visible = has_counter(counter)
 	# The plain starting sword is hidden once he has the holy sword.
-	var basic := model.get_node_or_null("BasicSword") as Node3D
+	var basic := model.find_child("BasicSword") as Node3D
 	if basic:
 		basic.visible = not has_counter("holy_sword")
 

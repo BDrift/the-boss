@@ -10,7 +10,7 @@ extends CharacterBody3D
 
 ## Sent every time health goes up or down (used by the health bars).
 signal health_changed(current: float, maximum: float)
-## Sent when this unit takes damage. "source" says who did it, e.g. "skeleton".
+## Sent when this unit takes damage. "source" says who did it, e.g. "imp".
 signal damaged(amount: float, source: String)
 ## Sent once when health reaches zero.
 signal died(unit: Unit)
@@ -39,7 +39,7 @@ func _ready() -> void:
 	health = max_health
 
 
-## Call this to hurt the unit. "source" is who did it ("boss", "skeleton", "hero"...).
+## Call this to hurt the unit. "source" is who did it ("boss", "imp", "hero"...).
 ## "is_poison" is true when the damage comes from poison ticking.
 func take_damage(amount: float, source: String, is_poison: bool = false) -> void:
 	if is_dead or amount <= 0.0:
@@ -100,6 +100,7 @@ func die() -> void:
 func _on_death() -> void:
 	collision_layer = 0
 	collision_mask = 0
+	Effects.spawn_sparks(get_parent(), global_position + Vector3(0, 0.8, 0), Color(0.9, 0.15, 0.1), 14, 3.5, 0.12)
 	var tween := create_tween()
 	tween.tween_property(self, "scale", Vector3(0.01, 0.01, 0.01), 0.3)
 	tween.tween_callback(queue_free)
@@ -112,6 +113,19 @@ func face_towards(point: Vector3) -> void:
 	dir.y = 0.0
 	if dir.length_squared() > 0.001:
 		rotation.y = atan2(dir.x, dir.z)
+
+
+## Plays the model's attack animation if it has one (play_attack), otherwise
+## a small lunge forward.
+func play_attack_animation(windup: float = 0.2) -> void:
+	if model == null:
+		return
+	if model.has_method("play_attack"):
+		model.play_attack(windup)
+	else:
+		var tween := model.create_tween()
+		tween.tween_property(model, "position:z", 0.4, 0.08)
+		tween.tween_property(model, "position:z", 0.0, 0.12)
 
 
 ## Small "squash" so you can see that the unit got hit.

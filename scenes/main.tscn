@@ -1,73 +1,52 @@
 [gd_scene format=3]
 
 [ext_resource type="Script" path="res://scripts/main.gd" id="1_main"]
-[ext_resource type="PackedScene" path="res://scenes/boss.tscn" id="2_boss"]
-[ext_resource type="PackedScene" path="res://scenes/ui/hud.tscn" id="3_hud"]
-[ext_resource type="PackedScene" path="res://scenes/ui/round_screen.tscn" id="4_round"]
-[ext_resource type="PackedScene" path="res://scenes/ui/game_over_screen.tscn" id="5_gameover"]
-
-[sub_resource type="ProceduralSkyMaterial" id="sky_mat"]
-sky_top_color = Color(0.08, 0.06, 0.12, 1)
-sky_horizon_color = Color(0.2, 0.15, 0.2, 1)
-ground_bottom_color = Color(0.05, 0.04, 0.06, 1)
-ground_horizon_color = Color(0.2, 0.15, 0.2, 1)
-
-[sub_resource type="Sky" id="sky"]
-sky_material = SubResource("sky_mat")
+[ext_resource type="PackedScene" path="res://scenes/arena.tscn" id="2_arena"]
+[ext_resource type="PackedScene" path="res://scenes/boss.tscn" id="3_boss"]
+[ext_resource type="Script" path="res://scripts/wave_manager.gd" id="4_waves"]
+[ext_resource type="PackedScene" path="res://scenes/ui/hud.tscn" id="5_hud"]
+[ext_resource type="PackedScene" path="res://scenes/ui/planning_screen.tscn" id="6_plan"]
+[ext_resource type="PackedScene" path="res://scenes/ui/round_screen.tscn" id="7_round"]
+[ext_resource type="PackedScene" path="res://scenes/ui/game_over_screen.tscn" id="8_gameover"]
 
 [sub_resource type="Environment" id="env"]
-background_mode = 2
-sky = SubResource("sky")
-ambient_light_source = 3
-ambient_light_color = Color(0.55, 0.5, 0.65, 1)
+background_mode = 1
+background_color = Color(0.03, 0.01, 0.02, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.42, 0.36, 0.4, 1)
 ambient_light_energy = 0.6
-tonemap_mode = 2
+tonemap_mode = 3
+tonemap_white = 6.0
+ssao_enabled = true
+ssao_radius = 1.5
+ssao_intensity = 2.0
+glow_enabled = true
+glow_intensity = 0.9
+glow_strength = 1.1
+glow_bloom = 0.05
+glow_blend_mode = 1
+glow_hdr_threshold = 0.9
+fog_enabled = true
+fog_light_color = Color(0.25, 0.07, 0.06, 1)
+fog_light_energy = 0.6
+fog_density = 0.006
+adjustment_enabled = true
+adjustment_contrast = 1.08
+adjustment_saturation = 1.12
 
-[sub_resource type="StandardMaterial3D" id="floor_mat"]
-albedo_color = Color(0.32, 0.3, 0.33, 1)
-roughness = 1.0
-
-[sub_resource type="StandardMaterial3D" id="floor_inner_mat"]
-albedo_color = Color(0.38, 0.33, 0.3, 1)
-roughness = 1.0
-
-[sub_resource type="StandardMaterial3D" id="wall_mat"]
-albedo_color = Color(0.22, 0.2, 0.24, 1)
-
-[sub_resource type="StandardMaterial3D" id="door_mat"]
-albedo_color = Color(0.05, 0.03, 0.03, 1)
-
-[sub_resource type="StandardMaterial3D" id="torch_mat"]
-albedo_color = Color(1, 0.6, 0.2, 1)
+[sub_resource type="StandardMaterial3D" id="marker_mat"]
+shading_mode = 0
+transparency = 1
+albedo_color = Color(1, 0.75, 0.2, 0.7)
 emission_enabled = true
-emission = Color(1, 0.5, 0.1, 1)
-emission_energy_multiplier = 3.0
+emission = Color(1, 0.7, 0.2, 1)
+emission_energy_multiplier = 2.0
 
-[sub_resource type="PlaneMesh" id="floor_mesh"]
-size = Vector2(30, 21)
-
-[sub_resource type="CylinderMesh" id="circle_mesh"]
-top_radius = 6.0
-bottom_radius = 6.0
-height = 0.02
-
-[sub_resource type="BoxMesh" id="wall_long"]
-size = Vector3(31, 1.5, 1)
-
-[sub_resource type="BoxMesh" id="wall_short"]
-size = Vector3(1, 1.5, 22)
-
-[sub_resource type="BoxMesh" id="door_mesh"]
-size = Vector3(3, 2.6, 1.2)
-
-[sub_resource type="CylinderMesh" id="pillar_mesh"]
-top_radius = 0.7
-bottom_radius = 0.8
-height = 3.5
-
-[sub_resource type="SphereMesh" id="torch_mesh"]
-radius = 0.3
-height = 0.6
+[sub_resource type="TorusMesh" id="marker_mesh"]
+inner_radius = 3.8
+outer_radius = 4.0
+rings = 48
+ring_segments = 6
 
 [node name="Main" type="Node3D"]
 script = ExtResource("1_main")
@@ -75,83 +54,40 @@ script = ExtResource("1_main")
 [node name="WorldEnvironment" type="WorldEnvironment" parent="."]
 environment = SubResource("env")
 
-[node name="Sun" type="DirectionalLight3D" parent="."]
+[node name="Moonlight" type="DirectionalLight3D" parent="."]
 transform = Transform3D(0.866, -0.354, 0.354, 0, 0.707, 0.707, -0.5, -0.612, 0.612, 0, 12, 0)
+light_color = Color(0.75, 0.75, 0.95, 1)
 light_energy = 0.9
 shadow_enabled = true
+directional_shadow_max_distance = 60.0
 
 [node name="Camera3D" type="Camera3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 0.56285, 0.82656, 0, -0.82656, 0.56285, 0, 21, 15.5)
+transform = Transform3D(1, 0, 0, 0, 0.5749, 0.8182, 0, -0.8182, 0.5749, 0, 14.8, 10.8)
 fov = 50.0
 
-[node name="Arena" type="Node3D" parent="."]
-
-[node name="Floor" type="MeshInstance3D" parent="Arena"]
-mesh = SubResource("floor_mesh")
-surface_material_override/0 = SubResource("floor_mat")
-
-[node name="FloorCircle" type="MeshInstance3D" parent="Arena"]
-mesh = SubResource("circle_mesh")
-surface_material_override/0 = SubResource("floor_inner_mat")
-
-[node name="WallNorth" type="MeshInstance3D" parent="Arena"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.75, -10.5)
-mesh = SubResource("wall_long")
-surface_material_override/0 = SubResource("wall_mat")
-
-[node name="WallSouth" type="MeshInstance3D" parent="Arena"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.75, 10.5)
-mesh = SubResource("wall_long")
-surface_material_override/0 = SubResource("wall_mat")
-
-[node name="WallWest" type="MeshInstance3D" parent="Arena"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -15, 0.75, 0)
-mesh = SubResource("wall_short")
-surface_material_override/0 = SubResource("wall_mat")
-
-[node name="WallEast" type="MeshInstance3D" parent="Arena"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 15, 0.75, 0)
-mesh = SubResource("wall_short")
-surface_material_override/0 = SubResource("wall_mat")
-
-[node name="HeroDoor" type="MeshInstance3D" parent="Arena"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.3, -10.4)
-mesh = SubResource("door_mesh")
-surface_material_override/0 = SubResource("door_mat")
-
-[node name="PillarNW" type="MeshInstance3D" parent="Arena"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -14.5, 1.75, -10)
-mesh = SubResource("pillar_mesh")
-surface_material_override/0 = SubResource("wall_mat")
-
-[node name="PillarNE" type="MeshInstance3D" parent="Arena"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14.5, 1.75, -10)
-mesh = SubResource("pillar_mesh")
-surface_material_override/0 = SubResource("wall_mat")
-
-[node name="TorchLeft" type="MeshInstance3D" parent="Arena"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.5, 2.3, -10)
-mesh = SubResource("torch_mesh")
-surface_material_override/0 = SubResource("torch_mat")
-
-[node name="TorchRight" type="MeshInstance3D" parent="Arena"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.5, 2.3, -10)
-mesh = SubResource("torch_mesh")
-surface_material_override/0 = SubResource("torch_mat")
-
-[node name="DoorLight" type="OmniLight3D" parent="Arena"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3, -8.5)
-light_color = Color(1, 0.6, 0.3, 1)
-light_energy = 2.0
-omni_range = 8.0
+[node name="Arena" parent="." instance=ExtResource("2_arena")]
 
 [node name="Units" type="Node3D" parent="."]
 
-[node name="Boss" parent="Units" instance=ExtResource("2_boss")]
+[node name="Boss" parent="Units" instance=ExtResource("3_boss")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 3)
 
-[node name="HUD" parent="." instance=ExtResource("3_hud")]
+[node name="WaveManager" type="Node" parent="."]
+script = ExtResource("4_waves")
 
-[node name="RoundScreen" parent="." instance=ExtResource("4_round")]
+[node name="LandingMarker" type="Node3D" parent="."]
+visible = false
 
-[node name="GameOverScreen" parent="." instance=ExtResource("5_gameover")]
+[node name="Ring" type="MeshInstance3D" parent="LandingMarker"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.05, 0)
+cast_shadow = 0
+mesh = SubResource("marker_mesh")
+surface_material_override/0 = SubResource("marker_mat")
+
+[node name="HUD" parent="." instance=ExtResource("5_hud")]
+
+[node name="PlanningScreen" parent="." instance=ExtResource("6_plan")]
+
+[node name="RoundScreen" parent="." instance=ExtResource("7_round")]
+
+[node name="GameOverScreen" parent="." instance=ExtResource("8_gameover")]

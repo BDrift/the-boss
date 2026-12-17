@@ -17,11 +17,17 @@ var _buttons: Array[Button] = []
 @onready var hero_health_label: Label = %HeroHealthLabel
 @onready var hero_gear_label: Label = %HeroGearLabel
 @onready var minion_buttons: HBoxContainer = %MinionButtons
+@onready var phase_label: Label = %PhaseLabel
+
+var _game
 
 
 ## Called once by main.gd when the game starts.
 func setup(game, boss: Boss) -> void:
+	_game = game
 	_boss = boss
+	game.phase_changed.connect(_on_phase_changed)
+	game.wave_manager.wave_sent.connect(func(_i, _n): _update_phase_text())
 	boss.health_changed.connect(_on_boss_health_changed)
 	boss.mana_changed.connect(_on_mana_changed)
 	game.round_started.connect(_on_round_started)
@@ -83,3 +89,24 @@ func _on_hero_health_changed(current: float, maximum: float) -> void:
 	hero_health_bar.max_value = maximum
 	hero_health_bar.value = current
 	hero_health_label.text = "Hero  %d / %d" % [ceili(current), ceili(maximum)]
+
+
+func _on_phase_changed(_phase) -> void:
+	# The summon buttons are only useful while the boss is in the arena.
+	minion_buttons.visible = _game.phase == _game.Phase.BOSS
+	_update_phase_text()
+
+
+func _update_phase_text() -> void:
+	match _game.phase:
+		_game.Phase.HORDES:
+			var wm: WaveManager = _game.wave_manager
+			var text := "Wave %d / %d" % [wm.next_wave_index, wm.waves.size()]
+			if wm.has_more_waves():
+				text += "    [Space] send next wave now"
+			text += "    [Left click] jump in here!"
+			phase_label.text = text
+		_game.Phase.BOSS:
+			phase_label.text = ""
+		_:
+			phase_label.text = ""
