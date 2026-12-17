@@ -5,6 +5,11 @@ boss** of a dungeon. A hero walks in to kill you. You fight him yourself and sum
 Every time you kill a hero, the next one is stronger and has **learned from you**: he gets a
 counter to whatever hurt him the most. Your best tactic keeps becoming your worst.
 
+## 2D version
+
+The folder **`2d/`** holds the 2D version of the game as its own, separate Godot project.
+Open it by importing `2d/project.godot` in Godot. See `2d/README.md`. The 3D project here ignores it.
+
 ## How to run
 
 1. Open Godot 4.8, click **Import**, and pick the `project.godot` file in this folder.

@@ -1,0 +1,4 @@
+# Godot's own cache folder (rebuilt automatically)
+.godot/
+# Test screenshots
+/test_output*/

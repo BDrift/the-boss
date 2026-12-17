@@ -1,0 +1,222 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/hud.gd" id="1_script"]
+
+[sub_resource type="StyleBoxFlat" id="bg"]
+bg_color = Color(0.1, 0.08, 0.12, 0.85)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+
+[sub_resource type="StyleBoxFlat" id="red"]
+bg_color = Color(0.8, 0.15, 0.15, 1)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+
+[sub_resource type="StyleBoxFlat" id="blue"]
+bg_color = Color(0.25, 0.45, 1, 1)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+
+[sub_resource type="StyleBoxFlat" id="orange"]
+bg_color = Color(1, 0.55, 0.15, 1)
+
+[sub_resource type="StyleBoxFlat" id="gold"]
+bg_color = Color(0.95, 0.8, 0.25, 1)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+
+[sub_resource type="StyleBoxFlat" id="rage"]
+bg_color = Color(0.85, 0.1, 0.35, 1)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+
+[node name="HUD" type="CanvasLayer"]
+script = ExtResource("1_script")
+
+[node name="BossPanel" type="VBoxContainer" parent="."]
+offset_left = 20.0
+offset_top = 20.0
+offset_right = 400.0
+offset_bottom = 200.0
+theme_override_constants/separation = 6
+
+[node name="BossHealthBar" type="ProgressBar" parent="BossPanel"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(380, 34)
+layout_mode = 2
+theme_override_styles/background = SubResource("bg")
+theme_override_styles/fill = SubResource("red")
+value = 100.0
+show_percentage = false
+
+[node name="BossHealthLabel" type="Label" parent="BossPanel/BossHealthBar"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+theme_override_font_sizes/font_size = 20
+text = "Boss"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="ManaBar" type="ProgressBar" parent="BossPanel"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(380, 26)
+layout_mode = 2
+theme_override_styles/background = SubResource("bg")
+theme_override_styles/fill = SubResource("blue")
+value = 100.0
+show_percentage = false
+
+[node name="ManaLabel" type="Label" parent="BossPanel/ManaBar"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+theme_override_font_sizes/font_size = 16
+text = "Mana"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="RageBar" type="ProgressBar" parent="BossPanel"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(380, 20)
+layout_mode = 2
+theme_override_styles/background = SubResource("bg")
+theme_override_styles/fill = SubResource("rage")
+show_percentage = false
+
+[node name="RageLabel" type="Label" parent="BossPanel/RageBar"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+theme_override_font_sizes/font_size = 14
+text = "Rage"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="SlamRow" type="HBoxContainer" parent="BossPanel"]
+layout_mode = 2
+
+[node name="SlamText" type="Label" parent="BossPanel/SlamRow"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 14
+text = "Slam (left click)"
+
+[node name="SlamBar" type="ProgressBar" parent="BossPanel/SlamRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(150, 12)
+layout_mode = 2
+size_flags_vertical = 4
+theme_override_styles/background = SubResource("bg")
+theme_override_styles/fill = SubResource("orange")
+max_value = 1.0
+value = 1.0
+show_percentage = false
+
+[node name="SpellLabel" type="Label" parent="BossPanel"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.75, 0.45, 1)
+theme_override_font_sizes/font_size = 15
+
+[node name="HeroPanel" type="VBoxContainer" parent="."]
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -260.0
+offset_top = 14.0
+offset_right = 260.0
+offset_bottom = 120.0
+grow_horizontal = 2
+theme_override_constants/separation = 4
+
+[node name="RoundLabel" type="Label" parent="HeroPanel"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/outline_size = 8
+theme_override_font_sizes/font_size = 30
+text = "Round 1"
+horizontal_alignment = 1
+
+[node name="HeroHealthBar" type="ProgressBar" parent="HeroPanel"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(520, 26)
+layout_mode = 2
+theme_override_styles/background = SubResource("bg")
+theme_override_styles/fill = SubResource("gold")
+value = 100.0
+show_percentage = false
+
+[node name="HeroHealthLabel" type="Label" parent="HeroPanel/HeroHealthBar"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/outline_size = 5
+theme_override_font_sizes/font_size = 16
+text = "Hero"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="HeroGearLabel" type="Label" parent="HeroPanel"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/outline_size = 6
+theme_override_font_sizes/font_size = 16
+text = "Hero gear: none yet"
+horizontal_alignment = 1
+
+[node name="MinionButtons" type="HBoxContainer" parent="."]
+unique_name_in_owner = true
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -320.0
+offset_top = -90.0
+offset_right = 320.0
+offset_bottom = -20.0
+grow_horizontal = 2
+grow_vertical = 0
+theme_override_constants/separation = 10
+alignment = 1
+
+[node name="PhaseLabel" type="Label" parent="."]
+unique_name_in_owner = true
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -500.0
+offset_top = -150.0
+offset_right = 500.0
+offset_bottom = -100.0
+grow_horizontal = 2
+grow_vertical = 0
+theme_override_colors/font_color = Color(1, 0.8, 0.5, 1)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/outline_size = 8
+theme_override_font_sizes/font_size = 24
+horizontal_alignment = 1
+vertical_alignment = 1
