@@ -62,12 +62,8 @@ func _process(delta: float) -> void:
 		return
 	if not _args.has("autotest") or get_tree().paused:
 		return
-	match _game.phase:
-		_game.Phase.HORDES:
-			_watch_hordes()
-		_game.Phase.BOSS:
-			if not _args.has("passive"):
-				_play_boss(delta)
+	if _game.phase == _game.Phase.BOSS and not _args.has("passive"):
+		_play_boss(delta)
 
 
 # ---------------------------------------------------------------- Planning
@@ -81,34 +77,15 @@ func _on_planning_visibility() -> void:
 	_game.planning_screen.confirm()
 
 
-# ---------------------------------------------------------------- Hordes
+# ---------------------------------------------------------------- The fight
 
-func _watch_hordes() -> void:
-	var hero = _game.hero
-	if not is_instance_valid(hero) or hero.is_dead:
-		return
-	_order_horde(hero)
-	# Screenshot when the horde has reached the hero (8+ troops close to him).
-	if _hordes_shot_taken != _game.round_number:
-		var close := 0
-		for minion in get_tree().get_nodes_in_group("minions"):
-			if _flat(hero.global_position - minion.global_position).length() < 6.0:
-				close += 1
-		if close >= 8:
-			_hordes_shot_taken = _game.round_number
-			await get_tree().create_timer(1.0).timeout
-			take_screenshot("round%d_hordes" % _game.round_number)
-	# The game jumps in by itself when the horde time is up. Jump in early if the hero is almost dead.
+## A decent-player bot for the new core fight: stay close to the hero, let the demons
+## mark him, Reap when an Execution is ready (or to punish a wind-up), dash out of his
+## heavy strikes most of the time, give orders, and shift the main gate towards him.
+var _reap_wait := 0.0
+var _shift_timer := 3.0
+var _dodge_roll_done := false
 
-	if hero.health < hero.max_health * 0.15:
-		print("[autotest] jumping in early (hero almost dead). Hero health %d / %d" % [hero.health, hero.max_health])
-		_game.jump_in(hero.global_position + Vector2(0, 2.5 * Arena.PX))
-
-
-# ---------------------------------------------------------------- Boss fight
-
-## Very simple boss bot: walk towards the hero, slam when he is in range,
-## summon troops with leftover mana.
 func _play_boss(delta: float) -> void:
 	var boss = _game.boss
 	var hero = _game.hero
@@ -118,22 +95,46 @@ func _play_boss(delta: float) -> void:
 	boss.aim_point = hero.global_position
 	var to_hero := _flat(hero.global_position - boss.global_position)
 	var dist := to_hero.length()
-	boss.ai_move_input = to_hero.normalized() if dist > boss.slam_reach + 1.0 else Vector2.ZERO
+	# His heavy strike is coming: dash out of the cone (a good player does this ~75 % of the time).
+	if hero.is_winding_up():
+		if not _dodge_roll_done:
+			_dodge_roll_done = true
+			if _rng.randf() < 0.75:
+				var side: Vector2 = to_hero.orthogonal().normalized() * (1.0 if _rng.randf() < 0.5 else -1.0)
+				boss.aim_point = boss.global_position + (side - to_hero.normalized()) * Arena.PX
+				boss.face_towards(boss.aim_point)
+				boss.try_dash()
+				boss.aim_point = hero.global_position
+			elif dist < boss.slam_reach + boss.get_slam_radius():
+				boss.try_slam()  # or punish it
+	else:
+		_dodge_roll_done = false
+	boss.ai_move_input = to_hero.normalized() if dist > boss.slam_reach + 0.8 else Vector2.ZERO
+	_reap_wait += delta
 	if dist < boss.slam_reach + boss.get_slam_radius():
-		boss.try_slam()
+		if hero.can_be_executed() or hero.mark_count() >= 3.0 or _reap_wait > 3.5:
+			if boss.can_slam():
+				boss.try_slam()
+				_reap_wait = 0.0
 	if dist < 8.0:
 		boss.try_fear_roar()
 		boss.try_fire_rain()
-		boss.try_breath()
-	if dist > 4.0 and dist < 7.0:
-		boss.try_dash()
-	_summon_timer -= delta
-	if _summon_timer <= 0.0:
-		_summon_timer = 1.5
-		boss.try_summon(MinionData.ORDER[_rng.randi_range(0, 3)])
-	if _fight_shot_taken != _game.round_number and hero.health < hero.max_health * 0.25:
+		if dist < 5.0:
+			boss.try_breath()
+	_order_horde(hero)
+	_shift_timer -= delta
+	if _shift_timer <= 0.0:
+		_shift_timer = 6.0
+		var hc: HordeControl = _game.horde_control
+		var gate := HordeControl.nearest_gate(hero.global_position)
+		if gate != hc.chosen_gate:
+			hc.shift_gates(gate)
+	if _hordes_shot_taken != _game.round_number and _game.round_time > 10.0:
+		_hordes_shot_taken = _game.round_number
+		take_screenshot("round%d_fight" % _game.round_number)
+	if _fight_shot_taken != _game.round_number and hero.can_be_executed() and dist < 5.0:
 		_fight_shot_taken = _game.round_number
-		take_screenshot("round%d_boss" % _game.round_number)
+		take_screenshot("round%d_execute" % _game.round_number)
 
 
 # ---------------------------------------------------------------- Screens
@@ -142,8 +143,8 @@ func _on_round_screen_visibility() -> void:
 	if not _game.round_screen.visible:
 		return
 	var round_number: int = _game.round_number
-	await get_tree().create_timer(0.3, true, false, true).timeout
-	await take_screenshot("round%d_learned" % round_number)
+	await get_tree().create_timer(1.6, true, false, true).timeout
+	await take_screenshot("round%d_altar" % round_number)
 	var rounds_wanted := int(_args.get("rounds", "999"))
 	if round_number >= rounds_wanted:
 		print("[autotest] PASSED: won %d rounds. Counters: %s" % [round_number, _game.hero_counters])
@@ -194,15 +195,6 @@ var _order_timer := 0.0
 
 func _order_horde(hero) -> void:
 	var hc: HordeControl = _game.horde_control
-	var best_gate := 0
-	var best := INF
-	for i in Arena.GATES.size():
-		var d: float = hero.global_position.distance_to(Arena.to_px(Arena.GATES[i]))
-		if d < best:
-			best = d
-			best_gate = i
-	var to_gate: Vector2 = Arena.to_px(Arena.GATES[best_gate]) - _game.boss.global_position
-	hc.ai_move_input = to_gate.normalized() if to_gate.length() > 2.0 * Arena.PX else Vector2.ZERO
 	_order_timer -= get_process_delta_time()
 	if _order_timer > 0.0:
 		return

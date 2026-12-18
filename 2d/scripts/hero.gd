@@ -11,8 +11,15 @@ extends Unit
 ## - Uses the counters he has learned (see hero_counters.gd for the list).
 ## Distances and speeds are in meters.
 
+## A demon hit put a MARK on him, or the boss's Reap used them up (see "Marks" below).
+signal marks_changed(marks: float)
+## One of his learned counters just did something (the memory sigil above him flashes).
+signal counter_triggered(counter: String)
+## A Reap pushed his health past a scar line (75 %, 50 %, 25 %).
+signal scarred(index: int)
+
 @export_group("Base stats (round 1)")
-@export var base_health: float = 3000.0
+@export var base_health: float = 8400.0
 @export var base_damage: float = 16.0
 @export var move_speed: float = 5.5
 @export var attack_range: float = 0.9
@@ -24,9 +31,9 @@ extends Unit
 ## The hero mows down the horde: his hits do this many times more damage to demons (not to the boss).
 @export var damage_vs_troops: float = 3.0
 @export_group("Scaling per round")
-@export var health_per_round: float = 1000.0
+@export var health_per_round: float = 2800.0
 ## Extra health that grows with the round squared (round 5: +4x, round 12: +121x this).
-@export var health_growth: float = 120.0
+@export var health_growth: float = 336.0
 @export var damage_per_round: float = 2.5
 @export_group("Dodging")
 @export var dodge_speed: float = 13.0
@@ -75,6 +82,10 @@ func _ready() -> void:
 	damage_number_color = Color(1, 0.35, 0.3)
 	collision_layer = 4
 	collision_mask = 2
+	# The marks ring at his feet and his memory sigils above his head.
+	var view := HeroMemoryView.new()
+	view.name = "MemoryView"
+	add_child(view)
 
 
 ## "veteran" = how many times the hero only got tougher (no clear counter).
@@ -142,6 +153,8 @@ func _physics_process(delta: float) -> void:
 	_dodge_cooldown_left = maxf(_dodge_cooldown_left - delta, 0.0)
 	_spin_cooldown_left = maxf(_spin_cooldown_left - delta, 0.0)
 	_bow_cooldown_left = maxf(_bow_cooldown_left - delta, 0.0)
+	_heavy_cooldown_left = maxf(_heavy_cooldown_left - delta, 0.0)
+	_update_marks(delta)
 	var speed_mult := 1.0 - slow_amount
 	var px := Arena.PX
 
@@ -163,6 +176,10 @@ func _physics_process(delta: float) -> void:
 
 	if _lunge_left > 0.0:
 		_update_lunge(delta)
+		return
+
+	if _heavy_windup_left > 0.0:
+		_update_heavy_strike(delta)
 		return
 
 	# Staggered (a brute hit him hard): he is pushed back and can't attack for a moment.
@@ -189,6 +206,9 @@ func _physics_process(delta: float) -> void:
 		if edge_distance_to(target) > attack_range:
 			desired = to_target.normalized() * move_speed * speed_mult * px
 		else:
+			if target is Boss and _heavy_cooldown_left <= 0.0:
+				_start_heavy_strike(target)
+				return
 			if _attack_cooldown_left <= 0.0:
 				_melee_attack(target)
 			var side := to_target.orthogonal().normalized()
@@ -212,6 +232,11 @@ const THREAT := {"imp": 1.0, "minion": 1.4, "gargoyle": 1.2, "brute": 2.2, "hell
 	"spitter": 2.4, "bloater": 0.6, "shade": 2.0}
 ## How far (meters) he looks for demons to fight. Ranged spitters count from further away.
 const LOOK_RANGE := 4.5
+## How much he wants to fight the boss (compare THREAT), and from how far (meters).
+const BOSS_THREAT := 4.0
+const BOSS_LOOK_RANGE := 9.0
+## His sword hits the boss this much harder than his base damage (the boss is in the fight all round).
+const DAMAGE_VS_BOSS := 1.5
 const RANGED_LOOK_RANGE := 9.0
 
 
@@ -241,12 +266,18 @@ func _choose_target() -> Unit:
 		if score > best_score:
 			best_score = score
 			best = minion
-	if best:
-		return best
+	# The boss is in the arena the whole round, and he is the real enemy:
+	# close by, the hero goes for him over most demons.
 	var boss := _get_boss()
 	if boss and not boss.is_dead and boss.in_arena:
-		return boss
-	return null
+		var boss_dist := edge_distance_to(boss)
+		if boss_dist < BOSS_LOOK_RANGE:
+			var boss_score := BOSS_THREAT / (1.0 + boss_dist * 0.35)
+			if boss_score > best_score:
+				return boss
+		if best == null:
+			return boss
+	return best
 
 
 ## SMART MOVEMENT: called every frame with the wanted velocity (pixels/s).
@@ -363,8 +394,11 @@ func _sword_damage_against(target: Unit) -> float:
 	var dmg := damage * berserk
 	if target is Minion:
 		dmg *= damage_vs_troops
+	elif target is Boss:
+		dmg *= DAMAGE_VS_BOSS
 	if target.is_large and target is Minion and has_counter("hammer"):
 		dmg *= 1.5 + 0.5 * counter_level("hammer")
+		_remember("hammer")
 	if target is Minion and (target as Minion).minion_type == "hellhound" and has_counter("spear"):
 		dmg *= 1.5 + 0.5 * counter_level("spear")
 	if target is Minion and (target as Minion).minion_type == "shade" and has_counter("lantern"):
@@ -396,6 +430,7 @@ func _try_spin_attack() -> void:
 			unit.apply_knockback((unit.global_position - global_position).normalized() * 9.0)
 	Effects.spawn_ring(get_parent(), global_position, radius, Color(1, 0.95, 0.4, 0.6), 0.35)
 	Effects.spawn_text(get_parent(), global_position + Vector2(0, -2.5 * Arena.PX), "SPIN!", Color(1, 0.95, 0.5), 48)
+	_remember("holy_sword")
 	if model:
 		model.create_tween().tween_property(model, "rotation", TAU, 0.3).from(0.0)
 
@@ -417,6 +452,8 @@ func _try_shoot_bow() -> void:
 	if best == null:
 		return
 	_bow_cooldown_left = 1.2 / (1.0 + 0.3 * (level - 1))
+	if counters.has("bow"):
+		_remember("bow")
 	Arrow.shoot(get_parent(), global_position + Vector2(0, -1.0 * Arena.PX), best, damage * damage_vs_troops * (1.3 + 0.4 * (level - 1)))
 
 
@@ -431,17 +468,22 @@ func _modify_incoming_damage(amount: float, source: String, is_poison: bool) -> 
 			amount *= the_boss.mult("stagger_vuln")
 	if source == "hellhound" and has_counter("spear"):
 		amount *= maxf(0.6 - 0.12 * (counter_level("spear") - 1), 0.35)
+		_remember("spear")
 	if source == "shade" and has_counter("lantern"):
 		amount *= maxf(0.6 - 0.12 * (counter_level("lantern") - 1), 0.35)
+		_remember("lantern")
 	if (source == "spitter" or source == "bloater") and has_counter("fire_ward"):
 		amount *= maxf(0.5 - 0.1 * (counter_level("fire_ward") - 1), 0.3)
+		_remember("fire_ward")
 	if is_poison and has_counter("antidote"):
 		amount *= 0.25 / counter_level("antidote")
+		_remember("antidote")
 	if source == "boss" and has_counter("shield"):
 		var level := counter_level("shield")
 		var parry_chance := minf(0.2 + 0.08 * (level - 1), 0.5)
 		if randf() < parry_chance:
 			Effects.spawn_text(get_parent(), global_position + Vector2(0, -2.5 * Arena.PX), "PARRY!", Color(0.5, 0.7, 1.0))
+			_remember("shield")
 			var boss := _get_boss()
 			if boss:
 				boss.stun(0.8)
@@ -451,6 +493,7 @@ func _modify_incoming_damage(amount: float, source: String, is_poison: bool) -> 
 
 
 func fear(from: Vector2, duration: float) -> void:
+	_cancel_heavy_strike()
 	_fear_from = from
 	_fear_time_left = duration
 	_dodge_time_left = 0.0
@@ -461,13 +504,14 @@ func fear(from: Vector2, duration: float) -> void:
 func stagger(duration: float) -> void:
 	if unstoppable:
 		return
+	_cancel_heavy_strike()
 	if _stagger_left <= 0.0:
 		Effects.spawn_text(get_parent(), global_position + Vector2(0, -2.3 * Arena.PX), "staggered", Color(1, 0.7, 0.3), 36)
 	_stagger_left = maxf(_stagger_left, duration)
 
 
 func _on_boss_slam_started(center: Vector2, radius: float) -> void:
-	if is_dead or _dodge_cooldown_left > 0.0:
+	if is_dead or _dodge_cooldown_left > 0.0 or _heavy_windup_left > 0.0 or _stagger_left > 0.0:
 		return
 	var away := global_position - center
 	if away.length() / Arena.PX > radius + body_radius + 0.3:
@@ -590,3 +634,248 @@ func _holy_nova() -> void:
 			continue
 		m.take_damage(damage * damage_vs_troops * 1.2, "hero")
 		m.apply_knockback((m.global_position - global_position).normalized() * 12.0)
+
+
+# ---------------------------------------------------------------- Marks (the new core fight)
+## Every demon hit puts MARKS on the hero (a brute smash more than an imp scratch).
+## Each mark fades MARK_LIFE seconds after it was put on him.
+## The boss's REAP uses up all marks for bonus damage, and with EXECUTE_AT
+## marks or more it becomes an EXECUTION (see boss.gd).
+## So: the demons PRIME him, the boss DETONATES.
+
+## How much one hit of each demon adds (imps hit often, so each hit adds less).
+const MARK_WEIGHT := {"imp": 0.35, "minion": 0.6, "gargoyle": 1.2, "brute": 2.0, "hellhound": 1.0,
+	"spitter": 0.6, "bloater": 2.0, "shade": 1.0}
+const MARK_LIFE := 4.0
+const MAX_MARKS := 10.0
+const EXECUTE_AT := 6.0
+## His health lines that leave a SCAR when a Reap breaks through them.
+const SCAR_LINES := [0.75, 0.5, 0.25]
+
+## Each mark: {"source": demon type, "w": weight, "t": seconds left}.
+var _marks: Array = []
+var _scars_taken: int = 0
+
+
+func mark_count() -> float:
+	var total := 0.0
+	for m in _marks:
+		total += m["w"]
+	return minf(total, MAX_MARKS)
+
+
+func can_be_executed() -> bool:
+	return mark_count() >= EXECUTE_AT
+
+
+func add_mark(source: String, weight: float) -> void:
+	if is_dead or not active or weight <= 0.0:
+		return
+	_marks.append({"source": source, "w": weight, "t": MARK_LIFE})
+	# Never more than MAX_MARKS: the oldest marks drop off.
+	while mark_count() >= MAX_MARKS and _marks.size() > 1 and _sum_weights() - _marks[0]["w"] >= MAX_MARKS:
+		_marks.pop_front()
+	marks_changed.emit(mark_count())
+
+
+func _sum_weights() -> float:
+	var total := 0.0
+	for m in _marks:
+		total += m["w"]
+	return total
+
+
+func _update_marks(delta: float) -> void:
+	if _marks.is_empty():
+		return
+	var before := _marks.size()
+	for m in _marks:
+		m["t"] -= delta
+	_marks = _marks.filter(func(m): return m["t"] > 0.0)
+	if _marks.size() != before:
+		marks_changed.emit(mark_count())
+
+
+## The Reap takes all marks. Returns {"count": marks, "by_source": {demon type: marks}}.
+func consume_marks() -> Dictionary:
+	var by_source := {}
+	var count := mark_count()
+	var total := _sum_weights()
+	for m in _marks:
+		by_source[m["source"]] = by_source.get(m["source"], 0.0) + m["w"] * count / maxf(total, 0.001)
+	_marks.clear()
+	marks_changed.emit(0.0)
+	return {"count": count, "by_source": by_source}
+
+
+## Demon hits add marks (poison ticks don't).
+func take_damage(amount: float, source: String, is_poison: bool = false) -> void:
+	super(amount, source, is_poison)
+	if not is_poison and MARK_WEIGHT.has(source) and amount > 0.0:
+		add_mark(source, MARK_WEIGHT[source])
+
+
+## THE REAP lands on the hero. "base" is the boss's own part. "bonus_by_source" is the
+## extra damage the marks gave, per demon type (so the hero learns from the demons
+## that primed him, not only from the boss). Returns the damage dealt (0 = parried).
+func take_reap(base: float, bonus_by_source: Dictionary, execution: bool) -> float:
+	if is_dead:
+		return 0.0
+	var dealt_base := _modify_incoming_damage(base, "boss", false)
+	if dealt_base <= 0.0:
+		return 0.0  # Parried by the shield.
+	var parts := {"boss": dealt_base}
+	var vuln := (dealt_base / maxf(base, 0.001))
+	for source in bonus_by_source:
+		parts[source] = parts.get(source, 0.0) + float(bonus_by_source[source]) * vuln
+	# A Reap during his heavy wind-up is a PUNISH: he is interrupted and takes extra.
+	var punish := _heavy_windup_left > 0.0
+	var total := 0.0
+	for source in parts:
+		if punish:
+			parts[source] *= 1.5
+		total += parts[source]
+	var before := health / max_health
+	health = maxf(health - total, 0.0)
+	for source in parts:
+		damaged.emit(parts[source], source)
+	health_changed.emit(health, max_health)
+	_hit_pop()
+	Effects.flash_model(model)
+	var color := Color(1.0, 0.78, 0.25) if execution else damage_number_color
+	Effects.spawn_damage_number(get_parent(), global_position + Vector2(0, -(1.6 + body_radius * 1.6) * Arena.PX), total, color)
+	if punish:
+		_cancel_heavy_strike()
+		stagger(1.0)
+		Effects.spawn_text(get_parent(), global_position + Vector2(0, -3.0 * Arena.PX), "PUNISHED!", Color(1, 0.55, 0.2), 54)
+	# Scar lines: a Reap that breaks through 75 / 50 / 25 % leaves a scar.
+	var after := health / max_health
+	while _scars_taken < SCAR_LINES.size() and before > SCAR_LINES[_scars_taken] and after <= SCAR_LINES[_scars_taken] and health > 0.0:
+		scarred.emit(_scars_taken)
+		_scars_taken += 1
+	if health <= 0.0:
+		die()
+	return total
+
+
+func scars_taken() -> int:
+	return _scars_taken
+
+
+# ---------------------------------------------------------------- The heavy strike (vs the boss)
+## When the hero fights the BOSS, every few seconds he winds up a big two-handed
+## strike. A red cone shows where it will land: DASH OUT of it. Reap him during the
+## wind-up and he is PUNISHED (interrupted, +50 % damage).
+const HEAVY_WINDUP := 0.7
+const HEAVY_COOLDOWN := 4.5
+const HEAVY_DAMAGE_MULT := 3.5
+const HEAVY_REACH := 2.8
+const HEAVY_HALF_ANGLE := 65.0
+
+var _heavy_cooldown_left: float = 2.5
+var _heavy_windup_left: float = 0.0
+var _heavy_dir: Vector2 = Vector2.DOWN
+var _telegraph: Node2D
+
+
+func is_winding_up() -> bool:
+	return _heavy_windup_left > 0.0
+
+
+func _start_heavy_strike(target: Unit) -> void:
+	_heavy_dir = (target.global_position - global_position).normalized()
+	if _heavy_dir == Vector2.ZERO:
+		_heavy_dir = facing
+	_heavy_windup_left = HEAVY_WINDUP * (0.85 if round_number >= 8 else 1.0)
+	_heavy_cooldown_left = maxf(HEAVY_COOLDOWN - 0.15 * (round_number - 1), 2.8)
+	face_towards(global_position + _heavy_dir * Arena.PX)
+	play_attack_animation(_heavy_windup_left)
+	_telegraph = _Telegraph.new()
+	_telegraph.dir = _heavy_dir
+	_telegraph.reach = (HEAVY_REACH + body_radius) * Arena.PX
+	_telegraph.half_angle = deg_to_rad(HEAVY_HALF_ANGLE)
+	_telegraph.total = _heavy_windup_left
+	_telegraph.position = global_position
+	get_parent().add_child(_telegraph)
+
+
+func _update_heavy_strike(delta: float) -> void:
+	_heavy_windup_left -= delta
+	velocity = consume_knockback(delta)
+	move_and_slide()
+	global_position = Arena.clamp_position(global_position, body_radius)
+	if is_instance_valid(_telegraph):
+		_telegraph.position = global_position
+	if _heavy_windup_left > 0.0:
+		return
+	_heavy_windup_left = 0.0
+	if is_instance_valid(_telegraph):
+		_telegraph.queue_free()
+	Effects.spawn_slash(get_parent(), global_position, _heavy_dir, HEAVY_REACH + body_radius, HEAVY_HALF_ANGLE, Color(1, 0.4, 0.3))
+	Effects.shake_camera(get_viewport(), 0.15, 0.15)
+	var boss := _get_boss()
+	if boss == null or boss.is_dead or not boss.in_arena:
+		return
+	var to_boss := boss.global_position - global_position
+	var in_reach := edge_distance_to(boss) <= HEAVY_REACH
+	var in_cone := to_boss.length() < 5.0 or _heavy_dir.dot(to_boss.normalized()) >= cos(deg_to_rad(HEAVY_HALF_ANGLE))
+	if in_reach and in_cone and not boss.is_dashing():
+		boss.take_damage(damage * HEAVY_DAMAGE_MULT, "hero")
+		boss.apply_knockback(to_boss.normalized() * 8.0)
+		Effects.hit_stop(get_tree(), 0.08)
+		Effects.spawn_text(get_parent(), boss.global_position + Vector2(0, -4.0 * Arena.PX), "CRUSHING BLOW", Color(1, 0.35, 0.3), 52)
+	else:
+		Effects.spawn_text(get_parent(), global_position + Vector2(0, -2.6 * Arena.PX), "missed", Color(0.75, 0.75, 0.8), 34)
+
+
+func _cancel_heavy_strike() -> void:
+	_heavy_windup_left = 0.0
+	if is_instance_valid(_telegraph):
+		_telegraph.queue_free()
+
+
+## The red cone on the ground during the wind-up. It fills up as the strike comes.
+class _Telegraph extends Node2D:
+	var dir: Vector2 = Vector2.DOWN
+	var reach: float = 100.0
+	var half_angle: float = 1.0
+	var total: float = 0.7
+	var _t: float = 0.0
+
+	func _ready() -> void:
+		z_index = -1
+
+	func _process(delta: float) -> void:
+		_t += delta
+		queue_redraw()
+
+	func _cone(r: float) -> PackedVector2Array:
+		var pts := PackedVector2Array([Vector2.ZERO])
+		var a0 := dir.angle() - half_angle
+		for i in 17:
+			var a := a0 + 2.0 * half_angle * i / 16.0
+			pts.append(Vector2.from_angle(a) * r)
+		return pts
+
+	func _draw() -> void:
+		var p := clampf(_t / maxf(total, 0.01), 0.0, 1.0)
+		draw_colored_polygon(_cone(reach), Color(0.85, 0.08, 0.1, 0.16))
+		draw_colored_polygon(_cone(reach * p), Color(1.0, 0.15, 0.1, 0.32 + 0.25 * p))
+		var outline := _cone(reach)
+		outline.append(Vector2.ZERO)
+		draw_polyline(outline, Color(1, 0.3, 0.2, 0.85), 2.0)
+
+
+# ---------------------------------------------------------------- Memory (visible counters)
+## Flashes the sigil of a counter that just did something (at most once a second each).
+var _remember_cooldowns: Dictionary = {}
+
+
+func _remember(counter: String) -> void:
+	if not counters.has(counter) and not innate.has(counter):
+		return
+	var now := Time.get_ticks_msec()
+	if now - int(_remember_cooldowns.get(counter, -10000)) < 1000:
+		return
+	_remember_cooldowns[counter] = now
+	counter_triggered.emit(counter)

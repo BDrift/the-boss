@@ -25,7 +25,7 @@ const SOULS_FOR_VICTORY := 60
 const ALL := [
 	{"id": "hoard", "title": "Dragon's Hoard", "text": "+{v} mana for the boss fight.", "stat": "mana_budget", "value": 10, "costs": [15, 30, 50, 80]},
 	{"id": "demon_hide", "title": "Demon Hide", "text": "Boss max health +{v}%.", "stat": "boss_health", "value": 8, "costs": [15, 30, 50, 80]},
-	{"id": "brutal_strength", "title": "Brutal Strength", "text": "Ground slam damage +{v}%.", "stat": "slam_damage", "value": 8, "costs": [15, 30, 50, 80]},
+	{"id": "brutal_strength", "title": "Brutal Strength", "text": "Reap damage +{v}%.", "stat": "slam_damage", "value": 8, "costs": [15, 30, 50, 80]},
 	{"id": "dark_legion", "title": "Dark Legion", "text": "ALL troops get +{v}% health.", "stat": "troop_health", "value": 8, "costs": [20, 40, 70]},
 	{"id": "imp_breeder", "title": "Imp Breeder", "text": "Each imp pack brings +{v} imps.", "stat": "imp_count", "value": 2, "costs": [40]},
 	{"id": "brute_pact", "title": "Brute Pact", "text": "Brutes cost {v}% less mana.", "stat": "brute_cost", "value": 10, "costs": [25, 50]},

@@ -13,19 +13,21 @@ func _ready() -> void:
 	box.add_theme_constant_override("separation", 10)
 	add_child(box)
 	var title := Label.new()
-	title.text = "The Dark Altar"
-	title.add_theme_font_size_override("font_size", 32)
-	title.add_theme_color_override("font_color", Color(1, 0.5, 0.3))
+	title.text = "THE DARK ALTAR"
+	title.add_theme_font_override("font", UiStyle.title_bold)
+	title.add_theme_font_size_override("font_size", 34)
+	title.add_theme_color_override("font_color", UiStyle.BLOOD_BRIGHT)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(title)
 	var info := Label.new()
 	info.text = "Spend souls on perks that stay forever. You earn souls when the boss falls."
 	info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	info.add_theme_color_override("font_color", Color(0.75, 0.72, 0.7))
+	info.add_theme_color_override("font_color", UiStyle.MUTED)
 	box.add_child(info)
 	_souls_label = Label.new()
 	_souls_label.add_theme_font_size_override("font_size", 22)
-	_souls_label.add_theme_color_override("font_color", Color(0.6, 0.85, 1.0))
+	_souls_label.add_theme_color_override("font_color", UiStyle.SOUL)
+	_souls_label.add_theme_font_override("font", UiStyle.numbers_font)
 	_souls_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(_souls_label)
 	var scroll := ScrollContainer.new()

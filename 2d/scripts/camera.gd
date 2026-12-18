@@ -6,7 +6,9 @@ extends Camera2D
 
 @export var follow_speed: float = 4.0
 @export var horde_pull: float = 0.3
-@export var hero_pull: float = 0.2
+@export var hero_pull: float = 0.35
+## Zoom out during the fight (1.12 = see 12 % more).
+@export var fight_zoom: float = 1.12
 ## Zoom out in the horde phase (1.18 = see 18 % more).
 @export var horde_zoom: float = 1.18
 ## Normal zoom (1 = one pixel per pixel).
@@ -31,7 +33,8 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	var goal := _goal_point()
-	var goal_zoom := horde_zoom if _game.phase == _game.Phase.HORDES else 1.0
+	# The fight: zoomed out a little, so you see the horde around you and the hero.
+	var goal_zoom := fight_zoom if _game.phase == _game.Phase.BOSS else 1.0
 	var weight := 1.0 - exp(-follow_speed * delta)
 	global_position = global_position.lerp(goal, weight)
 	_zoom_out = lerpf(_zoom_out, goal_zoom, weight)

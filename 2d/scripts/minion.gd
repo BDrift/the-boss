@@ -581,6 +581,8 @@ var evolved: bool = false
 
 
 static func is_evolved(boss: Boss, troop_type: String) -> bool:
+	if not Features.EVOLUTIONS:
+		return false
 	var family: String = WaveManager.FAMILY_FOR_TROOP.get(troop_type, "")
 	return family != "" and boss.tag_count(family) >= EVOLVE_AT
 

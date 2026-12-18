@@ -6,7 +6,7 @@
 [node name="Hero" type="CharacterBody2D"]
 motion_mode = 1
 script = ExtResource("1_script")
-base_health = 3000.0
+base_health = 8400.0
 base_damage = 16.0
 move_speed = 5.5
 attack_range = 0.9
@@ -14,7 +14,7 @@ attack_cooldown = 0.6
 cleave_half_angle = 75.0
 cleave_reach = 1.6
 cleave_damage_fraction = 0.75
-health_per_round = 1000.0
+health_per_round = 2800.0
 damage_per_round = 2.5
 dodge_speed = 13.0
 dodge_duration = 0.25

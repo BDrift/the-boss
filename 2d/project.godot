@@ -5,15 +5,17 @@ config_version=5
 
 [application]
 
-config/name="The Boss 2D"
+config/name="A Hero Remembers 2D"
 config/description="2D prototype: you are the dungeon boss, and the hero learns from your tactics."
 run/main_scene="res://scenes/ui/main_menu.tscn"
 config/features=PackedStringArray("4.8", "GL Compatibility")
 
 [autoload]
 
+UiStyle="*res://scripts/ui_style.gd"
 Settings="*res://scripts/settings.gd"
 Progress="*res://scripts/progress.gd"
+Transition="*res://scripts/transition.gd"
 
 [display]
 
