@@ -9,7 +9,7 @@ extends Node3D
 ##                  Space = send a pack now. When rage is FULL: left click = jump in.
 ##   3. BOSS      - the boss jumps into the arena and you fight with WASD/mouse.
 ##                  Leftover mana can still summon troops with 1-4.
-## Hero dies -> the hero "learns" (counter to your biggest damage source),
+## Hero dies -> the hero "learns" what you did MOST (hero_counters.gd memory),
 ##              you pick 1 of 3 upgrades, the next round starts.
 ## A run is 12 rounds (ProgressionList.RUN_ROUNDS). Every 5th round is an
 ## ELITE round: the hero brings one companion (companion.gd). The hero of
@@ -35,8 +35,10 @@ const HERO_SCENE := preload("res://scenes/hero.tscn")
 
 var round_number: int = 0
 var phase: Phase = Phase.PLANNING
-## Counters the hero has learned so far: counter name -> level.
+## Counters the hero knows right now: counter name -> level (from his memory).
 var hero_counters: Dictionary = {}
+## The hero's memory of how you hurt him: source -> memory (see hero_counters.gd).
+var hero_memory: Dictionary = {}
 var damage_tracker := DamageTracker.new()
 var hero: Hero
 ## The hero's companion this round ("priest", "archer" or "" = none).
@@ -156,6 +158,15 @@ func _on_plan_confirmed() -> void:
 			"ELITE ROUND: THE HERO BRINGS A %s!" % companion_kind.to_upper(), Color(1, 0.85, 0.4), 60)
 	elif hero.is_champion:
 		Effects.spawn_text(units, hero.global_position + Vector3(0, 5, 0), "THE CHAMPION ARRIVES!", Color(1, 0.85, 0.4), 72)
+	# Show clearly what the hero remembers: his strongest counter above his head.
+	var best_counter := ""
+	for c in hero_counters:
+		if best_counter == "" or hero_counters[c] > hero_counters[best_counter]:
+			best_counter = c
+	if best_counter != "":
+		Effects.spawn_text(units, hero.global_position + Vector3(0, 3.4, 0),
+			"HE REMEMBERS: " + HeroCounters.level_name(best_counter, hero_counters[best_counter]).to_upper(),
+			HeroCounters.INFO[best_counter]["color"], 48)
 	for text in _set_bonus_texts:
 		hud.toast("SET BONUS  " + text, Color(1, 0.85, 0.4))
 	_set_bonus_texts.clear()
@@ -290,15 +301,27 @@ func _on_hero_died(_unit: Unit) -> void:
 		_win_run()
 		return
 
-	# ---- THE HERO LEARNS ----
+	# ---- THE HERO LEARNS (and forgets) ----
 	var top_source := damage_tracker.get_top_source()
-	var learn_message := ""
+	var old_counters := hero_counters.duplicate()
+	HeroCounters.update_memory(hero_memory, damage_tracker.totals)
+	hero_counters = HeroCounters.counters_from_memory(hero_memory)
+	# What changed: the biggest new or stronger counter is the headline.
+	var lines: Array[String] = []
 	var counter := ""
-	if top_source != "":
-		counter = HeroCounters.COUNTER_FOR_SOURCE[top_source]
-		hero_counters[counter] = hero_counters.get(counter, 0) + 1
-		learn_message = HeroCounters.learn_message(top_source, counter, hero_counters[counter])
-	print("Round %d won. Damage to hero: %s -> learned %s" % [round_number, damage_tracker.totals, counter])
+	for source in HeroCounters.COUNTER_FOR_SOURCE:
+		var c: String = HeroCounters.COUNTER_FOR_SOURCE[source]
+		var before: int = old_counters.get(c, 0)
+		var after: int = hero_counters.get(c, 0)
+		if after > before:
+			lines.append(HeroCounters.learn_message(source, c, after))
+			if counter == "" or source == top_source:
+				counter = c
+	for c in old_counters:
+		if hero_counters.get(c, 0) < old_counters[c]:
+			lines.append(HeroCounters.forget_message(c, hero_counters.get(c, 0)))
+	var learn_message := "\n".join(lines)
+	print("Round %d won. Damage to hero: %s -> memory %s, counters %s" % [round_number, damage_tracker.totals, hero_memory, hero_counters])
 	if _boss_fight_start_time > 0:
 		print("  Boss fight: %.1f s (game time), boss lost %d health" % [
 			(Time.get_ticks_msec() - _boss_fight_start_time) / 1000.0 * Engine.time_scale, _boss_health_at_landing - boss.health])
@@ -315,6 +338,7 @@ func _on_hero_died(_unit: Unit) -> void:
 
 	get_tree().paused = true
 	round_screen.set_spoils(troop_share, spoils_next_round)
+	round_screen.hero_memory = hero_memory
 	round_screen.show_round_end(round_number, damage_tracker.totals, top_source, counter, learn_message, roll_upgrades(), boss)
 
 

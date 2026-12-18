@@ -1,11 +1,13 @@
 class_name HeroCounters
 ## "THE HERO LEARNS" - the rules.
-## After every round, the hero gets a counter against whatever damaged him most.
-## This file only holds the data (which counter beats which damage source,
-## names and messages). The counters' actual effects are in hero.gd.
-##
-## Counters stack: once learned, they stay for the rest of the game.
-## Learning the same counter again makes it one level stronger.
+## The hero has a MEMORY of how you hurt him. After every round:
+##   memory = memory * MEMORY_KEEP + (share of his damage from that source)
+## So he remembers what you do MOST, and slowly FORGETS what you stop doing.
+## Each source's memory gives a counter level (LEVEL_AT): spam imps round
+## after round and his Holy Sword grows to level 3; switch to brutes and the
+## sword fades while he starts learning the hammer. A MIXED army keeps every
+## memory low, so he learns little.
+## This file holds the rules and texts. The counters' effects are in hero.gd.
 
 ## Which counter the hero gets for each damage source.
 const COUNTER_FOR_SOURCE := {
@@ -49,6 +51,56 @@ const INFO := {
 	},
 }
 
+## How much of his memory stays from one round to the next (0.5 = half).
+const MEMORY_KEEP := 0.5
+## Memory needed for counter level 1, 2 and 3. One round where a source does
+## 60 % of the damage = 0.6 memory = level 1. Only the same tactic for several
+## rounds reaches level 3 (the most memory possible is 2.0).
+const LEVEL_AT := [0.45, 0.95, 1.5]
+
+
+## Updates the memory with this round's damage (source -> amount).
+static func update_memory(memory: Dictionary, damage_totals: Dictionary) -> void:
+	var total := 0.0
+	for source in damage_totals:
+		total += damage_totals[source]
+	for source in COUNTER_FOR_SOURCE:
+		var share: float = damage_totals.get(source, 0.0) / total if total > 0.0 else 0.0
+		memory[source] = memory.get(source, 0.0) * MEMORY_KEEP + share
+
+
+## Counter level for one memory value (0 = nothing learned).
+static func level_for(memory_value: float) -> int:
+	var level := 0
+	for needed in LEVEL_AT:
+		if memory_value >= needed:
+			level += 1
+	return level
+
+
+## All counters the hero knows with this memory: counter name -> level.
+static func counters_from_memory(memory: Dictionary) -> Dictionary:
+	var counters := {}
+	for source in memory:
+		var level := level_for(memory[source])
+		if level > 0:
+			counters[COUNTER_FOR_SOURCE[source]] = level
+	return counters
+
+
+## 0..1: how close a memory value is to the top level (for bars).
+static func memory_fill(memory_value: float) -> float:
+	return clampf(memory_value / LEVEL_AT[LEVEL_AT.size() - 1], 0.0, 1.0)
+
+
+## The source a counter is learned from ("holy_sword" -> "imp").
+static func source_for(counter: String) -> String:
+	for source in COUNTER_FOR_SOURCE:
+		if COUNTER_FOR_SOURCE[source] == counter:
+			return source
+	return ""
+
+
 ## Short text used for the message on the round screen ("from your imps").
 const SOURCE_PHRASE := {
 	"imp": "your imps",
@@ -67,6 +119,15 @@ static func learn_message(source: String, counter: String, new_level: int) -> St
 		return "The hero learned from %s - %s" % [SOURCE_PHRASE[source], info["found"]]
 	return "The hero learned from %s again - his %s is now level %d!" % [
 		SOURCE_PHRASE[source], String(info["name"]).to_lower(), new_level]
+
+
+## Message for a counter he forgot or that got weaker.
+static func forget_message(counter: String, new_level: int) -> String:
+	var source: String = source_for(counter)
+	if new_level <= 0:
+		return "He FORGOT his %s - you stopped relying on %s." % [String(INFO[counter]["name"]).to_lower(), SOURCE_PHRASE[source]]
+	return "His %s got weaker (level %d) - he remembers %s less." % [
+		String(INFO[counter]["name"]).to_lower(), new_level, SOURCE_PHRASE[source]]
 
 
 ## "Holy Sword II" style name.
