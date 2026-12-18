@@ -22,6 +22,9 @@ signal died(unit: Unit)
 @export var is_flying: bool = false
 ## Large units take bonus damage from the hero's hammer.
 @export var is_large: bool = false
+## How fast the unit turns to face where it is going. Higher = snappier,
+## 0 = turns instantly (looks robotic). 12 turns most of the way in ~0.2 s.
+@export var turn_speed: float = 12.0
 
 var health: float = 0.0
 var is_dead: bool = false
@@ -42,6 +45,9 @@ var splat_color: Color = Color(0.16, 0.01, 0.02, 0.55)
 var _number_label: Label3D
 var _number_total: float = 0.0
 var _number_time: int = -1000
+
+# The walking velocity, eased towards where the unit wants to go (smooth_move).
+var _move_velocity: Vector3 = Vector3.ZERO
 
 # Knockback: an extra push that fades out quickly.
 var _knockback: Vector3 = Vector3.ZERO
@@ -197,13 +203,28 @@ func _finish_death() -> void:
 	queue_free()
 
 
-## Turns the unit (and its model) to face a point on the ground.
+## Turns the unit (and its model) towards a point on the ground. It turns
+## smoothly (see turn_speed); "instant" = snap right away (e.g. when spawning).
 ## Models should face +Z (the default "front" of glTF/.glb files from Blender).
-func face_towards(point: Vector3) -> void:
+func face_towards(point: Vector3, instant: bool = false) -> void:
 	var dir := point - global_position
 	dir.y = 0.0
-	if dir.length_squared() > 0.001:
-		rotation.y = atan2(dir.x, dir.z)
+	if dir.length_squared() <= 0.001:
+		return
+	var goal := atan2(dir.x, dir.z)
+	if instant or turn_speed <= 0.0 or not is_inside_tree():
+		rotation.y = goal
+	else:
+		var delta := get_physics_process_delta_time()
+		rotation.y = lerp_angle(rotation.y, goal, 1.0 - exp(-turn_speed * delta))
+
+
+## Eases the walking velocity towards "desired", so units speed up and slow
+## down over a moment instead of starting and stopping in one frame.
+## "rate": higher = snappier (10 = most of the way in ~0.2 s).
+func smooth_move(desired: Vector3, delta: float, rate: float = 10.0) -> Vector3:
+	_move_velocity = _move_velocity.lerp(desired, 1.0 - exp(-rate * delta))
+	return _move_velocity
 
 
 ## Pushes the unit away (e.g. hit by a slam). "push" = direction * strength.

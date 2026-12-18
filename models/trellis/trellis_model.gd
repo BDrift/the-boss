@@ -46,6 +46,11 @@ var _time: float = 0.0
 var _anim: AnimationPlayer
 var _anim_attacking: bool = false
 var _speed_blend: float = 0.0
+## Smoothed movement speed (m/s). The walk/idle switch and the walk speed use
+## this, so small pushes from the crowd don't make the figure flicker
+## between walking and standing.
+var _smooth_speed: float = 0.0
+var _walking: bool = false
 ## 0 = no attack, goes negative while winding up (lean back), positive on the hit (lunge).
 var _attack: float = 0.0
 var _attack_tween: Tween
@@ -79,8 +84,9 @@ func _process(delta: float) -> void:
 	var walk := clampf(speed / maxf(walk_reference_speed, 0.1), 0.0, 1.6)
 	_speed_blend = lerpf(_speed_blend, walk, minf(delta * 8.0, 1.0))
 	_time += delta * (1.0 + step_rate * _speed_blend)
+	_smooth_speed = lerpf(_smooth_speed, speed, minf(delta * 10.0, 1.0))
 	if _anim:
-		_process_skeleton(speed)
+		_process_skeleton(_smooth_speed)
 		return
 
 	var step := sin(_time * PI)
@@ -108,7 +114,12 @@ func _process_skeleton(speed: float) -> void:
 	body.scale = Vector3.ONE
 	if _anim_attacking:
 		return
-	if speed > 0.25:
+	# Start walking above 0.7 m/s, stop below 0.35 m/s (no flicker in between).
+	if _walking and speed < 0.35:
+		_walking = false
+	elif not _walking and speed > 0.7:
+		_walking = true
+	if _walking:
 		if _anim.current_animation != "walk":
 			_anim.play("walk", blend_time)
 		_anim.speed_scale = clampf(speed / maxf(walk_reference_speed, 0.1), 0.6, 2.2)

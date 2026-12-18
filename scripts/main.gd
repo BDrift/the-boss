@@ -124,7 +124,7 @@ func start_round(number: int) -> void:
 	hero = HERO_SCENE.instantiate()
 	units.add_child(hero)
 	hero.global_position = Arena.HERO_DOOR
-	hero.face_towards(Vector3.ZERO)
+	hero.face_towards(Vector3.ZERO, true)
 	hero.setup(round_number, hero_counters)
 	# Elite round: the hero brings ONE companion (priest or archer, taking turns).
 	companion_kind = ""

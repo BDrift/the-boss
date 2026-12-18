@@ -258,7 +258,7 @@ func _physics_process(delta: float) -> void:
 			face_towards(Vector3(0, 0, -2))
 			desired = to_middle.normalized() * move_speed * 0.4
 
-	velocity = desired + consume_knockback(delta)
+	velocity = smooth_move(desired, delta, 9.0) + consume_knockback(delta)
 	move_and_slide()
 	global_position = Arena.clamp_position(global_position, body_radius)
 

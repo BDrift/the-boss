@@ -107,6 +107,7 @@ func reset_for_reuse() -> void:
 		set(stat, _base_stats[stat])
 	health = max_health
 	is_dead = false
+	_move_velocity = Vector3.ZERO
 	rallied = false
 	is_elite = false
 	for fx in _elite_fx:
@@ -364,7 +365,7 @@ func _physics_process(delta: float) -> void:
 		elif _attack_cooldown_left <= 0.0:
 			_attack(hero)
 
-	velocity = desired + _separation_push() * 2.0 + consume_knockback(delta)
+	velocity = smooth_move(desired, delta, 8.0) + _separation_push() * 2.0 + consume_knockback(delta)
 	move_and_slide()
 	global_position = Arena.clamp_position(global_position, body_radius)
 

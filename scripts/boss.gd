@@ -291,7 +291,8 @@ func _physics_process(delta: float) -> void:
 
 	if not controlled_by_ai:
 		aim_point = get_mouse_ground_point()
-	face_towards(aim_point)
+	# The boss turns instantly to the mouse: your claws go where you aim.
+	face_towards(aim_point, true)
 
 	# Read WASD. The camera looks "north" (towards -Z), so up on the keyboard = -Z.
 	var input := ai_move_input
