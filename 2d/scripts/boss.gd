@@ -1,13 +1,12 @@
 class_name Boss
 extends Unit
-## The player: a big, slow demon.
-## The boss is NOT in the arena at the start of a round. He waits while his
-## troops (the hordes) wear the hero down, then jumps in (jump_in()).
-## Once in the arena:
-## - WASD moves, the mouse aims.
-## - Left click = ground slam (area damage in front of the boss, with a cooldown).
-## - Keys 1-4 = summon troops with leftover mana (mana refills slowly).
-## - Q / E = spells, once unlocked by upgrades (Fire Rain, Fear Roar).
+## The player: a big, slow demon. He lands in the arena at the start of every
+## round and fights the WHOLE round, inside the horde:
+## - WASD moves, the mouse aims, Space = Demon Dash (dodge through the hero's strikes).
+## - Left click = REAP: heavy attack in front of the boss. It uses up the MARKS your
+##   demons put on the hero for bonus damage (an EXECUTION at 6+ marks). See _reap().
+## - Right click = Hellfire Breath. Q / E = spells, once unlocked by upgrades.
+## - Keys 1-4 = demon orders, Shift = Shift Gates (horde_control.gd).
 ##
 ## All the numbers below are the BASE values (distances in meters). Upgrades add
 ## percent bonuses on top (see upgrade_list.gd). Use bonus("stat") / mult("stat") to read them.
@@ -17,6 +16,8 @@ signal slam_started(center: Vector2, radius: float)
 signal landed
 ## Sent when the rage meter changes (0 - 100).
 signal rage_changed(current: float)
+## A Reap hit the hero: how many marks it used, and if it was an Execution.
+signal reaped(marks: float, execution: bool)
 
 @export_group("Movement")
 @export var move_speed: float = 4.0
@@ -31,6 +32,14 @@ signal rage_changed(current: float)
 @export var landing_radius: float = 4.0
 @export_group("Mana")
 @export var max_mana: float = 150.0
+@export_group("Reap (marks)")
+## Extra Reap damage for every mark on the hero (0.3 = +30 % of the Reap per mark).
+@export var reap_bonus_per_mark: float = 0.3
+## An EXECUTION (Reap with Hero.EXECUTE_AT marks or more) multiplies the mark bonus by this.
+@export var execution_mult: float = 1.5
+## Rage and blood for every Execution.
+@export var execution_rage: float = 18.0
+@export var execution_blood: float = 3.0
 @export var mana_regen: float = 4.0  # mana per second, only in the boss fight
 
 @export_group("Rage")
@@ -191,12 +200,19 @@ func enrage_factor() -> float:
 	return enrage_power if enrage_left > 0.0 else 0.0
 
 
-## Adds rage (only while the boss waits outside; the hordes build it up).
+## Adds rage. The meter fills from the demons' work, Executions and scars.
+## When it is FULL the boss becomes ENRAGED by himself (harder, faster Reaps).
 func add_rage(amount: float) -> void:
-	if in_arena or amount <= 0.0:
+	if amount <= 0.0 or enrage_left > 0.0 or is_dead:
 		return
 	rage = clampf(rage + amount, 0.0, 100.0)
 	rage_changed.emit(rage)
+	if rage >= 100.0 and in_arena:
+		enrage_power = 1.0
+		enrage_left = enrage_max_seconds
+		Effects.spawn_text(_units_parent, global_position + Vector2(0, -5.0 * Arena.PX), "ENRAGED!", Color(1, 0.15, 0.1), 74)
+		Effects.spawn_ring(_units_parent, global_position, 4.0, Color(1, 0.1, 0.05, 0.55), 0.5)
+		Effects.shake_camera(get_viewport(), 0.3, 0.35)
 
 
 func _update_enrage(delta: float) -> void:
@@ -211,6 +227,8 @@ func _update_enrage(delta: float) -> void:
 		_enrage_spark_timer = 0.25
 		Effects.spawn_sparks(_units_parent, global_position + Vector2(0, -2.0 * Arena.PX), Color(1, 0.15, 0.05), 6, 3.0, 0.12)
 	if enrage_left <= 0.0:
+		rage = 0.0
+		rage_changed.emit(rage)
 		Effects.spawn_text(_units_parent, global_position + Vector2(0, -4.0 * Arena.PX), "rage fades", Color(0.8, 0.5, 0.4), 40)
 
 
@@ -261,9 +279,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		try_breath()
 	elif event.is_action_pressed("spell_2"):
 		try_fear_roar()
-	for i in MinionData.ORDER.size():
-		if event.is_action_pressed("summon_%d" % (i + 1)):
-			try_summon(MinionData.ORDER[i])
+	# Keys 1-4 are demon ORDERS now (horde_control.gd). try_summon() is kept for upgrades and tests.
 
 
 # ---------------------------------------------------------------- Entering / leaving
@@ -353,7 +369,7 @@ func try_slam() -> void:
 	Effects.shake_camera(get_viewport(), 0.18, 0.2)
 	Effects.spawn_sparks(_units_parent, center, Color(1.0, 0.5, 0.15), 28, 7.0, 0.14)
 	var damage := get_slam_damage()
-	var hits := _damage_heroes_in_circle(center, radius, damage)
+	var hits := _reap(center, radius, damage)
 	if hits > 0:
 		Effects.hit_stop(get_tree(), 0.05)
 		if bonus("slam_lifesteal") > 0.0:
@@ -563,6 +579,7 @@ func try_dash() -> void:
 	var goal := Arena.clamp_position(start + dir * dash_distance * Arena.PX, body_radius)
 	var hit := false
 	var steps := 8
+	_dashing = true
 	for i in steps:
 		global_position = start.lerp(goal, float(i + 1) / steps)
 		Effects.spawn_ring(_units_parent, global_position, 1.0, Color(1, 0.25, 0.05, 0.35), 0.25)
@@ -577,7 +594,9 @@ func try_dash() -> void:
 					Effects.spawn_sparks(_units_parent, unit.global_position, Color(1, 0.4, 0.1), 24, 7.0, 0.14)
 		await get_tree().physics_frame
 		if is_dead:
+			_dashing = false
 			return
+	_dashing = false
 	Effects.shake_camera(get_viewport(), 0.15, 0.15)
 
 
@@ -651,3 +670,61 @@ func enter_sideline(pos: Vector2) -> void:
 	if model:
 		model.position = Vector2.ZERO
 		model.rotation = 0.0
+
+
+# ---------------------------------------------------------------- Reap (the new core attack)
+## THE REAP: the boss's heavy attack (left click). It hits like the old slam, and it
+## USES UP the marks your demons put on the hero for bonus damage. With
+## Hero.EXECUTE_AT marks or more it is an EXECUTION: big hit-stop, bonus blood and rage.
+## Returns how many heroes it hit.
+func _reap(center: Vector2, radius: float, damage: float) -> int:
+	var hits := 0
+	for node in get_tree().get_nodes_in_group("hero"):
+		var unit := node as Unit
+		if unit.is_dead or Arena.meters(unit.global_position, center) > radius + unit.body_radius:
+			continue
+		hits += 1
+		var dealt := damage
+		if unit.health < unit.max_health * 0.5:
+			dealt *= mult("execute_bonus")
+		var hero := unit as Hero
+		if hero == null:
+			unit.take_damage(dealt, "boss")
+			continue
+		var marks := hero.consume_marks()
+		var count: float = marks["count"]
+		var execution := count >= Hero.EXECUTE_AT
+		var bonus_total := dealt * reap_bonus_per_mark * count * (execution_mult if execution else 1.0)
+		var by_source := {}
+		for source in marks["by_source"]:
+			by_source[source] = bonus_total * float(marks["by_source"][source]) / maxf(count, 0.001)
+		var total := hero.take_reap(dealt, by_source, execution)
+		if total > 0.0:
+			var away := hero.global_position - center
+			hero.apply_knockback(away.normalized() * (14.0 if execution else 8.0) if away.length() > 5.0 else Vector2.DOWN * 8.0)
+		reaped.emit(count, execution and total > 0.0)
+		if execution and total > 0.0:
+			_execution_juice(hero)
+		elif count >= 1.0 and total > 0.0:
+			Effects.spawn_text(_units_parent, hero.global_position + Vector2(0, -3.2 * Arena.PX), "REAP x%d" % floori(count), Color(0.9, 0.3, 0.3), 40)
+	return hits
+
+
+func _execution_juice(hero: Hero) -> void:
+	blood += execution_blood
+	add_rage(execution_rage)
+	Effects.hit_stop(get_tree(), 0.14)
+	Effects.slow_motion(get_tree(), 0.35, 0.25)
+	Effects.zoom_punch(get_viewport(), 0.12, 0.35)
+	Effects.shake_camera(get_viewport(), 0.35, 0.3)
+	Effects.spawn_ring(_units_parent, hero.global_position, 2.6, Color(1, 0.78, 0.25, 0.85), 0.45)
+	Effects.spawn_sparks(_units_parent, hero.global_position, Color(1.0, 0.75, 0.25), 46, 9.0, 0.16)
+	Effects.spawn_text(_units_parent, hero.global_position + Vector2(0, -3.6 * Arena.PX), "EXECUTION", Color(1.0, 0.8, 0.3), 78)
+
+
+var _dashing: bool = false
+
+
+## True while the Demon Dash is moving (the hero's heavy strike misses a dashing boss).
+func is_dashing() -> bool:
+	return _dashing

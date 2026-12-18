@@ -1,15 +1,15 @@
 extends Node2D
 ## THE GAME MANAGER (attached to the root of main.tscn).
-## Every round has three phases:
-##   1. PLANNING  - the game is paused. You see the hero and your build.
-##   2. HORDES    - an endless horde of demons attacks the hero (wave_manager.gd),
-##                  more and more of them. Left click = the boss jumps in early.
-##                  After about a minute the boss jumps in by himself.
-##   3. BOSS      - the boss fights with WASD/mouse. The horde keeps coming, slower.
-##                  Mana summons extra troops with 1-4.
-## Hero dies -> the hero "learns" (counter to your biggest damage source),
-##              you pick 1 of 3 upgrades, the next round starts.
+## Every round:
+##   1. PLANNING  - the game is paused. A new hero arrives: you see what he remembers.
+##   2. FIGHT     - the boss lands in the arena and fights the WHOLE round, inside an
+##                  endless horde (wave_manager.gd). Demon hits put MARKS on the hero,
+##                  the boss's REAP uses them up (an EXECUTION at 6+ marks).
+##                  Orders (1-4) and Shift Gates (Shift) steer the horde (horde_control.gd).
+## Hero dies -> the hero "learns" (counter to your biggest damage source), then THE ALTAR
+##              (round_screen.gd): pick 1 of 3 cards, chest, blood shop, DESCEND.
 ## Boss dies -> game over screen with the number of rounds survived.
+## (Phase.HORDES is no longer used: the boss is in the arena from the start.)
 
 enum Phase { PLANNING, HORDES, BOSS, ROUND_END, GAME_OVER }
 
@@ -77,7 +77,7 @@ func _ready() -> void:
 	boss.landed.connect(_on_boss_landed)
 	planning_screen.plan_confirmed.connect(_on_plan_confirmed)
 	round_screen.upgrade_chosen.connect(_on_upgrade_chosen)
-	wave_manager.horde_time_up.connect(_on_horde_time_up)
+	boss.reaped.connect(_on_boss_reaped)
 	_base_max_mana = boss.max_mana
 	Progress.apply_perks(boss)
 	rerolls_left = int(boss.bonus("rerolls"))
@@ -128,6 +128,8 @@ func start_round(number: int) -> void:
 	print("Round %d: %s (%s) has %d health, %.1f damage, veteran %d, traits %s, counters %s" % [
 		round_number, ChampionList.hero_title(round_number, traits), hero.hero_class, hero.max_health, hero.damage, hero_veteran, traits, hero_counters])
 
+	hero.scarred.connect(_on_hero_scarred)
+	hud.visible = true
 	_set_phase(Phase.PLANNING)
 	get_tree().paused = true
 	planning_screen.open(round_number, hero, boss)
@@ -135,29 +137,54 @@ func start_round(number: int) -> void:
 
 # ---------------------------------------------------------------- 2. Hordes
 
+## The round starts: the boss lands in the arena (south of the middle), the hero
+## walks in from the north door, and the horde starts pouring in.
 func _on_plan_confirmed(_waves: Array) -> void:
 	get_tree().paused = false
-	_set_phase(Phase.HORDES)
+	_set_phase(Phase.BOSS)
 	hero.active = true
+	round_time = 0.0
+	executions = 0
 	wave_manager.start(boss, round_number)
 	horde_control.start()
-	print("The horde is unleashed (weights %s, intensity %.2f)" % [wave_manager.get_weights(), wave_manager.get_intensity()])
+	boss.jump_in(BOSS_START * Arena.PX)
+	print("Round %d fight starts (weights %s, intensity %.2f)" % [round_number, wave_manager.get_weights(), wave_manager.get_intensity()])
 
 
-## The horde had its time: the boss jumps in by himself, next to the hero.
-func _on_horde_time_up() -> void:
-	if phase != Phase.HORDES or not is_instance_valid(hero):
+## Where the boss lands at the start of a round (meters).
+const BOSS_START := Vector2(0.0, 5.0)
+## Seconds since the fight started, and Executions this round (for the log and the altar).
+var round_time: float = 0.0
+var executions: int = 0
+
+
+## A Reap broke one of the hero's scar lines (75 / 50 / 25 %): he staggers, your
+## demons go into a FRENZY, and you get blood and rage.
+func _on_hero_scarred(index: int) -> void:
+	if not is_instance_valid(hero) or hero.is_dead:
 		return
-	var target := hero.global_position + Vector2(0, 2.5 * Arena.PX)
-	if not boss.controlled_by_ai:
-		target = boss.get_mouse_ground_point()
-	jump_in(target)
+	hero.stagger(1.2)
+	boss.blood += 8
+	boss.add_rage(15.0)
+	for node in Minion.all_alive(get_tree()):
+		var m := node as Minion
+		if not m.is_dead:
+			m.give_order("swarm", 4.0)
+	var labels := ["FIRST SCAR", "SECOND SCAR", "THIRD SCAR"]
+	Effects.spawn_text(units, hero.global_position + Vector2(0, -4.4 * Arena.PX), labels[mini(index, 2)], Color(0.95, 0.15, 0.2), 70)
+	Effects.spawn_text(units, hero.global_position + Vector2(0, -2.8 * Arena.PX), "the horde goes into a frenzy", Color(1, 0.6, 0.5), 32)
+	Effects.spawn_decal(units, hero.global_position, 1.6, Color(0.5, 0.02, 0.05, 0.55), 20.0)
+	Effects.shake_camera(get_viewport(), 0.3, 0.3)
+
+
+func _on_boss_reaped(marks: float, execution: bool) -> void:
+	if execution:
+		executions += 1
 
 
 func _process(delta: float) -> void:
-	if phase == Phase.HORDES:
-		if not boss.controlled_by_ai:
-			landing_marker.global_position = boss.get_mouse_ground_point()
+	if phase == Phase.BOSS:
+		round_time += delta
 		# Rage: the hero is surrounded by many troops.
 		if is_instance_valid(hero) and not hero.is_dead:
 			var close := 0
@@ -166,27 +193,6 @@ func _process(delta: float) -> void:
 					close += 1
 			if close >= boss.surround_count:
 				boss.add_rage(boss.rage_surrounded_per_second * delta)
-
-
-func _unhandled_input(event: InputEvent) -> void:
-	if phase != Phase.HORDES or boss.controlled_by_ai:
-		return
-	if event.is_action_pressed("attack"):
-		jump_in(boss.get_mouse_ground_point())
-
-
-# ---------------------------------------------------------------- 3. Boss fight
-
-## The boss jumps in at "target" (pixels). The horde keeps coming, slower.
-func jump_in(target: Vector2) -> void:
-	if phase != Phase.HORDES:
-		return
-	wave_manager.enter_boss_phase()
-	horde_control.stop()
-	if is_instance_valid(hero):
-		print("Jumping in with %d rage after %d troops. Hero health %d / %d (%d fps, %d alive, %d demon nodes made, %d reused)" % [boss.rage, wave_manager.spawned_total, hero.health, hero.max_health, Engine.get_frames_per_second(), get_tree().get_nodes_in_group("minions").size(), boss.pool_made, boss.pool_reused])
-	_set_phase(Phase.BOSS)
-	boss.jump_in(target)
 
 
 func _on_boss_landed() -> void:
@@ -203,6 +209,9 @@ func _on_boss_landed() -> void:
 
 func _on_hero_damaged(amount: float, source: String) -> void:
 	damage_tracker.record(amount, source)
+	# Rage: your demons hurting the hero makes the boss angrier.
+	if source != "boss" and is_instance_valid(hero) and hero.max_health > 0.0:
+		boss.add_rage(boss.rage_per_hero_damage_percent * amount / hero.max_health * 100.0)
 
 
 # ---------------------------------------------------------------- Round end
@@ -211,6 +220,9 @@ func _on_hero_died(_unit: Unit) -> void:
 	if is_game_over:
 		return
 	var hero_max_health := hero.max_health
+	print("Hero %d slain after %.1f s: %d executions, %d orders, %d gate shifts, boss health %d / %d, %d demons, %d fps" % [
+		round_number, round_time, executions, horde_control.orders_given, horde_control.gate_shifts,
+		boss.health, boss.max_health, wave_manager.spawned_total, Engine.get_frames_per_second()])
 	wave_manager.stop()
 	horde_control.stop()
 	_set_phase(Phase.ROUND_END)
@@ -254,10 +266,13 @@ func _on_hero_died(_unit: Unit) -> void:
 	print("  War spoils: troops did %d%% of the hero's health -> +%d mana next round" % [roundi(troop_share * 100.0), spoils_next_round])
 
 	get_tree().paused = true
-	round_screen.set_spoils(troop_share, spoils_next_round)
 	_open_chest_and_shop()
-	round_screen.show_round_end(round_number, damage_tracker.totals, top_source, counter, learn_message, roll_upgrades(), boss)
-	round_screen.show_extras(self)
+	hud.visible = false
+	round_screen.open_altar(self, {
+		"round": round_number, "totals": damage_tracker.totals.duplicate(), "top_source": top_source,
+		"counter": counter, "message": learn_message, "choices": roll_upgrades(),
+		"troop_share": troop_share, "spoils": spoils_next_round, "time": round_time, "executions": executions,
+	})
 
 
 func roll_upgrades() -> Array:
@@ -276,7 +291,6 @@ func _on_upgrade_chosen(upgrade_id: String) -> void:
 	for synergy in unlocked:
 		print("  SYNERGY unlocked: %s (%s %d)" % [synergy["title"], synergy["tag"], synergy["tier"]])
 	boss.heal(boss.max_health * (heal_between_rounds + boss.bonus("round_heal") / 100.0))
-	get_tree().paused = false
 	start_round(round_number + 1)
 
 
@@ -350,6 +364,8 @@ func learn_from_round(top_source: String) -> Dictionary:
 
 ## The event picked last round happens now (Blood Moon, Holy Day...).
 func _start_event() -> void:
+	if not Features.EVENTS:
+		next_event = {}
 	active_event = next_event
 	next_event = {}
 	if active_event.is_empty():
@@ -366,7 +382,7 @@ func _start_event() -> void:
 ## Champion rounds 4 and 8: the hero brings a companion (a priest or an archer).
 func _add_companion() -> void:
 	companion = null
-	if not RoundExtras.COMPANION_ROUNDS.has(round_number):
+	if not Features.COMPANIONS or not RoundExtras.COMPANION_ROUNDS.has(round_number):
 		return
 	var kinds := Companion.KINDS.keys()
 	companion = Companion.create(kinds[randi() % kinds.size()], hero, round_number)
@@ -417,12 +433,14 @@ func _open_chest_and_shop() -> void:
 	_check_evolutions(families_before)
 	shop_rerolls = 0
 	shop_items = Upgrades.random_choices(RoundExtras.SHOP_SIZE, boss)
-	next_event = RoundExtras.pick_event(round_number + 1)
+	next_event = RoundExtras.pick_event(round_number + 1) if Features.EVENTS else {}
 
 
 ## Demon types whose family just reached Minion.EVOLVE_AT cards.
 func _check_evolutions(families_before: Dictionary) -> void:
 	evolved_now = []
+	if not Features.EVOLUTIONS:
+		return
 	for troop_type in WaveManager.FAMILY_FOR_TROOP:
 		var family: String = WaveManager.FAMILY_FOR_TROOP[troop_type]
 		if families_before.get(family, 0) < Minion.EVOLVE_AT and boss.tag_count(family) >= Minion.EVOLVE_AT:

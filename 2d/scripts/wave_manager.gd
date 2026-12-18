@@ -1,10 +1,9 @@
 class_name WaveManager
 extends Node
 ## THE ENDLESS HORDE (Brotato-style chaos).
-## When a round starts, demons pour in through all four gates NON-STOP, more
-## and more of them, for horde_duration seconds. Then the boss jumps in by
-## himself (the player can click to jump in earlier). While the boss fights,
-## the horde keeps coming, just slower.
+## When a round starts, demons pour in through the gates NON-STOP, more and more
+## of them (full speed after get_duration() seconds), while the boss fights in
+## the middle of it. Most packs use the main gate (Shift Gates, horde_control.gd).
 ##
 ## Which demons come is decided by your BUILD: every upgrade card of a family
 ## makes its demon show up more often (Swarm -> imps, Poison -> minions,
@@ -120,10 +119,9 @@ func _process(delta: float) -> void:
 	if not running or _boss == null:
 		return
 	_elapsed += delta
-	if not boss_phase:
-		time_left = maxf(get_duration() - _elapsed, 0.0)
-		if time_left <= 0.0:
-			horde_time_up.emit()
+	# The horde never stops in a round now (the boss fights inside it from the start).
+	# get_duration() is only how long the horde takes to reach full speed.
+	time_left = maxf(get_duration() - _elapsed, 0.0)
 	_spawn_budget += get_rate() * delta
 	while _spawn_budget >= 1.0:
 		_spawn_budget -= 1.0
@@ -146,10 +144,20 @@ func _pick_type() -> String:
 	return "imp"
 
 
-func _spawn_pack(troop_type: String) -> void:
-	# Most packs come out of the gate the boss chose (see horde_control.gd).
+## Shift Gates: "packs" packs at once out of one gate.
+func burst_from_gate(gate: int, packs: int) -> void:
+	if not running:
+		return
+	for i in packs:
+		_spawn_pack(_pick_type(), gate)
+
+
+func _spawn_pack(troop_type: String, forced_gate: int = -1) -> void:
+	# Most packs come out of the main gate (Shift Gates, see horde_control.gd).
 	var gate_index := randi() % Arena.GATES.size()
-	if favored_gate >= 0 and randf() < favored_share:
+	if forced_gate >= 0:
+		gate_index = forced_gate
+	elif favored_gate >= 0 and randf() < favored_share:
 		gate_index = favored_gate
 	var gate: Vector2 = Arena.GATES[gate_index]
 	# Move the pack a little into the arena so it doesn't start inside the wall (meters).

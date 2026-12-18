@@ -57,7 +57,7 @@ const INFO := {
 	"shield": {
 		"name": "Shield",
 		"found": "he found a shield!",
-		"effect": "Blocks part of your slam damage and can parry (stuns you).",
+		"effect": "Blocks part of your Reap damage and can parry (stuns you).",
 		"color": Color(0.4, 0.6, 1.0),
 	},
 	"spear": {

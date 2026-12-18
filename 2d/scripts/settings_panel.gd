@@ -12,8 +12,9 @@ func _ready() -> void:
 	add_child(box)
 
 	var title := Label.new()
-	title.text = "Settings"
-	title.add_theme_font_size_override("font_size", 30)
+	title.text = "SETTINGS"
+	title.add_theme_font_override("font", UiStyle.title_bold)
+	title.add_theme_font_size_override("font_size", 32)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(title)
 

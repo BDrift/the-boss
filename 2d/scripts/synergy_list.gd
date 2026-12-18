@@ -55,7 +55,7 @@ const ALL := {
 	"boss": {
 		"name": "Boss", "color": Color(1.0, 0.35, 0.25),
 		3: {"title": "Iron Will", "text": "The boss takes 15% less damage.", "stats": {"boss_armor": 15}},
-		5: {"title": "Aftershock", "text": "Every slam hits a second time, with 50% damage.", "stats": {"slam_aftershock": 50}},
+		5: {"title": "Aftershock", "text": "Every Reap hits a second time, with 50% damage.", "stats": {"slam_aftershock": 50}},
 	},
 	"mana": {
 		"name": "Mana", "color": Color(0.4, 0.65, 1.0),

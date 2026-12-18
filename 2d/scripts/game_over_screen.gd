@@ -12,9 +12,17 @@ extends CanvasLayer
 func _ready() -> void:
 	hide()
 	restart_button.pressed.connect(_on_restart_pressed)
-	menu_button.pressed.connect(func():
-		get_tree().paused = false
-		get_tree().change_scene_to_file("res://scenes/ui/main_menu.tscn"))
+	menu_button.pressed.connect(func(): Transition.go("res://scenes/ui/main_menu.tscn"))
+	# The new look (ui_style.gd): Cinzel titles, crimson main button.
+	var title := get_node("Center/Panel/VBox/Title") as Label
+	title.add_theme_font_override("font", UiStyle.title_bold)
+	title.add_theme_color_override("font_color", UiStyle.BLOOD_BRIGHT)
+	rounds_label.add_theme_font_override("font", UiStyle.title_bold)
+	var cta := UiStyle.cta_button(restart_button.text, 300)
+	for state in ["normal", "hover", "focus", "pressed", "disabled"]:
+		restart_button.add_theme_stylebox_override(state, cta.get_theme_stylebox(state))
+	cta.free()
+	(get_node("Center/Panel") as PanelContainer).add_theme_stylebox_override("panel", UiStyle.panel_box())
 
 
 func show_game_over(rounds_survived: int, hero_counters: Dictionary, souls_earned: int) -> void:
@@ -29,8 +37,7 @@ func show_game_over(rounds_survived: int, hero_counters: Dictionary, souls_earne
 
 
 func _on_restart_pressed() -> void:
-	get_tree().paused = false
-	get_tree().reload_current_scene()
+	Transition.go("res://scenes/main.tscn")
 
 
 ## The run is won: the Chosen One is dead.

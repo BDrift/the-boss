@@ -19,8 +19,9 @@ func _ready() -> void:
 	_menu.add_theme_constant_override("separation", 12)
 	panel.add_child(_menu)
 	var title := Label.new()
-	title.text = "Paused"
-	title.add_theme_font_size_override("font_size", 36)
+	title.text = "PAUSED"
+	title.add_theme_font_override("font", UiStyle.title_bold)
+	title.add_theme_font_size_override("font_size", 40)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_menu.add_child(title)
 	_add_button("Resume", close)

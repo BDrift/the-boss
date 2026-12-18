@@ -1,256 +1,416 @@
 extends CanvasLayer
-## The screen between rounds. Shows:
-##  - how much damage the hero took from each of your sources,
-##  - what the hero learned ("The hero learned from your imps - he found a holy sword!"),
-##  - three random upgrades for you to pick from.
-## The game is paused while this is open (this node keeps running because its
-## Process Mode is set to "Always").
+## THE ALTAR: the screen between rounds (the game is paused; this keeps running).
+##
+##  Top bar:     ROUND X / 12, the hero's memory strip (what he carries), your blood.
+##  Headline:    the hero has fallen, and what he learned from you.
+##  Left:        what hurt him most (he learns from the biggest one).
+##  Center:      CHOOSE AN OFFERING: 3 cards that flip in one by one. Click one.
+##  Right:       the free chest (its cards are already yours).
+##  Bottom:      the blood shop (chalices), and DESCEND (starts the next round).
+##
+## All the numbers (chest, prices) are in round_extras.gd, the cards in upgrade_list.gd.
 
 signal upgrade_chosen(upgrade_id: String)
 
-@onready var title_label: Label = %TitleLabel
-@onready var breakdown_label: RichTextLabel = %BreakdownLabel
-@onready var learned_label: Label = %LearnedLabel
-@onready var effect_label: Label = %EffectLabel
-@onready var choices_box: HBoxContainer = %ChoicesBox
-
-## The upgrades currently on screen (used by the automatic test).
+## The upgrades currently on the altar (used by the automatic test).
 var current_choices: Array = []
+
+var _game
 var _boss: Boss
-var _reroll_button: Button
+var _data: Dictionary = {}
+var _root: Control
+var _cards_row: HBoxContainer
+var _cards: Array = []
+var _chosen_id: String = ""
+var _descend: Button
+var _descend_hint: Label
+var _blood_label: Label
+var _shop_row: HBoxContainer
+var _shop_reroll: Button
+var _card_reroll: Button
 
 
 func _ready() -> void:
 	hide()
 
 
-var _spoils_label: Label
-
-
-## Shows the war spoils line under the damage table (called before show_round_end()).
-func set_spoils(troop_share: float, spoils: float) -> void:
-	if _spoils_label == null:
-		_spoils_label = Label.new()
-		_spoils_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		_spoils_label.add_theme_font_size_override("font_size", 18)
-		_spoils_label.add_theme_color_override("font_color", Color(0.55, 0.75, 1.0))
-		breakdown_label.add_sibling(_spoils_label)
-	_spoils_label.text = "War spoils: your troops took %d%% of the hero's health  ->  +%d mana next round" % [
-		roundi(troop_share * 100.0), spoils]
-
-
-func show_round_end(round_number: int, damage_totals: Dictionary, top_source: String,
-		counter: String, learn_message: String, choices: Array, boss: Boss) -> void:
-	title_label.text = "Hero %d defeated!" % round_number
-	breakdown_label.text = _build_breakdown(damage_totals, top_source)
-	if counter != "":
-		learned_label.text = learn_message
-		learned_label.add_theme_color_override("font_color", HeroCounters.INFO[counter]["color"])
-		effect_label.text = HeroCounters.INFO[counter]["name"] + ": " + HeroCounters.INFO[counter]["effect"] \
-			+ "\nYour best tactic will work worse now. Try something else!"
-	else:
-		learned_label.text = learn_message
-		learned_label.add_theme_color_override("font_color", Color(1, 0.6, 0.4))
-		effect_label.text = ""
-
-	_boss = boss
-	_show_cards(choices)
-	show()
-
-
-func _show_cards(choices: Array) -> void:
-	current_choices = choices
-	for child in choices_box.get_children():
-		child.queue_free()
-	for upgrade in choices:
-		choices_box.add_child(_make_card(upgrade, _boss))
-	# Reroll button (only if the "Fate Weaver" perk gave rerolls).
-	var game = get_parent()
-	if _reroll_button == null:
-		_reroll_button = Button.new()
-		_reroll_button.custom_minimum_size = Vector2(220, 40)
-		_reroll_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		_reroll_button.pressed.connect(func(): _show_cards(game.reroll_upgrades()))
-		choices_box.get_parent().add_child(_reroll_button)
-	_reroll_button.text = "Reroll cards (%d left)" % game.rerolls_left
-	_reroll_button.visible = game.rerolls_left > 0
-
-
-func choose(upgrade_id: String) -> void:
-	hide()
-	upgrade_chosen.emit(upgrade_id)
-
-
-## One clickable upgrade card: rarity-coloured border, title, text and level.
-func _make_card(upgrade: Dictionary, boss: Boss) -> Button:
-	var color: Color = UpgradeList.RARITY_COLOR[upgrade["rarity"]]
-	var button := Button.new()
-	button.custom_minimum_size = Vector2(250, 150)
-	button.focus_mode = Control.FOCUS_NONE
-	for state in ["normal", "hover", "pressed"]:
-		var box := StyleBoxFlat.new()
-		box.bg_color = Color(0.12, 0.07, 0.08, 0.97) if state == "normal" else Color(0.22, 0.1, 0.1, 0.97)
-		box.border_color = color if state != "normal" else color.darkened(0.3)
-		box.set_border_width_all(3 if state != "normal" else 2)
-		box.set_corner_radius_all(8)
-		button.add_theme_stylebox_override(state, box)
-	button.pressed.connect(choose.bind(upgrade["id"]))
-	var box := VBoxContainer.new()
-	box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 10)
-	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	box.alignment = BoxContainer.ALIGNMENT_CENTER
-	button.add_child(box)
-	var rarity := Label.new()
-	rarity.text = String(upgrade["rarity"]).to_upper()
-	rarity.add_theme_color_override("font_color", color)
-	rarity.add_theme_font_size_override("font_size", 13)
-	var title := Label.new()
-	title.text = upgrade["title"]
-	title.add_theme_font_size_override("font_size", 21)
-	var text := Label.new()
-	text.text = Upgrades.describe(upgrade)
-	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	text.custom_minimum_size = Vector2(225, 0)
-	text.add_theme_font_size_override("font_size", 15)
-	text.add_theme_color_override("font_color", Color(0.85, 0.82, 0.8))
-	var level := Label.new()
-	level.text = "Level %d / %d" % [boss.upgrade_level(upgrade["id"]) + 1, upgrade["max"]] if upgrade["max"] > 1 else ""
-	level.add_theme_font_size_override("font_size", 13)
-	level.add_theme_color_override("font_color", Color(0.6, 0.58, 0.55))
-	for label in [rarity, title, text, level]:
-		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		box.add_child(label)
-	return button
-
-
-## Makes a small text "bar chart" of the damage per source, biggest first.
-func _build_breakdown(totals: Dictionary, top_source: String) -> String:
-	var total := 0.0
-	for source in totals:
-		total += totals[source]
-	var sources := totals.keys()
-	sources.sort_custom(func(a, b): return totals[a] > totals[b])
-	var text := "[b]Damage dealt to the hero this round:[/b]\n[table=4]"
-	for source in sources:
-		var amount: float = totals[source]
-		if amount <= 0.0 and source != "boss" and not MinionData.ORDER.has(source):
-			continue
-		var share := amount / total if total > 0.0 else 0.0
-		var bar := "█".repeat(maxi(int(round(share * 30.0)), 1 if amount > 0.0 else 0))
-		var color := "#dddddd"
-		var note := ""
-		if source == top_source:
-			color = "#ffcc44"
-			note = "  <- he learned from this"
-		elif amount <= 0.0:
-			color = "#777777"
-		text += "[cell][color=%s]%s   [/color][/cell]" % [color, MinionData.display_name(source)]
-		text += "[cell][color=%s]%s [/color][/cell]" % [color, bar]
-		text += "[cell][color=%s]%d (%d%%)[/color][/cell]" % [color, amount, round(share * 100.0)]
-		text += "[cell][color=%s]%s[/color][/cell]" % [color, note]
-	text += "[/table]"
-	return text
-
-
-# ---------------------------------------------------------------- Chest, blood shop, events
-# (numbers in round_extras.gd)
-
-var _game
-var _chest_label: RichTextLabel
-var _shop_title: Label
-var _shop_box: HBoxContainer
-var _shop_reroll: Button
-
-
-func show_extras(game) -> void:
+## Opens the altar. "data": round, totals, top_source, counter, message, choices,
+## troop_share, spoils, time, executions.
+func open_altar(game, data: Dictionary) -> void:
 	_game = game
-	_build_extras_ui()
-	_spin_chest()
-	_refresh_shop()
+	_boss = game.boss
+	_data = data
+	_chosen_id = ""
+	if _root:
+		_root.queue_free()
+	_build()
+	show()
+	_show_cards(data["choices"])
+	_intro()
 
 
-func _build_extras_ui() -> void:
-	if _chest_label:
-		return
-	var vbox := choices_box.get_parent()
-	_chest_label = RichTextLabel.new()
-	_chest_label.bbcode_enabled = true
-	_chest_label.fit_content = true
-	_chest_label.scroll_active = false
-	_chest_label.custom_minimum_size = Vector2(800, 0)
-	_chest_label.add_theme_font_size_override("normal_font_size", 18)
-	_chest_label.add_theme_font_size_override("bold_font_size", 22)
-	vbox.add_child(_chest_label)
-	vbox.move_child(_chest_label, effect_label.get_index() + 1)
-	_shop_title = Label.new()
-	_shop_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_shop_title.add_theme_font_size_override("font_size", 20)
-	_shop_title.add_theme_color_override("font_color", Color(1, 0.35, 0.3))
-	vbox.add_child(_shop_title)
-	_shop_box = HBoxContainer.new()
-	_shop_box.alignment = BoxContainer.ALIGNMENT_CENTER
-	_shop_box.add_theme_constant_override("separation", 12)
-	vbox.add_child(_shop_box)
-	_shop_reroll = Button.new()
+# ---------------------------------------------------------------- Layout
+
+func _build() -> void:
+	_root = Control.new()
+	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(_root)
+	var bg := ColorRect.new()
+	bg.color = Color(UiStyle.ABYSS, 0.97)
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_root.add_child(bg)
+	var emblem := UiWidgets.AltarEmblem.new()
+	emblem.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_root.add_child(emblem)
+	var embers := UiWidgets.embers(Vector2(1600, 900), 40)
+	_root.add_child(embers)
+	_root.add_child(UiStyle.vignette(0.9))
+
+	var margin := MarginContainer.new()
+	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
+	for side in ["left", "right"]:
+		margin.add_theme_constant_override("margin_" + side, 40)
+	margin.add_theme_constant_override("margin_top", 22)
+	margin.add_theme_constant_override("margin_bottom", 24)
+	_root.add_child(margin)
+	var page := VBoxContainer.new()
+	page.add_theme_constant_override("separation", 14)
+	margin.add_child(page)
+
+	page.add_child(_top_bar())
+	page.add_child(_headline())
+	var middle := HBoxContainer.new()
+	middle.add_theme_constant_override("separation", 36)
+	middle.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	middle.add_child(_left_column())
+	middle.add_child(_center_column())
+	middle.add_child(_right_column())
+	page.add_child(middle)
+	page.add_child(_bottom_rail())
+
+
+func _top_bar() -> Control:
+	var bar := HBoxContainer.new()
+	bar.add_theme_constant_override("separation", 24)
+	var left := VBoxContainer.new()
+	left.add_theme_constant_override("separation", -4)
+	left.add_child(UiStyle.overline("The Altar", UiStyle.BLOOD_BRIGHT))
+	left.add_child(UiStyle.title("ROUND %d / %d" % [_data["round"], ChampionList.FINAL_ROUND], 30, UiStyle.BONE_BRIGHT))
+	left.custom_minimum_size = Vector2(280, 0)
+	bar.add_child(left)
+	var mid := VBoxContainer.new()
+	mid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mid.alignment = BoxContainer.ALIGNMENT_CENTER
+	var strip_title := UiStyle.overline("The hero remembers")
+	strip_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	mid.add_child(strip_title)
+	var strip := UiWidgets.memory_strip(_game.hero_counters, _data.get("counter", ""))
+	strip.alignment = BoxContainer.ALIGNMENT_CENTER
+	mid.add_child(strip)
+	bar.add_child(mid)
+	var right := VBoxContainer.new()
+	right.custom_minimum_size = Vector2(280, 0)
+	right.add_theme_constant_override("separation", 0)
+	var blood_title := UiStyle.overline("Blood")
+	blood_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	right.add_child(blood_title)
+	var blood := UiWidgets.currency(int(_boss.blood), false, 30)
+	blood.alignment = BoxContainer.ALIGNMENT_END
+	_blood_label = blood.get_node("Amount")
+	right.add_child(blood)
+	bar.add_child(right)
+	return bar
+
+
+func _headline() -> Control:
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 4)
+	box.add_child(UiStyle.divider(900, Color(UiStyle.IRON_LIGHT, 0.8)))
+	var hero_name: String = _game.hero_full_name()
+	var title := UiStyle.title("%s HAS FALLEN" % hero_name.get_slice(",", 0).to_upper(), 40, UiStyle.BONE_BRIGHT)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(title)
+	var counter: String = _data.get("counter", "")
+	var learned := UiStyle.body(String(_data.get("message", "")), 19, UiStyle.counter_color(counter) if counter != "" else Color(1, 0.6, 0.45), true)
+	learned.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	learned.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(learned)
+	if counter != "":
+		var effect := UiStyle.body(HeroCounters.INFO[counter]["name"] + ": " + HeroCounters.INFO[counter]["effect"] + "  Your best tactic will work worse now.", 15, UiStyle.MUTED)
+		effect.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		effect.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		box.add_child(effect)
+	var stats := UiStyle.body("Slain in %d s   ·   %d Executions   ·   War spoils: +%d mana next round" % [
+		roundi(_data.get("time", 0.0)), _data.get("executions", 0), _data.get("spoils", 0)], 14, UiStyle.MUTED)
+	stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(stats)
+	return box
+
+
+func _left_column() -> Control:
+	var col := VBoxContainer.new()
+	col.custom_minimum_size = Vector2(300, 0)
+	col.add_theme_constant_override("separation", 10)
+	col.add_child(UiStyle.overline("What hurt him most"))
+	var bars := UiWidgets.DamageBars.new()
+	bars.totals = _data.get("totals", {})
+	bars.top_source = _data.get("top_source", "")
+	col.add_child(bars)
+	var note := UiStyle.body("He learns from the biggest share. Spread your damage and he only gets tougher.", 13, UiStyle.MUTED)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	note.custom_minimum_size = Vector2(300, 0)
+	col.add_child(note)
+	if not _boss.tag_counts.is_empty():
+		col.add_child(UiStyle.overline("Your build"))
+		var build := UiStyle.rich(14)
+		var parts: Array[String] = []
+		for tag in _boss.tag_counts:
+			var count: int = _boss.tag_counts[tag]
+			var next := SynergyList.next_tier(count)
+			parts.append("[color=#%s]%s %d%s[/color]" % [SynergyList.family_color(tag).to_html(false), SynergyList.family_name(tag), count, "/%d" % next if next > 0 else " MAX"])
+		build.text = "   ".join(parts)
+		for synergy in _boss.synergies:
+			build.text += "\n[color=#%s]%s[/color] - %s" % [SynergyList.family_color(synergy["tag"]).to_html(false), synergy["title"], synergy["text"]]
+		build.custom_minimum_size = Vector2(300, 0)
+		col.add_child(build)
+	return col
+
+
+func _center_column() -> Control:
+	var col := VBoxContainer.new()
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	col.add_theme_constant_override("separation", 14)
+	var head := UiStyle.title("CHOOSE AN OFFERING", 22, UiStyle.GOLD)
+	head.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	col.add_child(head)
+	_cards_row = HBoxContainer.new()
+	_cards_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	_cards_row.add_theme_constant_override("separation", 26)
+	col.add_child(_cards_row)
+	_card_reroll = UiStyle.quiet_button("Reroll offerings", 15)
+	_card_reroll.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_card_reroll.focus_mode = Control.FOCUS_NONE
+	_card_reroll.pressed.connect(func():
+		var cards: Array = _game.reroll_upgrades()
+		if not cards.is_empty():
+			_chosen_id = ""
+			_show_cards(cards))
+	col.add_child(_card_reroll)
+	return col
+
+
+func _right_column() -> Control:
+	var col := VBoxContainer.new()
+	col.custom_minimum_size = Vector2(300, 0)
+	col.add_theme_constant_override("separation", 8)
+	var chest: Array = _game.last_chest
+	col.add_child(UiStyle.overline("The chest  ·  %d free card%s" % [chest.size(), "" if chest.size() == 1 else "s"], UiStyle.GOLD))
+	var i := 0
+	for card in chest:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 10)
+		var pip := _Pip.new()
+		pip.color = UpgradeList.RARITY_COLOR[card["rarity"]]
+		row.add_child(pip)
+		var text := VBoxContainer.new()
+		text.add_theme_constant_override("separation", -2)
+		text.add_child(UiStyle.title(card["title"], 17, UiStyle.BONE_BRIGHT))
+		var family := String(card.get("tag", ""))
+		text.add_child(UiStyle.body(("%s  ·  " % SynergyList.family_name(family) if family != "" else "") + String(card["rarity"]).capitalize(), 12, UiStyle.MUTED))
+		row.add_child(text)
+		row.tooltip_text = Upgrades.describe(card)
+		row.mouse_filter = Control.MOUSE_FILTER_PASS
+		row.modulate.a = 0.0
+		col.add_child(row)
+		var tween := row.create_tween()
+		tween.tween_interval(0.6 + 0.12 * i)
+		tween.tween_property(row, "modulate:a", 1.0, 0.25)
+		i += 1
+	for troop_type in _game.evolved_now:
+		col.add_child(UiStyle.body("Your %ss EVOLVE!" % String(MinionData.INFO[troop_type]["name"]).to_lower(), 15, UiStyle.GOLD, true))
+	if not _game.next_event.is_empty():
+		var ev: Dictionary = _game.next_event
+		col.add_child(UiStyle.overline("Next round"))
+		var e := UiStyle.body("%s: %s" % [ev["title"], ev["text"]], 14, ev["color"])
+		e.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		e.custom_minimum_size = Vector2(300, 0)
+		col.add_child(e)
+	return col
+
+
+func _bottom_rail() -> Control:
+	var rail := HBoxContainer.new()
+	rail.add_theme_constant_override("separation", 18)
+	var shop := VBoxContainer.new()
+	shop.add_theme_constant_override("separation", 8)
+	shop.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var shop_head := HBoxContainer.new()
+	shop_head.add_theme_constant_override("separation", 18)
+	shop_head.add_child(UiStyle.overline("Blood shop  ·  offerings bought with the blood of fallen demons", UiStyle.BLOOD_BRIGHT))
+	shop.add_child(shop_head)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 14)
+	_shop_row = HBoxContainer.new()
+	_shop_row.add_theme_constant_override("separation", 14)
+	row.add_child(_shop_row)
+	_shop_reroll = UiStyle.quiet_button("Reroll", 15)
 	_shop_reroll.focus_mode = Control.FOCUS_NONE
-	_shop_reroll.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	_shop_reroll.custom_minimum_size = Vector2(240, 36)
+	_shop_reroll.custom_minimum_size = Vector2(130, 74)
 	_shop_reroll.pressed.connect(func():
 		if _game.reroll_shop():
 			_refresh_shop())
-	vbox.add_child(_shop_reroll)
+	row.add_child(_shop_reroll)
+	shop.add_child(row)
+	rail.add_child(shop)
+	var end := VBoxContainer.new()
+	end.alignment = BoxContainer.ALIGNMENT_END
+	end.add_theme_constant_override("separation", 6)
+	_descend_hint = UiStyle.body("Choose an offering first", 13, UiStyle.MUTED)
+	_descend_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	end.add_child(_descend_hint)
+	_descend = UiStyle.cta_button("DESCEND", 300)
+	_descend.disabled = true
+	_descend.pressed.connect(_on_descend)
+	end.add_child(_descend)
+	rail.add_child(end)
+	_refresh_shop()
+	return rail
 
 
-## The chest: a slot machine spins through 1-5, stops on the number of free cards, then shows them.
-func _spin_chest() -> void:
-	var cards: Array = _game.last_chest
-	var count := cards.size()
-	var spin := create_tween()
-	for i in 14:
-		var shown := (i % 5) + 1
-		spin.tween_callback(func(): _chest_label.text = "[center][b]CHEST[/b]   [ %d ]   ...[/center]" % shown)
-		spin.tween_interval(0.04 + 0.012 * i)
-	spin.tween_callback(func(): _chest_label.text = _chest_text(cards, count))
+# ---------------------------------------------------------------- Cards
+
+func _show_cards(choices: Array) -> void:
+	current_choices = choices
+	for child in _cards_row.get_children():
+		child.queue_free()
+	_cards.clear()
+	var i := 0
+	for upgrade in choices:
+		var card := AltarCard.new()
+		card.upgrade = upgrade
+		card.boss = _boss
+		card.picked.connect(_on_card_picked)
+		_cards_row.add_child(card)
+		_cards.append(card)
+		card.flip_in(0.35 + 0.09 * i)
+		i += 1
+	_card_reroll.text = "Reroll offerings (%d left)" % _game.rerolls_left
+	_card_reroll.visible = _game.rerolls_left > 0
+	_update_descend()
 
 
-func _chest_text(cards: Array, count: int) -> String:
-	var names: Array[String] = []
-	for card in cards:
-		names.append("[color=#%s]%s[/color]" % [UpgradeList.RARITY_COLOR[card["rarity"]].to_html(false), card["title"]])
-	var text := "[center][b][color=#ffcc44]CHEST:  %d FREE CARD%s![/color][/b]\n%s" % [count, "" if count == 1 else "S", ",  ".join(names)]
-	for troop_type in _game.evolved_now:
-		text += "\n[b][color=#ffd700]Your %ss EVOLVE! Bigger, golden and much stronger.[/color][/b]" % String(MinionData.INFO[troop_type]["name"]).to_lower()
-	if not _game.next_event.is_empty():
-		var ev: Dictionary = _game.next_event
-		text += "\n[b][color=#%s]Next round: %s[/color][/b]  %s" % [ev["color"].to_html(false), ev["title"], ev["text"]]
-	return text + "[/center]"
+func _on_card_picked(card: AltarCard) -> void:
+	_chosen_id = card.upgrade["id"]
+	for c in _cards:
+		c.set_chosen(c == card)
+		c.set_dimmed(c != card)
+	_update_descend()
 
+
+func _update_descend() -> void:
+	if _descend == null:
+		return
+	_descend.disabled = _chosen_id == ""
+	_descend_hint.text = "Choose an offering first" if _chosen_id == "" else "The next hero waits below"
+
+
+## Picks a card and descends right away (used by the automatic test).
+func choose(upgrade_id: String) -> void:
+	_chosen_id = upgrade_id
+	_on_descend()
+
+
+func _on_descend() -> void:
+	if _chosen_id == "" or not visible:
+		return
+	var id := _chosen_id
+	_chosen_id = ""
+	if _descend:
+		_descend.disabled = true
+	var tween := create_tween()
+	tween.tween_property(_root, "modulate:a", 0.0, 0.3)
+	await tween.finished
+	hide()
+	_root.modulate.a = 1.0
+	upgrade_chosen.emit(id)
+
+
+func _intro() -> void:
+	_root.modulate.a = 0.0
+	_root.scale = Vector2(1.03, 1.03)
+	_root.pivot_offset = Vector2(800, 450)
+	var tween := create_tween().set_parallel(true)
+	tween.tween_property(_root, "modulate:a", 1.0, 0.35)
+	tween.tween_property(_root, "scale", Vector2.ONE, 0.5).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+
+
+# ---------------------------------------------------------------- Blood shop
 
 func _refresh_shop() -> void:
-	for child in _shop_box.get_children():
+	for child in _shop_row.get_children():
 		child.queue_free()
 	var blood := int(_game.boss.blood)
-	_shop_title.text = "BLOOD SHOP   (you have %d blood, from every demon that died)" % blood
+	if _blood_label:
+		_blood_label.text = str(blood)
 	for i in _game.shop_items.size():
-		var card = _game.shop_items[i]
-		var button := Button.new()
-		button.focus_mode = Control.FOCUS_NONE
-		button.custom_minimum_size = Vector2(210, 70)
-		button.add_theme_font_size_override("font_size", 15)
-		if card == null:
-			button.text = "SOLD"
-			button.disabled = true
-		else:
-			var cost := RoundExtras.price(card)
-			button.text = "%s\n%d blood" % [card["title"], cost]
-			button.tooltip_text = Upgrades.describe(card)
-			button.add_theme_color_override("font_color", UpgradeList.RARITY_COLOR[card["rarity"]])
-			button.disabled = blood < cost
-			button.pressed.connect(func():
-				if _game.buy_shop_item(i):
-					_refresh_shop())
-		_shop_box.add_child(button)
+		_shop_row.add_child(_offering(i, _game.shop_items[i], blood))
 	var reroll_cost := RoundExtras.reroll_price(_game.shop_rerolls)
-	_shop_reroll.text = "Reroll shop (%d blood)" % reroll_cost
+	_shop_reroll.text = "Reroll\n%d blood" % reroll_cost
 	_shop_reroll.disabled = blood < reroll_cost
+
+
+func _offering(index: int, card, blood: int) -> Button:
+	var button := Button.new()
+	button.focus_mode = Control.FOCUS_NONE
+	button.custom_minimum_size = Vector2(250, 74)
+	button.text = ""
+	var row := HBoxContainer.new()
+	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 8)
+	row.add_theme_constant_override("separation", 10)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	button.add_child(row)
+	var chalice := UiWidgets.Chalice.new()
+	row.add_child(chalice)
+	var text := VBoxContainer.new()
+	text.add_theme_constant_override("separation", 0)
+	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	text.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(text)
+	if card == null:
+		chalice.color = UiStyle.IRON_LIGHT
+		text.add_child(UiStyle.title("TAKEN", 16, UiStyle.MUTED))
+		button.disabled = true
+		return button
+	var cost := RoundExtras.price(card)
+	var rarity: Color = UpgradeList.RARITY_COLOR[card["rarity"]]
+	chalice.color = rarity
+	var title := UiStyle.title(card["title"], 16, rarity.lerp(UiStyle.BONE_BRIGHT, 0.4))
+	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	text.add_child(title)
+	var desc := UiStyle.body(Upgrades.describe(card), 12, UiStyle.MUTED)
+	desc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	desc.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	desc.custom_minimum_size = Vector2(150, 0)
+	desc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	text.add_child(desc)
+	var price := UiWidgets.currency(cost, false, 16)
+	price.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	text.add_child(price)
+	button.tooltip_text = "%s\n%s" % [card["title"], Upgrades.describe(card)]
+	button.disabled = blood < cost
+	button.pressed.connect(func():
+		if _game.buy_shop_item(index):
+			_refresh_shop())
+	return button
+
+
+class _Pip extends Control:
+	var color: Color = Color.WHITE
+
+	func _ready() -> void:
+		custom_minimum_size = Vector2(14, 30)
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		var c := Vector2(7, 15)
+		draw_colored_polygon(PackedVector2Array([c + Vector2(0, -7), c + Vector2(6, 0), c + Vector2(0, 7), c + Vector2(-6, 0)]), color)
