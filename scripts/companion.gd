@@ -19,8 +19,8 @@ const KINDS := {
 		"health": 0.28,          # of the hero's max health
 		"speed": 5.0,
 		"follow_distance": 3.5,  # stays this far behind the hero
-		"heal": 0.035,           # of the hero's max health per heal
-		"heal_every": 2.5,       # seconds
+		"heal": 0.015,           # of the hero's max health per heal
+		"heal_every": 3.0,       # seconds
 		"nova_damage": 0.8,      # x hero damage
 		"nova_radius": 3.2,
 		"nova_every": 6.0,
@@ -93,7 +93,7 @@ func _tint_model() -> void:
 	var overlay := StandardMaterial3D.new()
 	overlay.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	overlay.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	overlay.albedo_color = Color(color.r, color.g, color.b, 0.35)
+	overlay.albedo_color = Color(color.r, color.g, color.b, 0.45)
 	for mesh in model.find_children("*", "MeshInstance3D", true, false):
 		if mesh.name != "ShadowBlob":
 			(mesh as MeshInstance3D).material_overlay = overlay
@@ -122,8 +122,9 @@ func _add_name_tag() -> void:
 	tag.text = String(KINDS[kind]["title"]).to_upper()
 	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	tag.no_depth_test = true
-	tag.font_size = 40
-	tag.outline_size = 10
+	tag.font_size = 56
+	tag.pixel_size = 0.008
+	tag.outline_size = 14
 	tag.modulate = KINDS[kind]["color"]
 	tag.position.y = 2.3
 	add_child(tag)

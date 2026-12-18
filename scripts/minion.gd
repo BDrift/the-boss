@@ -60,6 +60,10 @@ extends Unit
 var rallied: bool = false
 ## Elite demons are bigger and tougher, with a golden glow (see make_elite()).
 var is_elite: bool = false
+## All demons' damage is multiplied by this. The spawn director lowers it during
+## the horde (horde_settings "demon_damage_in_horde") and sets it back to 1
+## when the boss jumps in.
+static var horde_damage_mult: float = 1.0
 
 ## The numbers from the Inspector, saved once, so a re-used demon (DemonPool)
 ## starts fresh before the boss's upgrades are added again.
@@ -386,9 +390,9 @@ func _pick_target() -> Unit:
 
 func _attack(hero: Unit, damage_mult: float = 1.0) -> void:
 	_attack_cooldown_left = attack_cooldown
-	hero.take_damage(damage * damage_mult * _order_damage * _swarm_multiplier(), minion_type)
+	hero.take_damage(damage * damage_mult * _order_damage * _swarm_multiplier() * horde_damage_mult, minion_type)
 	if poison_dps > 0.0:
-		hero.apply_poison(poison_dps, poison_duration, minion_type)
+		hero.apply_poison(poison_dps * horde_damage_mult, poison_duration, minion_type)
 	# Crippling Blows upgrade: brute hits slow the hero.
 	if minion_type == "brute" and _boss and _boss.bonus("brute_slow") > 0.0:
 		hero.apply_slow(_boss.bonus("brute_slow") / 100.0, 2.0)

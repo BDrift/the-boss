@@ -74,6 +74,7 @@ func start(boss: Boss, round_number: int = 1) -> void:
 	speed_boost = 1.0
 	speed_boost_left = 0.0
 	running = true
+	Minion.horde_damage_mult = settings.demon_damage_in_horde
 	if Progress.is_unlocked("hell_portal") and _portal_fx == null:
 		_make_portal_fx()
 
@@ -85,6 +86,19 @@ func gate_count() -> int:
 
 func stop() -> void:
 	running = false
+	Minion.horde_damage_mult = 1.0
+
+
+## True while the hero is clearly lower than he should be at this rage
+## (see "Keep the hero alive" in horde_settings). Then no new packs come,
+## so the horde wears him down instead of killing him before the boss jumps in.
+func hero_needs_mercy() -> bool:
+	var hero := get_tree().get_first_node_in_group("hero") as Hero
+	if hero == null or hero.is_dead or _boss == null:
+		return false
+	var rage_part := clampf(_boss.rage / 100.0, 0.0, 1.0)
+	var target := 1.0 - (1.0 - settings.hero_health_at_full_rage) * rage_part
+	return hero.health / hero.max_health < target - settings.mercy_margin
 
 
 ## Picks the gate for the next packs (-1 = mixed).
@@ -138,6 +152,9 @@ func _process(delta: float) -> void:
 		speed_boost_left -= delta
 		if speed_boost_left <= 0.0:
 			speed_boost = 1.0
+	if hero_needs_mercy():
+		_timer = maxf(_timer, 0.25)
+		return
 	var alive := Minion.all_alive(get_tree()).size()
 	# Too few demons on the floor: hurry up (no breather is that long).
 	if alive + _incoming < min_alive() and _mood != "breather":

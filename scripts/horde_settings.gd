@@ -28,6 +28,17 @@ extends Resource
 ## Packs near the hero appear this far from him (meters, min and max).
 @export var near_hero_distance := Vector2(8.0, 13.0)
 
+@export_group("Keep the hero alive (the boss finishes him)")
+## Demons hit this hard during the horde (0.6 = 60 % of their normal damage).
+## In the boss fight they hit at full strength again.
+@export_range(0.1, 2.0) var demon_damage_in_horde: float = 0.5
+## The director aims for the hero to have about this much health left
+## (0.4 = 40 %) when the rage meter is full...
+@export_range(0.0, 1.0) var hero_health_at_full_rage: float = 0.4
+## ...and stops sending new packs while he is more than this far below that
+## curve (0.1 = 10 % of his health). The demons already there keep fighting.
+@export_range(0.0, 0.5) var mercy_margin: float = 0.06
+
 @export_group("Surges (three peaks per round)")
 ## When the rage meter passes these values, a SURGE starts: packs come much
 ## faster for a few seconds, followed by a short breather.
