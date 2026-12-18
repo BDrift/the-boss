@@ -117,7 +117,7 @@ func _on_plan_confirmed(waves: Array) -> void:
 	_set_phase(Phase.HORDES)
 	hero.active = true
 	wave_manager.start(waves, boss)
-	if not wave_manager.has_more_waves():
+	if troop_count == 0:
 		# No troops bought: the boss jumps straight in.
 		jump_in(Vector3(0, 0, 2))
 

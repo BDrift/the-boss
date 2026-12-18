@@ -157,6 +157,7 @@ HALL_N = -36.0               # z of the far north wall of the big hall around th
 HALL_X = 46.0                # x of the far west/east walls of the big hall
 LAVA_TRENCH_Z = -24.5        # z of the glowing lava trench behind the north wall
 SIDE_GATE_Z = 1.5            # z of the gates in the west and east walls
+FLOOR_TILE = 1               # index in TILES: 1 = floor_cross (Kasper's "gulv 5")
 Y_ROTATIONS = [0, 16, 10, 22]  # GridMap orientations that only turn around the up axis
 
 def make_arena():
@@ -175,10 +176,7 @@ def make_arena():
     cells = []
     for ix in range(int(-HX // 3), int(HX // 3)):
         for iz in range(int(-HZ // 3), int(HZ // 3)):
-            r = random.random()
-            item = 0 if r < 0.6 else 1 if r < 0.74 else 2 if r < 0.84 else 3 if r < 0.94 else 4 if r < 0.975 else 5
-            if ix in (-1, 0) and iz in (-1, 0):
-                item = 0  # under the demon seal
+            item = FLOOR_TILE  # Kasper wants one calm floor: "gulv 5" everywhere
             cells += cell_ints(ix, 0, iz, item, random.choice(Y_ROTATIONS))
     lib = res("res://assets/dungeon/floor_tiles.tres", "MeshLibrary")
     nodes.append(f'[node name="Floor" type="GridMap" parent="."]\neditor_description = "The floor. Select it and paint tiles from the panel at the bottom (floor_tiles.tres)."\n'
@@ -256,13 +254,6 @@ def make_arena():
         ("shackles", (-7.0, 0.05, HZ - 0.5), 0), ("shackles", (7.0, 0.05, HZ - 0.5), 0),
         ("standing_coffin", (-25.6, 0.0, 4.6), 90), ("standing_coffin", (25.6, 0.0, 4.6), -90),
     ]
-    # Small stuff scattered over the floor (low, so units walking over it looks fine)
-    for i in range(22):
-        while True:
-            x, z = random.uniform(-HX + 3, HX - 3), random.uniform(-HZ + 3, HZ - 3)
-            if abs(x) > 5 or abs(z) > 5:
-                break
-        deco.append((random.choice(["skeleton_pile", "rock_pile", "rock_pile", "shackles", "big_skeleton_pile"]), (x, 0.0, z), random.uniform(0, 360)))
     for i, (name, pos, deg) in enumerate(deco):
         inst(f"{name.title().replace('_', '')}{i}", P + f"{name}.tscn", pos, deg, 1.0, "Props")
 
@@ -374,7 +365,7 @@ offsets = PackedFloat32Array(0, 0.2, 0.8, 1)
 colors = PackedColorArray(1, 0.6, 0.1, 0, 1, 0.55, 0.1, 1, 1, 0.25, 0.05, 1, 1, 0.1, 0.0, 0)
 '''
     head += '[ext_resource type="Texture2D" path="res://assets/dungeon/textures/floor_demon_seal.webp" id="seal_tex"]\n'
-    head += '[ext_resource type="Texture2D" path="res://assets/dungeon/textures/floor_plain.webp" id="hall_tex"]\n'
+    head += '[ext_resource type="Texture2D" path="res://assets/dungeon/textures/floor_cross.webp" id="hall_tex"]\n'
     root = f'''[node name="Arena" type="Node3D"]
 editor_description = "The look of the arena, built from Kasper's Trellis models and pictures (tools/gen_dungeon.py made the first version). Purely visual: the walkable size, the hero door and the horde gates are in scripts/arena.gd."
 
