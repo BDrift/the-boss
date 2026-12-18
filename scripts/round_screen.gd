@@ -25,6 +25,7 @@ const SOURCE_COLOR := {"boss": Color(1.0, 0.35, 0.2)}
 var current_choices: Array = []
 var _boss: Boss
 var _reroll_button: Button
+var _sets_label: Label
 var _choosing: bool = false
 # Rare and epic cards glow and pulse: [StyleBoxFlat, rarity colour] pairs.
 var _glowing: Array = []
@@ -98,21 +99,50 @@ func _show_cards(choices: Array) -> void:
 	for child in choices_box.get_children():
 		child.queue_free()
 	var cards: Array = []
-	for upgrade in choices:
-		var card := _make_card(upgrade, _boss)
-		choices_box.add_child(card)
-		cards.append(card)
-	UiJuice.deal_in(cards, 0.12)
-	# Reroll button (only if the "Fate Weaver" perk gave rerolls).
 	var game = get_parent()
+	for upgrade in choices:
+		# Each slot: the card, and a Lock button under it.
+		var slot := VBoxContainer.new()
+		slot.add_theme_constant_override("separation", 6)
+		var card := _make_card(upgrade, _boss)
+		slot.add_child(card)
+		var lock := Button.new()
+		lock.focus_mode = Control.FOCUS_NONE
+		lock.custom_minimum_size = Vector2(0, 34)
+		var id: String = upgrade["id"]
+		_set_lock_text(lock, game.locked_upgrades.has(id))
+		lock.pressed.connect(func():
+			_set_lock_text(lock, game.toggle_lock(id))
+			UiJuice.punch(lock, 0.1))
+		slot.add_child(lock)
+		choices_box.add_child(slot)
+		cards.append(slot)
+	UiJuice.deal_in(cards, 0.12)
+	# Reroll: free with the "Fate Weaver" perk, otherwise it costs a little
+	# mana from next round, more every time.
 	if _reroll_button == null:
 		_reroll_button = Button.new()
-		_reroll_button.custom_minimum_size = Vector2(240, 44)
+		_reroll_button.custom_minimum_size = Vector2(320, 44)
+		_reroll_button.focus_mode = Control.FOCUS_NONE
 		_reroll_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		_reroll_button.pressed.connect(func(): _show_cards(game.reroll_upgrades()))
 		choices_box.get_parent().add_child(_reroll_button)
-	_reroll_button.text = "Reroll cards (%d left)" % game.rerolls_left
-	_reroll_button.visible = game.rerolls_left > 0
+		_sets_label = Label.new()
+		_sets_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_sets_label.add_theme_font_size_override("font_size", 16)
+		_sets_label.add_theme_color_override("font_color", Color(1, 0.85, 0.5))
+		choices_box.get_parent().add_child(_sets_label)
+	var price: float = game.reroll_price()
+	_reroll_button.text = "Reroll cards (free, %d left)" % game.rerolls_left if price <= 0.0 \
+		else "Reroll cards (-%d mana next round)" % price
+	var sets := Upgrades.set_progress(_boss)
+	_sets_label.text = "Your sets:   " + "     ".join(sets) if not sets.is_empty() \
+		else "Cards with the same tag form sets: 2, 4 and 6 cards give a set bonus."
+
+
+func _set_lock_text(button: Button, locked: bool) -> void:
+	button.text = "LOCKED (kept for next round)" if locked else "Lock"
+	button.modulate = Color(1.0, 0.85, 0.4) if locked else Color(1, 1, 1, 0.75)
 
 
 ## Picks an upgrade. The chosen card jumps, the others fade, then the next round starts.
@@ -125,6 +155,7 @@ func choose(upgrade_id: String) -> void:
 		if i >= choices_box.get_child_count():
 			break
 		var card := choices_box.get_child(i) as Control
+		card.pivot_offset = card.size / 2.0
 		var tween := card.create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
 		if current_choices[i]["id"] == upgrade_id:
 			tween.tween_property(card, "scale", Vector2(1.18, 1.18), 0.12).set_trans(Tween.TRANS_BACK)
@@ -141,7 +172,7 @@ func choose(upgrade_id: String) -> void:
 func _make_card(upgrade: Dictionary, boss: Boss) -> Button:
 	var color: Color = UpgradeList.RARITY_COLOR[upgrade["rarity"]]
 	var button := Button.new()
-	button.custom_minimum_size = Vector2(280, 330)
+	button.custom_minimum_size = Vector2(280, 360)
 	button.focus_mode = Control.FOCUS_NONE
 	var styles := {}
 	for state in ["normal", "hover", "pressed"]:
@@ -157,6 +188,12 @@ func _make_card(upgrade: Dictionary, boss: Boss) -> Button:
 		styles[state] = style
 	if upgrade["rarity"] != "common":
 		_glowing.append([styles["normal"], color])
+	# Rule-breakers and evolutions get a thick double frame, so you see them at once.
+	if upgrade["rarity"] == "rulebreaker" or upgrade["rarity"] == "evolution":
+		for style in styles.values():
+			style.set_border_width_all(6)
+			style.border_width_top = 10
+			style.border_color = color
 	button.pressed.connect(choose.bind(upgrade["id"]))
 
 	var box := VBoxContainer.new()
@@ -165,7 +202,7 @@ func _make_card(upgrade: Dictionary, boss: Boss) -> Button:
 	box.add_theme_constant_override("separation", 10)
 	button.add_child(box)
 	var rarity := Label.new()
-	rarity.text = String(upgrade["rarity"]).to_upper()
+	rarity.text = {"rulebreaker": "RULE-BREAKER", "evolution": "EVOLUTION"}.get(upgrade["rarity"], String(upgrade["rarity"]).to_upper())
 	rarity.add_theme_color_override("font_color", color)
 	rarity.add_theme_font_size_override("font_size", 15)
 	var title := Label.new()
@@ -183,6 +220,30 @@ func _make_card(upgrade: Dictionary, boss: Boss) -> Button:
 	text.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	text.add_theme_font_size_override("font_size", 19)
 	text.add_theme_color_override("font_color", Color(0.9, 0.86, 0.82))
+	# Tags (sets) as small coloured words.
+	var tags := HBoxContainer.new()
+	tags.alignment = BoxContainer.ALIGNMENT_CENTER
+	tags.add_theme_constant_override("separation", 8)
+	for tag in upgrade.get("tags", []):
+		var chip := Label.new()
+		chip.text = UpgradeList.TAGS[tag]["name"].to_upper()
+		chip.add_theme_font_size_override("font_size", 13)
+		chip.add_theme_color_override("font_color", UpgradeList.TAGS[tag]["color"])
+		chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		tags.add_child(chip)
+	if upgrade.has("needs_tags"):
+		var needs := Label.new()
+		needs.text = "needs " + " + ".join(PackedStringArray(upgrade["needs_tags"].keys().map(func(t): return UpgradeList.TAGS[t]["name"])))
+		needs.add_theme_font_size_override("font_size", 13)
+		needs.add_theme_color_override("font_color", color)
+		tags.add_child(needs)
+	# "Before -> after", so you see exactly what you get.
+	var change := Label.new()
+	change.text = Upgrades.describe_change(upgrade, boss)
+	change.add_theme_font_size_override("font_size", 15)
+	change.add_theme_color_override("font_color", Color(1, 0.85, 0.45))
+	change.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	change.custom_minimum_size = Vector2(248, 0)
 	var level := Label.new()
 	level.add_theme_font_size_override("font_size", 20)
 	level.add_theme_color_override("font_color", color)
@@ -190,7 +251,8 @@ func _make_card(upgrade: Dictionary, boss: Boss) -> Button:
 		# Level pips: filled = the levels you will have after picking it.
 		var have := boss.upgrade_level(upgrade["id"]) + 1
 		level.text = "●".repeat(have) + "○".repeat(maxi(upgrade["max"] - have, 0))
-	for node in [rarity, title, line, text, level]:
+	tags.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for node in [rarity, tags, title, line, text, change, level]:
 		if node is Label:
 			node.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			node.vertical_alignment = VERTICAL_ALIGNMENT_CENTER

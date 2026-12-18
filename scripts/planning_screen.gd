@@ -24,6 +24,8 @@ signal plan_confirmed
 
 ## The items on the table right now (used by the automatic test).
 var offers: Array = []
+## Ids of items you locked: they stay on the table next round (and after a reroll).
+var locked_ids: Array = []
 ## Names of what you bought this round.
 var bought_this_round: Array[String] = []
 var _boss: Boss
@@ -87,6 +89,7 @@ func buy(index: int) -> bool:
 		return false
 	_boss.mana -= price
 	_boss.add_upgrade(item)
+	locked_ids.erase(item["id"])
 	bought_this_round.append(item["title"])
 	_cards[index]["sold"] = true
 	var card: Control = _cards[index]["card"]
@@ -143,6 +146,11 @@ func _roll_offers() -> void:
 		if _boss.upgrade_level(item["id"]) < item["max"]:
 			pool.append(item)
 	offers = []
+	# Locked items come back first.
+	for item in pool.duplicate():
+		if locked_ids.has(item["id"]) and offers.size() < WarTableList.OFFERS:
+			offers.append(item)
+			pool.erase(item)
 	while offers.size() < WarTableList.OFFERS and not pool.is_empty():
 		var total := 0.0
 		for item in pool:
@@ -228,7 +236,26 @@ func _build_cards() -> void:
 		button.add_theme_font_size_override("font_size", 19)
 		button.pressed.connect(buy.bind(i))
 		box.add_child(button)
+		var lock := Button.new()
+		lock.focus_mode = Control.FOCUS_NONE
+		lock.custom_minimum_size = Vector2(0, 30)
+		lock.add_theme_font_size_override("font_size", 14)
+		var id: String = item["id"]
+		_set_lock_text(lock, locked_ids.has(id))
+		lock.pressed.connect(func():
+			if locked_ids.has(id):
+				locked_ids.erase(id)
+			else:
+				locked_ids.append(id)
+			_set_lock_text(lock, locked_ids.has(id))
+			UiJuice.punch(lock, 0.1))
+		box.add_child(lock)
 		_cards.append({"card": card, "button": button, "style": style, "item": item, "sold": false})
+
+
+func _set_lock_text(button: Button, locked: bool) -> void:
+	button.text = "LOCKED" if locked else "Lock (keep for later)"
+	button.modulate = Color(1.0, 0.85, 0.4) if locked else Color(1, 1, 1, 0.7)
 
 
 func _refresh() -> void:

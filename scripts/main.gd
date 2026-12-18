@@ -41,6 +41,17 @@ var is_game_over: bool = false
 var rerolls_left: int = 0
 ## Bonus mana for the next round (war spoils).
 var spoils_next_round: float = 0.0
+## Upgrade cards you locked: they are offered again next round.
+var locked_upgrades: Array = []
+## Paid rerolls this round (each one costs more; resets every round).
+var paid_rerolls: int = 0
+## Mana taken from next round's budget by paid rerolls.
+var reroll_mana_spent: float = 0.0
+## A reroll costs this much mana from the next round, +REROLL_PRICE_STEP each time.
+const REROLL_PRICE := 8.0
+const REROLL_PRICE_STEP := 6.0
+## Set bonuses unlocked by the last card (shown when the horde starts).
+var _set_bonus_texts: Array[String] = []
 
 @onready var units: Node3D = $Units
 @onready var boss: Boss = $Units/Boss
@@ -91,9 +102,12 @@ func start_round(number: int) -> void:
 	Effects.clear_splats()
 	boss.leave_arena()
 	# The mana budget grows every round. Upgrades ("War Chest") add to it.
-	boss.max_mana = _base_max_mana + mana_per_round * (number - 1) + boss.bonus("mana_budget") + spoils_next_round
+	boss.max_mana = maxf(_base_max_mana + mana_per_round * (number - 1) + boss.bonus("mana_budget") + spoils_next_round
+		- reroll_mana_spent, 40.0)
 	boss.mana = boss.max_mana
 	spoils_next_round = 0.0
+	reroll_mana_spent = 0.0
+	paid_rerolls = 0
 
 	hero = HERO_SCENE.instantiate()
 	units.add_child(hero)
@@ -120,6 +134,9 @@ func _on_plan_confirmed() -> void:
 	_set_phase(Phase.HORDES)
 	hero.active = true
 	boss.enter_sideline()
+	for text in _set_bonus_texts:
+		hud.toast("SET BONUS  " + text, Color(1, 0.85, 0.4))
+	_set_bonus_texts.clear()
 	wave_manager.start(boss, round_number)
 
 
@@ -275,20 +292,41 @@ func _on_hero_died(_unit: Unit) -> void:
 
 
 ## The upgrade cards to choose from (3, or more with the "Wide Choice" perk).
+## Locked cards come first. Rarity follows the NEXT round (rarer cards later).
 func roll_upgrades() -> Array:
-	return Upgrades.random_choices(3 + int(boss.bonus("upgrade_choices")), boss)
+	return Upgrades.random_choices(3 + int(boss.bonus("upgrade_choices")), boss, round_number + 1, locked_upgrades)
 
 
-## Called by the round screen's Reroll button.
+## What the next reroll costs: 0 while you have free rerolls (perk "Fate Weaver").
+func reroll_price() -> float:
+	return 0.0 if rerolls_left > 0 else REROLL_PRICE + REROLL_PRICE_STEP * paid_rerolls
+
+
+## Called by the round screen's Reroll button. Free rerolls first, then each
+## reroll takes a little mana from next round's budget (and costs more each time).
 func reroll_upgrades() -> Array:
-	if rerolls_left <= 0:
-		return []
-	rerolls_left -= 1
+	if rerolls_left > 0:
+		rerolls_left -= 1
+	else:
+		reroll_mana_spent += reroll_price()
+		paid_rerolls += 1
 	return roll_upgrades()
 
 
+## Locks or unlocks a card (a locked card is offered again next round).
+func toggle_lock(upgrade_id: String) -> bool:
+	if locked_upgrades.has(upgrade_id):
+		locked_upgrades.erase(upgrade_id)
+		return false
+	locked_upgrades.append(upgrade_id)
+	return true
+
+
 func _on_upgrade_chosen(upgrade_id: String) -> void:
-	Upgrades.apply(upgrade_id, boss)
+	locked_upgrades.erase(upgrade_id)
+	_set_bonus_texts = Upgrades.apply(upgrade_id, boss)
+	for text in _set_bonus_texts:
+		print("  Set bonus: ", text)
 	boss.heal(boss.max_health * (heal_between_rounds + boss.bonus("round_heal") / 100.0))
 	get_tree().paused = false
 	start_round(round_number + 1)

@@ -220,6 +220,40 @@ func _spell_text() -> String:
 	return "    ".join(parts)
 
 
+# ---------------------------------------------------------------- Toasts
+
+## A short message that pops in at the top of the screen and fades (set bonuses...).
+func toast(text: String, color: Color = Color.WHITE) -> void:
+	var label := Label.new()
+	label.text = text
+	label.theme_type_variation = &"Header"
+	label.add_theme_font_size_override("font_size", 30)
+	label.add_theme_color_override("font_color", color)
+	label.add_theme_color_override("font_outline_color", Color(0, 0, 0))
+	label.add_theme_constant_override("outline_size", 8)
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(label)
+	label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	label.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	label.position.y = 110.0 + 44.0 * _toasts
+	_toasts += 1
+	label.pivot_offset = label.size / 2.0
+	label.scale = Vector2(1.6, 1.6)
+	label.modulate.a = 0.0
+	var tween := label.create_tween()
+	tween.tween_property(label, "scale", Vector2.ONE, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tween.parallel().tween_property(label, "modulate:a", 1.0, 0.2)
+	tween.tween_interval(3.0)
+	tween.tween_property(label, "modulate:a", 0.0, 0.6)
+	tween.tween_callback(func():
+		_toasts = maxi(_toasts - 1, 0)
+		label.queue_free())
+
+
+var _toasts: int = 0
+
+
 # ---------------------------------------------------------------- Horde controls
 
 ## The row of buttons above the rage meter in the horde phase: one ORDER per

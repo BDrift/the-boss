@@ -65,6 +65,7 @@ var is_elite: bool = false
 ## starts fresh before the boss's upgrades are added again.
 var _base_stats: Dictionary = {}
 var _base_collision_layer: int = 0
+var _model_hover: float = 0.0
 var _base_collision_mask: int = 0
 ## The golden ring and glow of an elite, removed when the demon is re-used.
 var _elite_fx: Array[Node] = []
@@ -89,8 +90,10 @@ var _circle_dir: float = 1.0
 func _ready() -> void:
 	super()
 	add_to_group("minions")
-	for stat in ["max_health", "damage", "move_speed", "poison_dps", "body_radius"]:
+	for stat in ["max_health", "damage", "move_speed", "poison_dps", "poison_duration", "body_radius", "is_flying"]:
 		_base_stats[stat] = get(stat)
+	if model and "hover_height" in model:
+		_model_hover = model.hover_height
 	_base_collision_layer = collision_layer
 	_base_collision_mask = collision_mask
 	_attack_cooldown_left = randf_range(0.0, attack_cooldown)
@@ -120,6 +123,8 @@ func reset_for_reuse() -> void:
 	if model:
 		model.scale = Vector3.ONE
 		model.position = Vector3.ZERO
+		if "hover_height" in model:
+			model.hover_height = _model_hover
 	clear_status_effects()
 	_clear_orders()
 	_attack_cooldown_left = randf_range(0.0, attack_cooldown)
@@ -232,6 +237,32 @@ func apply_boss_bonuses(boss: Boss) -> void:
 	damage *= 1.0 + (boss.bonus("troop_damage") + boss.bonus(minion_type + "_damage")) / 100.0
 	move_speed *= boss.mult("troop_speed")
 	poison_dps *= boss.mult("minion_poison")
+	# Rule-breakers and evolutions (upgrade_list.gd):
+	if boss.bonus(minion_type + "_poison") > 0.0:
+		poison_dps += boss.bonus(minion_type + "_poison")
+		poison_duration = maxf(poison_duration, 3.0)
+	if boss.bonus(minion_type + "_wings") > 0.0 and not is_flying:
+		is_flying = true
+		if model and "hover_height" in model:
+			model.hover_height = maxf(model.hover_height, 0.9)
+	if boss.bonus(minion_type + "_evolved") > 0.0:
+		_make_evolved()
+
+
+## Evolved demons (an evolution card) are bigger and glow in their own colour.
+const EVOLVED_GLOW := {"imp": Color(1.0, 0.45, 0.1), "minion": Color(0.4, 1.0, 0.3), "brute": Color(1.0, 0.25, 0.15), "gargoyle": Color(0.5, 0.55, 1.0)}
+
+func _make_evolved() -> void:
+	base_model_scale *= 1.18
+	if model:
+		model.scale = Vector3.ONE * base_model_scale
+	var glow := OmniLight3D.new()
+	glow.light_color = EVOLVED_GLOW.get(minion_type, Color(1, 0.5, 0.2))
+	glow.light_energy = 1.2
+	glow.omni_range = 2.0 + body_radius
+	glow.position.y = 1.0
+	add_child(glow)
+	_elite_fx.append(glow)
 
 
 ## Called when the boss lands: the troops that are still alive cheer and fight harder.
@@ -267,10 +298,10 @@ func make_elite(health_mult: float, damage_mult: float, size: float) -> void:
 	health = max_health
 	damage *= damage_mult
 	body_radius *= size
-	base_model_scale = size
+	base_model_scale *= size
 	damage_number_color = Color(1, 0.85, 0.3)
 	if model:
-		model.scale = Vector3.ONE * size
+		model.scale = Vector3.ONE * base_model_scale
 	# Golden ring at the feet and a warm glow.
 	var ring := MeshInstance3D.new()
 	var torus := TorusMesh.new()
@@ -410,11 +441,11 @@ func _separation_push() -> Vector3:
 
 
 func _on_death() -> void:
-	# Exploding Imps upgrade: imps blow up and hurt the hero if he is close.
-	if minion_type == "imp" and _boss and _boss.bonus("imp_explode") > 0.0:
+	# Exploding demons (Exploding Imps, Living Bombs): blow up and hurt the hero if he is close.
+	if _boss and _boss.bonus(minion_type + "_explode") > 0.0:
 		Effects.spawn_ring(get_parent(), global_position, 2.0, Color(1, 0.5, 0.1, 0.7), 0.3)
 		Effects.spawn_sparks(get_parent(), global_position + Vector3(0, 0.5, 0), Color(1, 0.6, 0.1), 24, 6.0, 0.15)
 		var hero := get_tree().get_first_node_in_group("hero") as Unit
 		if hero and not hero.is_dead and global_position.distance_to(hero.global_position) < 2.0 + hero.body_radius:
-			hero.take_damage(_boss.bonus("imp_explode"), "imp")
+			hero.take_damage(_boss.bonus(minion_type + "_explode"), minion_type)
 	super()
