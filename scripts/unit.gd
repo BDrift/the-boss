@@ -89,8 +89,13 @@ func _show_damage_number(amount: float, source: String) -> void:
 	else:
 		_number_total = amount
 		var size := 1.7 if source == "boss" else 1.0
+		var toned_down := Effects.boss_fight and self is Minion
+		if toned_down:
+			size = 0.7
 		_number_label = Effects.spawn_damage_number(get_parent(), global_position + Vector3(0, 1.6 + body_radius, 0),
 			amount, damage_number_color, size)
+		if toned_down and _number_label:
+			_number_label.modulate.a = 0.55
 	_number_time = now
 
 
@@ -160,7 +165,9 @@ func _on_death() -> void:
 	collision_layer = 0
 	collision_mask = 0
 	var parent := get_parent()
-	Effects.spawn_sparks(parent, global_position + Vector3(0, 0.8, 0), Color(0.9, 0.15, 0.1), 14, 3.5, 0.12)
+	# Toned down in the boss fight (the hero's warnings must stay readable).
+	var calm := Effects.boss_fight and not is_large
+	Effects.spawn_sparks(parent, global_position + Vector3(0, 0.8, 0), Color(0.9, 0.15, 0.1), 5 if calm else 14, 3.5, 0.12)
 	Effects.spawn_splat(parent, global_position, splat_color, 0.3 + body_radius * 0.5)
 	if is_large:
 		Effects.spawn_shockwave(parent, global_position, 3.0, Color(1, 0.4, 0.2, 0.6), 0.4)

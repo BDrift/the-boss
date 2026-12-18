@@ -24,6 +24,8 @@ extends Unit
 signal mana_changed(current: float, maximum: float)
 ## Sent when a slam starts winding up, so the hero can try to dodge it.
 signal slam_started(center: Vector3, radius: float)
+## Sent when a claw swipe starts (the hero may jump back).
+signal claw_started(from: Vector3, reach: float)
 ## Sent when the boss lands in the arena after jumping in.
 signal landed
 ## Sent when the rage meter changes (0 - 100).
@@ -528,6 +530,7 @@ func try_claw() -> void:
 	_claw_cooldown_left = get_claw_cooldown()
 	var side := _claw_side
 	_claw_side = -_claw_side
+	claw_started.emit(global_position, claw_range)
 	play_action_animation("attack" if side > 0.0 else "attack_left", claw_windup)
 	Effects.play_sound(self, "swing", -4.0, 0.15)
 	await get_tree().create_timer(claw_windup, false).timeout

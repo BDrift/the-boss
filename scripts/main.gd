@@ -90,6 +90,9 @@ func _ready() -> void:
 
 func _set_phase(new_phase: Phase) -> void:
 	phase = new_phase
+	# In the boss fight the demons' small effects are toned down, so the hero's
+	# attack warnings are always easy to read.
+	Effects.boss_fight = new_phase == Phase.BOSS
 	landing_marker.visible = false
 	phase_changed.emit(phase)
 

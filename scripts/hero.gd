@@ -1,9 +1,17 @@
 class_name Hero
 extends Unit
 ## The hero: an AI that comes in through the door to kill the boss.
-## - Walks towards the boss, but first fights minions that get in his way
-##   (brutes "taunt" him, so he hits those first).
-## - Sometimes dodges out of the boss's ground slam.
+## He is meant to feel smart:
+## - He picks his targets: demons he can kill in one hit, guards (their aura
+##   protects others), poisoners and elites first; brutes close by "taunt" him.
+## - When too many demons surround him he fights his way OUT of the crowd
+##   (unless his holy sword spin is ready: then he wants them close).
+## - Against the boss he uses TELEGRAPHED attacks (a warning on the floor shows
+##   where they land): a heavy strike, and a long lunge from a distance.
+##   Between attacks he circles the boss instead of standing still.
+## - He dodges the boss's slam and claws now and then (not while winding up:
+##   that is your chance to punish him).
+## - Once per round he drinks a potion when his health gets low.
 ## - Gets stronger every round (see setup()).
 ## - Uses the counters he has learned (see hero_counters.gd for the list).
 
@@ -35,6 +43,29 @@ extends Unit
 ## Extra damage for every round after the first.
 @export var damage_per_round: float = 3.5
 
+@export_group("Attacks on the boss (telegraphed)")
+## The heavy strike: a circle in front of him fills up, then the blow lands.
+@export var strike_windup: float = 0.45
+@export var strike_damage_mult: float = 2.4
+@export var strike_radius: float = 1.7
+@export var strike_cooldown: float = 1.0
+## He starts a strike when the boss is this close (edge to edge).
+@export var strike_start_distance: float = 1.5
+## The lunge: a strip on the floor fills up, then he dashes along it.
+@export var lunge_windup: float = 0.55
+@export var lunge_distance: float = 7.0
+@export var lunge_width: float = 1.6
+@export var lunge_damage_mult: float = 3.0
+@export var lunge_cooldown: float = 5.0
+
+@export_group("Smart moves")
+## With this many demons around him (within 3.5 m) he tries to get out of the crowd.
+@export var crowd_limit: int = 6
+## Once per round, below this much health, he drinks a potion...
+@export var potion_at_health: float = 0.3
+## ...that heals this much of his max health.
+@export var potion_heal: float = 0.12
+
 @export_group("Dodging")
 @export var dodge_speed: float = 13.0
 @export var dodge_duration: float = 0.25
@@ -58,6 +89,16 @@ var _time: float = 0.0
 var _fear_time_left: float = 0.0
 var _stagger_left: float = 0.0
 var _fear_from: Vector3 = Vector3.ZERO
+# Telegraphed attacks on the boss.
+var _windup_left: float = 0.0
+var _windup_kind: String = ""
+var _windup_dir: Vector3 = Vector3.FORWARD
+var _windup_center: Vector3 = Vector3.ZERO
+var _lunge_cooldown_left: float = 2.0
+var _dash_left: float = 0.0
+var _dash_hit: bool = false
+const LUNGE_DASH_TIME := 0.2
+var _potion_used: bool = false
 
 ## Nodes inside the model that are shown when the hero has a counter
 ## (searched anywhere inside the model, e.g. "Model/ArmL/Shield").
@@ -89,6 +130,7 @@ func setup(round_num: int, learned_counters: Dictionary) -> void:
 	var boss := _get_boss()
 	if boss:
 		boss.slam_started.connect(_on_boss_slam_started)
+		boss.claw_started.connect(_on_boss_claw_started)
 	health_changed.emit(health, max_health)
 
 
@@ -111,6 +153,8 @@ func _physics_process(delta: float) -> void:
 	_dodge_cooldown_left = maxf(_dodge_cooldown_left - delta, 0.0)
 	_spin_cooldown_left = maxf(_spin_cooldown_left - delta, 0.0)
 	_bow_cooldown_left = maxf(_bow_cooldown_left - delta, 0.0)
+	_lunge_cooldown_left = maxf(_lunge_cooldown_left - delta, 0.0)
+	_try_potion()
 
 	var speed_mult := 1.0 - slow_amount
 
@@ -141,6 +185,24 @@ func _physics_process(delta: float) -> void:
 		global_position = Arena.clamp_position(global_position, body_radius)
 		return
 
+	# Winding up a telegraphed attack: he stands his ground, then it lands.
+	if _windup_left > 0.0:
+		_windup_left -= delta
+		velocity = consume_knockback(delta)
+		move_and_slide()
+		global_position = Arena.clamp_position(global_position, body_radius)
+		if _windup_left <= 0.0:
+			_release_windup()
+		return
+	# Lunging: a fast dash along the strip.
+	if _dash_left > 0.0:
+		_dash_left -= delta
+		velocity = _windup_dir * lunge_distance / LUNGE_DASH_TIME
+		move_and_slide()
+		global_position = Arena.clamp_position(global_position, body_radius)
+		_check_lunge_hit()
+		return
+
 	# 2) Counter abilities (they work on their own cooldowns).
 	if has_counter("bow"):
 		_try_shoot_bow()
@@ -150,7 +212,9 @@ func _physics_process(delta: float) -> void:
 	# 3) Pick who to hit with the normal sword, walk there and attack.
 	var target := _choose_target()
 	var desired := Vector3.ZERO
-	if target:
+	if target is Boss:
+		desired = _fight_boss(target as Boss, speed_mult)
+	elif target:
 		face_towards(target.global_position)
 		var to_target := target.global_position - global_position
 		to_target.y = 0.0
@@ -162,6 +226,8 @@ func _physics_process(delta: float) -> void:
 				_melee_attack(target)
 			var side := Vector3(-to_target.z, 0.0, to_target.x).normalized()
 			desired = side * sin(_time * 2.0) * move_speed * 0.35
+		# Too many demons around him: fight his way out of the crowd.
+		desired += _crowd_escape() * move_speed * 0.6 * speed_mult
 	else:
 		# Nothing to fight: walk carefully towards the middle of the arena.
 		var to_middle := Vector3(0, 0, -2) - global_position
@@ -177,33 +243,170 @@ func _physics_process(delta: float) -> void:
 
 # ---------------------------------------------------------------- Targeting
 
-## Minions close to the hero are "in the way" and get attacked first.
-## Brutes taunt: if one is close, he always goes for it.
+## Picks the best demon to hit, with a score: close ones first, but he
+## prefers demons he can kill in one blow, guards (their aura protects the
+## others), poisoners (unless he has the antidote) and elites. A brute close
+## by "taunts" him. In the boss fight only demons right in his way count;
+## otherwise he goes for the boss.
 func _choose_target() -> Unit:
-	var nearest: Unit = null
-	var nearest_dist := 3.0  # Only minions closer than this count as "in the way".
-	var brute: Unit = null
-	for node in get_tree().get_nodes_in_group("minions"):
-		var minion := node as Minion
-		if minion.is_dead:
+	var boss := _get_boss()
+	var boss_here := boss != null and not boss.is_dead and boss.in_arena
+	var search := 3.0 if boss_here else 14.0
+	var best: Unit = null
+	var best_score := 0.0
+	for minion in Minion.all_alive(get_tree()):
+		var dist := edge_distance_to(minion)
+		if dist > search:
 			continue
 		# Without a bow he ignores gargoyles unless they are right next to him.
-		if minion.is_flying and not has_counter("bow") and edge_distance_to(minion) > 1.0:
+		if minion.is_flying and not has_counter("bow") and dist > 1.0:
 			continue
-		var dist := edge_distance_to(minion)
+		var score := 1.0 / (dist + 0.6)
 		if minion.is_large and dist < 3.5:
-			brute = minion
-		if dist < nearest_dist:
-			nearest = minion
-			nearest_dist = dist
-	if brute:
-		return brute
-	if nearest:
-		return nearest
-	var boss := _get_boss()
-	if boss and not boss.is_dead and boss.in_arena:
+			score *= 3.0
+		if minion.health <= _sword_damage_against(minion):
+			score *= 1.8
+		if minion.guard_radius > 0.0:
+			score *= 1.5
+		if minion.poison_dps > 0.0 and not has_counter("antidote"):
+			score *= 1.4
+		if minion.is_elite:
+			score *= 1.3
+		if score > best_score:
+			best = minion
+			best_score = score
+	if best:
+		return best
+	if boss_here:
 		return boss
 	return null
+
+
+## A push away from the crowd when he is surrounded (zero when he isn't).
+func _crowd_escape() -> Vector3:
+	# With his holy sword spin almost ready, a crowd is exactly what he wants.
+	if has_counter("holy_sword") and _spin_cooldown_left < 0.6:
+		return Vector3.ZERO
+	var push := Vector3.ZERO
+	var count := 0
+	for minion in Minion.all_alive(get_tree()):
+		var away := global_position - minion.global_position
+		away.y = 0.0
+		var d := away.length()
+		if d < 3.5 and d > 0.01:
+			push += away / d * (3.5 - d)
+			count += 1
+	var limit := crowd_limit if health > max_health * 0.4 else crowd_limit - 2
+	if count < limit or push.length() < 0.01:
+		return Vector3.ZERO
+	# Don't back into a wall: steer towards the middle when close to one.
+	var to_middle := -global_position
+	to_middle.y = 0.0
+	var edge := absf(global_position.x) > Arena.ARENA_HALF_SIZE.x - 4.0 or absf(global_position.z) > Arena.ARENA_HALF_SIZE.y - 4.0
+	if edge:
+		push += to_middle.normalized() * push.length()
+	return push.normalized()
+
+
+# ---------------------------------------------------------------- Boss fight
+
+## Fighting the boss: strike when close, lunge from mid range, and circle
+## around him between attacks. Returns how he wants to move.
+func _fight_boss(boss: Boss, speed_mult: float) -> Vector3:
+	face_towards(boss.global_position)
+	var to_boss := boss.global_position - global_position
+	to_boss.y = 0.0
+	var dir := to_boss.normalized()
+	var dist := edge_distance_to(boss)
+	# Lunge from a distance when it is ready.
+	if _lunge_cooldown_left <= 0.0 and dist > 2.5 and dist < lunge_distance - 1.5:
+		_start_windup("lunge", dir)
+		return Vector3.ZERO
+	if dist <= strike_start_distance and _attack_cooldown_left <= 0.0:
+		_start_windup("strike", dir)
+		return Vector3.ZERO
+	if dist > strike_start_distance:
+		return dir * move_speed * speed_mult
+	# Waiting for the next attack: circle around the boss, keep a little distance.
+	var side := Vector3(-dir.z, 0.0, dir.x) * (1.0 if sin(_time * 0.7) > 0.0 else -1.0)
+	var keep := (strike_start_distance * 0.8 - dist)
+	return (side * 0.7 - dir * keep).limit_length(1.0) * move_speed * 0.7 * speed_mult
+
+
+## Starts a telegraphed attack: the warning appears on the floor now, the
+## attack happens when the windup is over.
+func _start_windup(kind: String, dir: Vector3) -> void:
+	_windup_kind = kind
+	_windup_dir = dir
+	if kind == "strike":
+		_windup_left = strike_windup
+		_windup_center = global_position + dir * (body_radius + strike_radius * 0.8)
+		Effects.spawn_telegraph_circle(get_parent(), _windup_center, strike_radius, strike_windup)
+		play_attack_animation(strike_windup)
+	else:
+		_windup_left = lunge_windup
+		_lunge_cooldown_left = lunge_cooldown
+		Effects.spawn_telegraph_line(get_parent(), global_position, dir, lunge_distance + 1.0, lunge_width, lunge_windup)
+	# He glows while charging up.
+	Effects.flash_model(model, Color(1.0, 0.85, 0.4, 0.45), _windup_left)
+
+
+func _release_windup() -> void:
+	if _windup_kind == "spin":
+		_do_spin()
+		return
+	if _windup_kind == "lunge":
+		_dash_left = LUNGE_DASH_TIME
+		_dash_hit = false
+		play_attack_animation(0.05)
+		Effects.spawn_puff(get_parent(), global_position, Color(0.5, 0.45, 0.4, 0.5), 8, 0.8)
+		return
+	_attack_cooldown_left = strike_cooldown
+	var hit_boss := false
+	for unit in _units_in_circle(_windup_center, strike_radius):
+		var dmg := _sword_damage_against(unit) * (strike_damage_mult if unit is Boss else 1.0)
+		unit.take_damage(dmg, "hero")
+		if unit is Boss:
+			hit_boss = true
+	Effects.spawn_shockwave(get_parent(), _windup_center, strike_radius * 1.2, Color(1, 0.9, 0.5, 0.8), 0.25)
+	Effects.spawn_sparks(get_parent(), _windup_center + Vector3(0, 0.8, 0), Color(1.0, 0.85, 0.5), 18, 6.0, 0.12)
+	if hit_boss:
+		Effects.hit_stop(get_tree(), 0.06)
+
+
+func _check_lunge_hit() -> void:
+	if _dash_hit:
+		return
+	var boss := _get_boss()
+	if boss and boss.in_arena and not boss.is_dead and edge_distance_to(boss) < lunge_width * 0.5:
+		_dash_hit = true
+		_dash_left = 0.0
+		boss.take_damage(_sword_damage_against(boss) * lunge_damage_mult, "hero")
+		Effects.spawn_sparks(get_parent(), boss.global_position + Vector3(0, 1.5, 0), Color(1.0, 0.85, 0.5), 24, 7.0, 0.14)
+		Effects.hit_stop(get_tree(), 0.08)
+
+
+## Every enemy (demons and the boss in the arena) inside a circle.
+func _units_in_circle(center: Vector3, radius: float) -> Array[Unit]:
+	var found: Array[Unit] = []
+	for minion in Minion.all_alive(get_tree()):
+		if Vector2(minion.global_position.x - center.x, minion.global_position.z - center.z).length() <= radius + minion.body_radius:
+			found.append(minion)
+	var boss := _get_boss()
+	if boss and boss.in_arena and not boss.is_dead:
+		if Vector2(boss.global_position.x - center.x, boss.global_position.z - center.z).length() <= radius + boss.body_radius:
+			found.append(boss)
+	return found
+
+
+## Once per round, when his health gets low, he drinks a potion.
+func _try_potion() -> void:
+	if _potion_used or health > max_health * potion_at_health:
+		return
+	_potion_used = true
+	heal(max_health * potion_heal)
+	Effects.spawn_text(get_parent(), global_position + Vector3(0, 2.6, 0), "POTION!", Color(0.4, 1.0, 0.5), 52)
+	Effects.spawn_sparks(get_parent(), global_position + Vector3(0, 1.0, 0), Color(0.4, 1.0, 0.5), 20, 4.0, 0.12)
 
 
 func _melee_attack(target: Unit) -> void:
@@ -268,6 +471,22 @@ func _try_spin_attack() -> void:
 	if victims.size() < 2 and not boss_close:
 		return
 	_spin_cooldown_left = 4.0 / (1.0 + 0.25 * (level - 1))
+	# Against the boss the spin is telegraphed too (a ring around him fills up).
+	if boss_close and _windup_left <= 0.0:
+		_windup_kind = "spin"
+		_windup_left = 0.4
+		_windup_center = global_position
+		Effects.spawn_telegraph_circle(get_parent(), global_position, radius, 0.4, Color(1.0, 0.95, 0.5))
+		Effects.flash_model(model, Color(1.0, 0.95, 0.5, 0.45), 0.4)
+		return
+	_do_spin()
+
+
+## The holy sword spin: hits everything around him.
+func _do_spin() -> void:
+	var level := counter_level("holy_sword")
+	var radius := 3.0 + 0.3 * (level - 1)
+	var victims := _units_in_circle(global_position, radius)
 	for unit in victims:
 		unit.take_damage(damage * (0.8 + 0.3 * (level - 1)) * (damage_vs_boss if unit is Boss else 1.0), "hero")
 		if unit is Minion and not unit.is_large:
@@ -338,8 +557,23 @@ func stagger(duration: float) -> void:
 
 # ---------------------------------------------------------------- Dodging
 
+## The boss swipes his claws: sometimes he jumps back out of reach.
+func _on_boss_claw_started(from: Vector3, reach: float) -> void:
+	if is_dead or _dodge_cooldown_left > 0.0 or _windup_left > 0.0 or _dash_left > 0.0:
+		return
+	var away := global_position - from
+	away.y = 0.0
+	if away.length() > reach + body_radius or randf() > dodge_chance * 0.5:
+		return
+	_dodge_dir = away.normalized() if away.length() > 0.1 else Vector3.BACK
+	_dodge_time_left = dodge_duration
+	_dodge_cooldown_left = dodge_cooldown
+	Effects.spawn_text(get_parent(), global_position + Vector3(0, 2.3, 0), "dodge", Color(0.8, 0.9, 1.0), 40)
+
+
 func _on_boss_slam_started(center: Vector3, radius: float) -> void:
-	if is_dead or _dodge_cooldown_left > 0.0:
+	# While winding up an attack he is committed: no dodging (punish him!).
+	if is_dead or _dodge_cooldown_left > 0.0 or _windup_left > 0.0 or _dash_left > 0.0:
 		return
 	var away := global_position - center
 	away.y = 0.0

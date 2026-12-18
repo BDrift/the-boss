@@ -531,3 +531,88 @@ static func spawn_debris(parent: Node, pos: Vector3, amount: int = 18, speed: fl
 	particles.global_position = pos + Vector3(0, 0.3, 0)
 	particles.emitting = true
 	particles.finished.connect(particles.queue_free)
+
+
+# ---------------------------------------------------------------- Telegraphs (hero attacks)
+
+## True during the boss fight: the demons' small effects are toned down, so the
+## hero's attack warnings are always easy to see (main.gd sets it).
+static var boss_fight: bool = false
+
+
+static func _telegraph_material(color: Color) -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color = color
+	# Drawn on top of everything, so demons and effects never hide the warning.
+	mat.no_depth_test = true
+	mat.render_priority = 10
+	return mat
+
+
+## A warning circle for a hero attack: the outline shows the area at once, the
+## inside fills up until the blow lands ("duration" seconds).
+static func spawn_telegraph_circle(parent: Node, pos: Vector3, radius: float, duration: float,
+		color: Color = Color(1.0, 0.85, 0.3)) -> void:
+	var holder := Node3D.new()
+	parent.add_child(holder)
+	holder.global_position = pos + Vector3(0, 0.08, 0)
+	var edge_mesh := TorusMesh.new()
+	edge_mesh.inner_radius = radius - 0.1
+	edge_mesh.outer_radius = radius
+	edge_mesh.rings = 40
+	var edge := MeshInstance3D.new()
+	edge.mesh = edge_mesh
+	edge.material_override = _telegraph_material(Color(color, 0.95))
+	edge.scale = Vector3(1, 0.05, 1)
+	edge.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	holder.add_child(edge)
+	var fill_mesh := CylinderMesh.new()
+	fill_mesh.top_radius = radius
+	fill_mesh.bottom_radius = radius
+	fill_mesh.height = 0.01
+	var fill := MeshInstance3D.new()
+	fill.mesh = fill_mesh
+	var fill_mat := _telegraph_material(Color(color, 0.35))
+	fill.material_override = fill_mat
+	fill.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	fill.scale = Vector3(0.05, 1, 0.05)
+	holder.add_child(fill)
+	var tween := holder.create_tween()
+	tween.tween_property(fill, "scale", Vector3.ONE, duration).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tween.tween_property(fill_mat, "albedo_color", Color(1, 1, 1, 0.7), 0.04)
+	tween.tween_callback(holder.queue_free).set_delay(0.08)
+
+
+## A warning strip for a charging attack (the hero's lunge): from "start" in
+## direction "dir", "length" long and "width" wide. It fills from start to end.
+static func spawn_telegraph_line(parent: Node, start: Vector3, dir: Vector3, length: float, width: float,
+		duration: float, color: Color = Color(1.0, 0.6, 0.2)) -> void:
+	var holder := Node3D.new()
+	parent.add_child(holder)
+	holder.global_position = start + Vector3(0, 0.08, 0)
+	holder.rotation.y = atan2(dir.x, dir.z)
+	var outline := MeshInstance3D.new()
+	var box := BoxMesh.new()
+	box.size = Vector3(width, 0.01, length)
+	outline.mesh = box
+	outline.material_override = _telegraph_material(Color(color, 0.25))
+	outline.position.z = length / 2.0
+	holder.add_child(outline)
+	var fill := MeshInstance3D.new()
+	var fill_box := BoxMesh.new()
+	fill_box.size = Vector3(width * 0.9, 0.012, length)
+	fill.mesh = fill_box
+	var fill_mat := _telegraph_material(Color(color, 0.55))
+	fill.material_override = fill_mat
+	# The fill grows from the hero to the end of the strip.
+	var pivot := Node3D.new()
+	holder.add_child(pivot)
+	pivot.add_child(fill)
+	fill.position.z = length / 2.0
+	pivot.scale = Vector3(1, 1, 0.02)
+	var tween := holder.create_tween()
+	tween.tween_property(pivot, "scale", Vector3.ONE, duration).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tween.tween_property(fill_mat, "albedo_color", Color(1, 1, 1, 0.8), 0.04)
+	tween.tween_callback(holder.queue_free).set_delay(0.08)
