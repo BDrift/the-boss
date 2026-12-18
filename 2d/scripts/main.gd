@@ -47,6 +47,15 @@ var hero_titles: Array = []
 var hero_scars: Array = []
 ## The counter he learned last round (shown as NEW before the round).
 var last_learned: String = ""
+## Between rounds (round_extras.gd): the event of the coming round, the companion,
+## the last chest, the blood shop and how often it was rerolled this round.
+var next_event: Dictionary = {}
+var active_event: Dictionary = {}
+var companion: Companion
+var last_chest: Array = []
+var shop_items: Array = []
+var shop_rerolls: int = 0
+var evolved_now: Array = []
 
 @onready var units: Node2D = $Units
 @onready var boss: Boss = $Units/Boss
@@ -110,6 +119,8 @@ func start_round(number: int) -> void:
 	hero.hero_class = ChampionList.pick_class(round_number)
 	used_traits.append_array(traits)
 	hero.setup(round_number, hero_counters, hero_veteran, traits)
+	_start_event()
+	_add_companion()
 	camera.snap()
 	hero.damaged.connect(_on_hero_damaged)
 	hero.died.connect(_on_hero_died)
@@ -211,6 +222,7 @@ func _on_hero_died(_unit: Unit) -> void:
 	if is_game_over:
 		return
 	_clear_minions()
+	_end_round_extras()
 
 	# The final hero is dead: YOU WIN the run.
 	if round_number >= ChampionList.FINAL_ROUND:
@@ -243,7 +255,9 @@ func _on_hero_died(_unit: Unit) -> void:
 
 	get_tree().paused = true
 	round_screen.set_spoils(troop_share, spoils_next_round)
+	_open_chest_and_shop()
 	round_screen.show_round_end(round_number, damage_tracker.totals, top_source, counter, learn_message, roll_upgrades(), boss)
+	round_screen.show_extras(self)
 
 
 func roll_upgrades() -> Array:
@@ -330,3 +344,117 @@ func learn_from_round(top_source: String) -> Dictionary:
 	if dropped != "":
 		message += "\nTo carry it, he dropped his %s!" % HeroCounters.INFO[dropped]["name"]
 	return {"counter": counter, "message": message}
+
+
+# ---------------------------------------------------------------- Between rounds (round_extras.gd)
+
+## The event picked last round happens now (Blood Moon, Holy Day...).
+func _start_event() -> void:
+	active_event = next_event
+	next_event = {}
+	if active_event.is_empty():
+		return
+	boss.add_stats(active_event.get("stats", {}))
+	if active_event.has("hero_health"):
+		hero.max_health *= 1.0 + active_event["hero_health"]
+		hero.health = hero.max_health
+		hero.health_changed.emit(hero.health, hero.max_health)
+	boss.blood += active_event.get("blood", 0)
+	print("  EVENT: %s" % active_event["title"])
+
+
+## Champion rounds 4 and 8: the hero brings a companion (a priest or an archer).
+func _add_companion() -> void:
+	companion = null
+	if not RoundExtras.COMPANION_ROUNDS.has(round_number):
+		return
+	var kinds := Companion.KINDS.keys()
+	companion = Companion.create(kinds[randi() % kinds.size()], hero, round_number)
+	units.add_child(companion)
+	companion.global_position = hero.global_position + Vector2(-1.5, 1.0) * Arena.PX
+	companion.slain.connect(_on_companion_slain)
+	print("  COMPANION: %s (%d health)" % [companion.display_name(), companion.max_health])
+
+
+## You killed the companion while the hero still stands: rage, blood, and a grieving hero.
+func _on_companion_slain(c: Companion) -> void:
+	if not is_instance_valid(hero) or hero.is_dead:
+		return
+	boss.add_rage(Companion.KILL_REWARD_RAGE)
+	boss.blood += Companion.KILL_REWARD_BLOOD
+	hero.grief = Companion.GRIEF_VULN
+	Effects.spawn_text(units, c.global_position + Vector2(0, -2.5 * Arena.PX),
+		"%s SLAIN!  +%d blood" % [c.display_name().to_upper(), Companion.KILL_REWARD_BLOOD], Color(1, 0.85, 0.3), 60)
+	Effects.spawn_text(units, hero.global_position + Vector2(0, -3.2 * Arena.PX), "The hero grieves...", Color(0.7, 0.7, 1.0), 44)
+	Effects.shake_camera(get_viewport(), 0.3, 0.3)
+	print("  Companion slain while the hero lived: +%d rage, +%d blood" % [Companion.KILL_REWARD_RAGE, Companion.KILL_REWARD_BLOOD])
+
+
+## The round is over: the event ends and the companion leaves.
+func _end_round_extras() -> void:
+	if not active_event.is_empty():
+		var undo := {}
+		var stats: Dictionary = active_event.get("stats", {})
+		for stat in stats:
+			undo[stat] = -float(stats[stat])
+		boss.add_stats(undo)
+		active_event = {}
+	if companion and is_instance_valid(companion):
+		companion.queue_free()
+	companion = null
+
+
+## After the hero falls: blood for the round, a free chest, a fresh shop and next round's event.
+func _open_chest_and_shop() -> void:
+	boss.blood += RoundExtras.BLOOD_PER_ROUND
+	var families_before := boss.tag_counts.duplicate()
+	var size := RoundExtras.chest_size(round_number, boss.bonus("chest_luck"))
+	last_chest = RoundExtras.chest_cards(size, boss)
+	var titles: Array = []
+	for card in last_chest:
+		titles.append(card["title"])
+	print("  CHEST: %d cards %s" % [last_chest.size(), titles])
+	_check_evolutions(families_before)
+	shop_rerolls = 0
+	shop_items = Upgrades.random_choices(RoundExtras.SHOP_SIZE, boss)
+	next_event = RoundExtras.pick_event(round_number + 1)
+
+
+## Demon types whose family just reached Minion.EVOLVE_AT cards.
+func _check_evolutions(families_before: Dictionary) -> void:
+	evolved_now = []
+	for troop_type in WaveManager.FAMILY_FOR_TROOP:
+		var family: String = WaveManager.FAMILY_FOR_TROOP[troop_type]
+		if families_before.get(family, 0) < Minion.EVOLVE_AT and boss.tag_count(family) >= Minion.EVOLVE_AT:
+			evolved_now.append(troop_type)
+	if not evolved_now.is_empty():
+		print("  EVOLVED: %s" % [evolved_now])
+
+
+## Blood shop: buy one card. Returns true if it worked.
+func buy_shop_item(index: int) -> bool:
+	if index < 0 or index >= shop_items.size() or shop_items[index] == null:
+		return false
+	var card: Dictionary = shop_items[index]
+	var cost := RoundExtras.price(card)
+	if boss.blood < cost:
+		return false
+	boss.blood -= cost
+	var families_before := boss.tag_counts.duplicate()
+	for synergy in Upgrades.apply(card["id"], boss):
+		print("  SYNERGY unlocked: %s (%s %d)" % [synergy["title"], synergy["tag"], synergy["tier"]])
+	_check_evolutions(families_before)
+	shop_items[index] = null
+	print("  SHOP: bought %s for %d blood" % [card["title"], cost])
+	return true
+
+
+## Blood shop: new cards. Every reroll this round costs more.
+func reroll_shop() -> bool:
+	var cost := RoundExtras.reroll_price(shop_rerolls)
+	if boss.blood < cost:
+		return false
+	boss.blood -= cost
+	shop_rerolls += 1
+	shop_items = Upgrades.random_choices(RoundExtras.SHOP_SIZE, boss)
+	return true

@@ -34,4 +34,12 @@ const ALL := [
 	{"id": "fate_weaver", "title": "Fate Weaver", "text": "+{v} reroll of the upgrade cards per run.", "stat": "rerolls", "value": 1, "costs": [20, 45, 80]},
 	{"id": "wide_choice", "title": "Wide Choice", "text": "Choose between +{v} more upgrade card.", "stat": "upgrade_choices", "value": 1, "costs": [75]},
 	{"id": "extra_wave", "title": "Horde Master", "text": "The horde comes {v}% faster.", "stat": "horde_rate", "value": 10, "costs": [40, 90]},
+	# --- New demons earlier, blood, orders and chests ---
+	{"id": "hound_master", "title": "Hound Master", "text": "Hellhounds join your horde from round 1.", "stat": "unlock_hellhound", "value": 1, "costs": [50]},
+	{"id": "fire_pit", "title": "Fire Pit", "text": "Fire Spitters join your horde from round 2.", "stat": "unlock_spitter", "value": 1, "costs": [70]},
+	{"id": "rot_vats", "title": "Rot Vats", "text": "Bloaters join your horde from round 3.", "stat": "unlock_bloater", "value": 1, "costs": [90]},
+	{"id": "shadow_door", "title": "Shadow Door", "text": "Shades join your horde from round 4.", "stat": "unlock_shade", "value": 1, "costs": [110]},
+	{"id": "blood_tithe", "title": "Blood Tithe", "text": "+{v}% blood from dying demons.", "stat": "blood_gain", "value": 20, "costs": [20, 45, 80]},
+	{"id": "war_drums", "title": "War Drums", "text": "Orders cost {v}% less mana.", "stat": "order_cost", "value": 10, "costs": [25, 55]},
+	{"id": "lucky_chest", "title": "Lucky Chest", "text": "Chests give more cards more often.", "stat": "chest_luck", "value": 1, "costs": [35, 70]},
 ]

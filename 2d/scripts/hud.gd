@@ -46,7 +46,7 @@ func _process(_delta: float) -> void:
 	if _boss == null:
 		return
 	slam_bar.value = 1.0 - _boss.get_slam_cooldown_ratio()
-	spell_label.text = "" if _game and _game.phase == _game.Phase.HORDES else _spell_text()
+	spell_label.text = ("Blood: %d" % int(_boss.blood)) if _game and _game.phase == _game.Phase.HORDES else _spell_text() + "    Blood: %d" % int(_boss.blood)
 	# Grey out the buttons you can't afford, and keep the costs up to date
 	# (upgrades can make minions cheaper).
 	var ordering: bool = _game.phase == _game.Phase.HORDES

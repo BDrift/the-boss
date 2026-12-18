@@ -157,6 +157,9 @@ func _on_round_screen_visibility() -> void:
 			break
 		if c["rarity"] != "common":
 			choice = c
+	# Spend blood in the shop: buy what we can afford.
+	for i in _game.shop_items.size():
+		_game.buy_shop_item(i)
 	print("[autotest] picking upgrade ", choice["title"])
 	_game.round_screen.choose(choice["id"])
 

@@ -21,13 +21,13 @@ signal horde_time_up
 @export var duration_per_round: float = 5.0
 ## Packs per second at the start and at the end of the horde phase (round 1).
 @export var packs_per_second_start: float = 0.7
-@export var packs_per_second_end: float = 2.2
+@export var packs_per_second_end: float = 1.7
 ## Every round after the first, the horde comes this much faster (0.12 = +12 %).
-@export var rate_per_round: float = 0.12
+@export var rate_per_round: float = 0.07
 ## While the boss fights, the horde keeps coming at this fraction of the speed.
 @export var boss_phase_rate: float = 0.35
 ## Every round after the first, the demons of the horde get this much more health and damage.
-@export var troop_power_per_round: float = 0.12
+@export var troop_power_per_round: float = 0.08
 ## Never more troops than this alive at once (keeps the game smooth).
 @export var max_alive: int = 130
 
@@ -103,7 +103,7 @@ func get_rate() -> float:
 func get_weights() -> Dictionary:
 	var weights := {}
 	for troop_type in BASE_WEIGHT:
-		var unlock := MinionData.unlock_round(troop_type)
+		var unlock := WaveManager.unlock_round_for(_boss, troop_type)
 		if round_number < unlock:
 			continue
 		var w: float = BASE_WEIGHT[troop_type]
@@ -174,3 +174,13 @@ func _spawn_pack(troop_type: String) -> void:
 	if boss_phase:
 		for minion in spawned:
 			(minion as Minion).rally(_boss.rally_damage_bonus * _boss.mult("rally_bonus"), _boss.rally_speed_bonus)
+
+
+## Round a demon type first shows up. Dark Altar perks ("unlock_hellhound"...) bring them earlier.
+const EARLY_UNLOCK := {"hellhound": 1, "spitter": 2, "bloater": 3, "shade": 4}
+
+static func unlock_round_for(boss: Boss, troop_type: String) -> int:
+	var unlock := MinionData.unlock_round(troop_type)
+	if boss and boss.bonus("unlock_" + troop_type) > 0.0 and EARLY_UNLOCK.has(troop_type):
+		unlock = mini(unlock, EARLY_UNLOCK[troop_type])
+	return unlock

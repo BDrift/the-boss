@@ -96,6 +96,8 @@ var controlled_by_ai: bool = false
 var ai_move_input: Vector2 = Vector2.ZERO
 ## True during the horde: the boss walks on the sideline and gives orders (horde_control.gd).
 var on_sideline: bool = false
+## BLOOD: the money of this run (round_extras.gd). Dying demons give it.
+var blood: float = 0.0
 
 var spell_cooldowns: Dictionary = {"fire_rain": 0.0, "fear_roar": 0.0, "dash": 0.0, "breath": 0.0}
 ## The rage meter, 0 - 100 (see the "Rage" group above).
@@ -484,6 +486,7 @@ func spawn_troops(minion_type: String, center: Vector2) -> Array:
 func _on_troop_died(unit: Unit) -> void:
 	# Troops dying during the hordes make the boss angrier.
 	add_rage(rage_per_troop_death + (rage_per_brute_death if unit.is_large else 0.0))
+	blood += (RoundExtras.BLOOD_PER_BIG_DEATH if unit.is_large else RoundExtras.BLOOD_PER_DEATH) * maxf(mult("blood_gain"), 0.0)
 	# Soul Harvest upgrade: dying troops give mana.
 	if bonus("mana_per_death") > 0.0:
 		mana = minf(mana + bonus("mana_per_death"), max_mana)

@@ -21,6 +21,9 @@ extends Unit
 ## Attack reach, measured from the troop's edge to the hero's edge.
 @export var attack_range: float = 0.6
 @export var attack_cooldown: float = 1.0
+## Time from the start of a normal attack until the hit lands (0 = instant).
+## Brutes use this so their big overhead smash is actually seen.
+@export var attack_windup: float = 0.0
 
 @export_group("Poison (minion)")
 ## Poison damage per second put on the hero (0 = no poison).
@@ -106,6 +109,9 @@ var pool_owner: Node = null
 var order: String = ""
 var order_left: float = 0.0
 var _order_hit: bool = false
+var _windup_left: float = 0.0
+## Changes every time this demon is reused, so an old wind-up never lands on a new life.
+var _life_id: int = 0
 
 
 func _ready() -> void:
@@ -143,6 +149,7 @@ func apply_boss_bonuses(boss: Boss) -> void:
 	if blink_cooldown > 0.0:
 		blink_cooldown *= maxf(1.0 - boss.bonus("blink_haste") / 100.0, 0.3)
 	explode_damage *= boss.mult("explode_power")
+	_evolve_if_ready(boss)
 
 
 ## Called when the boss lands: the troops that are still alive cheer and fight harder.
@@ -171,7 +178,7 @@ func _physics_process(delta: float) -> void:
 		if order_left <= 0.0:
 			_end_order()
 
-	var hero := get_tree().get_first_node_in_group("hero") as Unit
+	var hero := _pick_target()
 	var desired := Vector2.ZERO  # meters per second
 	if order == "charge" and hero != null and not hero.is_dead:
 		desired = _charge_order(hero)
@@ -191,15 +198,18 @@ func _physics_process(delta: float) -> void:
 		elif edge_distance_to(hero) > attack_range:
 			desired = (hero.global_position - global_position).normalized() * move_speed * (1.0 - slow_amount)
 		elif _attack_cooldown_left <= 0.0:
-			_attack(hero)
+			_start_attack(hero)
 
+	if _windup_left > 0.0:
+		_windup_left -= delta
+		desired = Vector2.ZERO
 	desired *= _order_speed()
 	velocity = desired * Arena.PX + _separation_push() * 2.0 + consume_knockback(delta)
 	move_and_slide()
 	global_position = Arena.clamp_position(global_position, body_radius)
 
 
-func _attack(hero: Unit, damage_mult: float = 1.0) -> void:
+func _attack(hero: Unit, damage_mult: float = 1.0, animate: bool = true) -> void:
 	_attack_cooldown_left = attack_cooldown
 	hero.take_damage(damage * damage_mult * _swarm_multiplier() * _order_damage(), minion_type)
 	if poison_dps > 0.0:
@@ -212,7 +222,8 @@ func _attack(hero: Unit, damage_mult: float = 1.0) -> void:
 		hero.apply_knockback((hero.global_position - global_position).normalized() * hit_knockback)
 		if hero is Hero and hit_stagger > 0.0:
 			(hero as Hero).stagger(hit_stagger)
-	play_attack_animation(0.15)
+	if animate:
+		play_attack_animation(0.15)
 
 
 ## Swarm role: +X % damage for every other imp close by.
@@ -290,7 +301,7 @@ func _on_death() -> void:
 		explode()
 	# Inferno Horde synergy: every demon bursts into flames when it dies.
 	if _boss and _boss.bonus("death_burst") > 0.0 and explode_damage <= 0.0:
-		var hero := get_tree().get_first_node_in_group("hero") as Unit
+		var hero := Minion.find_hero(get_tree())
 		Effects.spawn_ring(get_parent(), global_position, 1.4, Color(1, 0.45, 0.1, 0.6), 0.25)
 		if hero and not hero.is_dead and Arena.meters(global_position, hero.global_position) < 1.4 + hero.body_radius:
 			hero.take_damage(_boss.bonus("death_burst"), minion_type)
@@ -298,7 +309,7 @@ func _on_death() -> void:
 	if minion_type == "imp" and _boss and _boss.bonus("imp_explode") > 0.0:
 		Effects.spawn_ring(get_parent(), global_position, 2.0, Color(1, 0.5, 0.1, 0.7), 0.3)
 		Effects.spawn_sparks(get_parent(), global_position, Color(1, 0.6, 0.1), 24, 6.0, 0.15)
-		var hero := get_tree().get_first_node_in_group("hero") as Unit
+		var hero := Minion.find_hero(get_tree())
 		if hero and not hero.is_dead and Arena.meters(global_position, hero.global_position) < 2.0 + hero.body_radius:
 			hero.take_damage(_boss.bonus("imp_explode"), "imp")
 	# Brood synergy: a dying imp may rise again (only once).
@@ -362,7 +373,7 @@ func explode() -> void:
 	_exploded = true
 	Effects.spawn_explosion(get_parent(), global_position, explode_radius, Color(0.7, 1.0, 0.3))
 	Effects.shake_camera(get_viewport(), 0.25, 0.25)
-	var hero := get_tree().get_first_node_in_group("hero") as Unit
+	var hero := _pick_target()
 	if hero and not hero.is_dead and Arena.meters(global_position, hero.global_position) <= explode_radius + hero.body_radius:
 		hero.take_damage(explode_damage, minion_type)
 		hero.apply_knockback((hero.global_position - global_position).normalized() * 9.0)
@@ -423,6 +434,8 @@ func reset_for_reuse() -> void:
 	rallied = false
 	_exploded = false
 	_end_order()
+	_windup_left = 0.0
+	_life_id += 1
 	_charging = 0.0
 	_poison_dps = 0.0
 	_poison_time_left = 0.0
@@ -531,3 +544,80 @@ func _charge_order(hero: Unit) -> Vector2:
 		return Vector2.ZERO
 	face_towards(hero.global_position)
 	return to_hero.normalized() * maxf(move_speed * 3.0, 11.0)
+
+
+# ---------------------------------------------------------------- Targets
+
+## The hero himself (not his companion).
+static func find_hero(tree: SceneTree) -> Hero:
+	for node in tree.get_nodes_in_group("hero"):
+		if node is Hero:
+			return node
+	return null
+
+
+## Who to attack: the hero, or his companion if it is closer (or a Dive order says so).
+func _pick_target() -> Unit:
+	var hero := Minion.find_hero(get_tree())
+	var companion := get_tree().get_first_node_in_group("companion") as Unit
+	if companion == null or companion.is_dead:
+		return hero
+	if hero == null or hero.is_dead or order == "dive":
+		return companion
+	if global_position.distance_squared_to(companion.global_position) < global_position.distance_squared_to(hero.global_position):
+		return companion
+	return hero
+
+
+# ---------------------------------------------------------------- Evolution
+## With EVOLVE_AT cards of a demon's family, that demon type EVOLVES:
+## bigger, golden, and much stronger.
+const EVOLVE_AT := 5
+const EVOLVE_HEALTH := 0.5
+const EVOLVE_DAMAGE := 0.4
+const EVOLVE_SIZE := 1.25
+
+var evolved: bool = false
+
+
+static func is_evolved(boss: Boss, troop_type: String) -> bool:
+	var family: String = WaveManager.FAMILY_FOR_TROOP.get(troop_type, "")
+	return family != "" and boss.tag_count(family) >= EVOLVE_AT
+
+
+func _evolve_if_ready(boss: Boss) -> void:
+	evolved = Minion.is_evolved(boss, minion_type)
+	if not evolved:
+		return
+	max_health *= 1.0 + EVOLVE_HEALTH
+	health = max_health
+	damage *= 1.0 + EVOLVE_DAMAGE
+	explode_damage *= 1.0 + EVOLVE_DAMAGE
+	scale = Vector2.ONE * EVOLVE_SIZE
+	tint = tint * Color(1.15, 1.0, 0.55)
+	modulate = tint
+
+
+# ---------------------------------------------------------------- Wind-up attacks (brutes)
+
+## A normal attack. With attack_windup the demon stops, raises its weapon
+## (the attack animation plays at its real speed) and the hit lands after the wind-up.
+func _start_attack(hero: Unit) -> void:
+	if attack_windup <= 0.0:
+		_attack(hero)
+		return
+	if _windup_left > 0.0:
+		return
+	_attack_cooldown_left = attack_cooldown + attack_windup
+	_windup_left = attack_windup
+	play_attack_animation(attack_windup)
+	var life := _life_id
+	await get_tree().create_timer(attack_windup, false).timeout
+	if life != _life_id or is_dead or not is_instance_valid(hero) or hero.is_dead:
+		return
+	var center := global_position + facing * (body_radius + 0.4) * Arena.PX
+	Effects.spawn_ring(get_parent(), center, 1.3, Color(0.9, 0.6, 0.3, 0.55), 0.25)
+	if is_large:
+		Effects.shake_camera(get_viewport(), 0.1, 0.12)
+	if edge_distance_to(hero) <= attack_range + 0.6:
+		_attack(hero, 1.0, false)

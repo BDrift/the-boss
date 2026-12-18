@@ -33,13 +33,13 @@ func _ready() -> void:
 func open(round_number: int, hero: Hero, boss: Boss) -> void:
 	_boss = boss
 	title_label.text = "Round %d / %d - A new hero arrives" % [round_number, ChampionList.FINAL_ROUND]
-	hero_label.text = _hero_text(hero) + "\n" + _horde_text(round_number)
+	hero_label.text = _hero_text(hero) + "\n" + _horde_text(round_number) + _extras_text()
 	waves.clear()
 	waves_box.hide()
 	mana_label.hide()
 	var hint := get_node_or_null("Center/Panel/VBox/Hint") as Label
 	if hint:
-		hint.text = "The horde attacks him (short in the first rounds, up to a minute later on). Then you jump in and finish him - or click to jump in earlier."
+		hint.text = "The horde attacks him. Walk the sideline with WASD (the horde comes out of the gate nearest to you), give orders with 1-4, then jump in and finish him."
 	start_button.text = "Unleash the horde!"
 	show()
 
@@ -58,7 +58,7 @@ func _horde_text(round_number: int) -> String:
 		parts.append("[color=#%s]%s %d%%[/color]" % [MinionData.INFO[t]["color"].to_html(false), MinionData.INFO[t]["plural"], roundi(weights[t] / total * 100.0)])
 	var text := "[b]Your horde:[/b] " + "   ".join(parts)
 	for t in weights:
-		if MinionData.unlock_round(t) == round_number and round_number > 1:
+		if WaveManager.unlock_round_for(_boss, t) == round_number and round_number > 1:
 			text += "\n[color=#%s][b]NEW DEMON: %s![/b][/color] %s" % [MinionData.INFO[t]["color"].to_html(false), MinionData.INFO[t]["name"], MinionData.INFO[t]["text"]]
 	return text
 
@@ -199,4 +199,20 @@ static func _build_text(boss: Boss) -> String:
 	var text := "[b]Your build:[/b] " + "   ".join(parts)
 	for synergy in boss.synergies:
 		text += "\n[color=#%s]  * %s[/color] - %s" % [SynergyList.family_color(synergy["tag"]).to_html(false), synergy["title"], synergy["text"]]
+	return text
+
+
+## This round's event and the hero's companion (round_extras.gd, companion.gd).
+func _extras_text() -> String:
+	var game = get_parent()
+	var text := ""
+	if not game.active_event.is_empty():
+		var ev: Dictionary = game.active_event
+		text += "\n[b][color=#%s]EVENT: %s[/color][/b]  %s" % [ev["color"].to_html(false), ev["title"], ev["text"]]
+	if game.companion and is_instance_valid(game.companion):
+		text += "\n[b][color=#ffd966]He brings a companion: the %s![/color][/b]  %s Kill him first for +%d blood and +%d rage, and the hero will grieve." % [
+			game.companion.display_name(),
+			"He heals the hero." if game.companion.kind == "priest" else "He shoots your demons.",
+			Companion.KILL_REWARD_BLOOD, Companion.KILL_REWARD_RAGE]
+	text += "\n[color=#ff6655]Blood: %d[/color]" % int(_boss.blood)
 	return text
