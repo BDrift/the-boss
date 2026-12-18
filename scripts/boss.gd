@@ -19,6 +19,8 @@ signal slam_started(center: Vector3, radius: float)
 signal landed
 ## Sent when the rage meter changes (0 - 100).
 signal rage_changed(current: float)
+## Sent once when the rage meter becomes full (the boss may jump in now).
+signal rage_full
 
 @export_group("Movement")
 @export var move_speed: float = 4.0
@@ -43,10 +45,12 @@ signal rage_changed(current: float)
 @export var mana_regen: float = 4.0  # mana per second, only in the boss fight
 
 @export_group("Rage")
-## The rage meter (0 - 100) fills while the hordes fight, and makes the boss
-## stronger when he jumps in. It fills from:
+## The rage meter (0 - 100) fills while the hordes fight. The boss can only
+## jump in when it is FULL, and lands enraged. It fills from:
+## Rage every second while you wait on the sideline (so it always fills up).
+@export var rage_per_second_waiting: float = 1.2
 ## Rage for every 1 % of the hero's health the troops take away.
-@export var rage_per_hero_damage_percent: float = 1.0
+@export var rage_per_hero_damage_percent: float = 0.6
 ## Rage for every troop that dies (they die for you...).
 @export var rage_per_troop_death: float = 0.3
 ## Rage for every brute that dies (on top of rage_per_troop_death).
@@ -167,11 +171,19 @@ func enrage_factor() -> float:
 
 
 ## Adds rage (only while the boss waits outside; the hordes build it up).
+## Upgrades with the stat "rage_gain" make it fill faster.
 func add_rage(amount: float) -> void:
-	if in_arena or amount <= 0.0:
+	if in_arena or amount <= 0.0 or rage >= 100.0:
 		return
-	rage = clampf(rage + amount, 0.0, 100.0)
+	rage = clampf(rage + amount * mult("rage_gain"), 0.0, 100.0)
 	rage_changed.emit(rage)
+	if rage >= 100.0:
+		rage_full.emit()
+
+
+## True when the rage meter is full and the boss may jump in.
+func is_rage_full() -> bool:
+	return rage >= 100.0
 
 
 func _update_enrage(delta: float) -> void:

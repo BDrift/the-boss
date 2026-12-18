@@ -34,6 +34,7 @@ const ALL := [
 	{"id": "fury", "title": "Fury", "text": "Ground slam cooldown -{v}%.", "rarity": "common", "stat": "slam_cooldown", "value": 8, "max": 4},
 	{"id": "long_strides", "title": "Long Strides", "text": "Boss moves {v}% faster.", "rarity": "common", "stat": "boss_speed", "value": 10, "max": 3},
 	{"id": "crushing_landing", "title": "Crushing Landing", "text": "Landing slam damage +{v}%.", "rarity": "common", "stat": "landing_damage", "value": 30, "max": 3},
+	{"id": "seething_rage", "title": "Seething Rage", "text": "Your rage fills {v}% faster.", "rarity": "common", "stat": "rage_gain", "value": 15, "max": 4},
 	{"id": "regeneration", "title": "Regeneration", "text": "Heal {v}% more of your health between rounds.", "rarity": "common", "stat": "round_heal", "value": 10, "max": 3},
 	# ---------------------------------------------------------------- Mana (common)
 	{"id": "war_chest", "title": "War Chest", "text": "+{v} mana to spend every round.", "rarity": "common", "stat": "mana_budget", "value": 20, "max": 6},
@@ -54,7 +55,7 @@ const ALL := [
 	{"id": "unholy_vigor", "title": "Unholy Vigor", "text": "ALL troops get +{v}% health.", "rarity": "rare", "stat": "troop_health", "value": 15, "max": 3},
 	{"id": "bloodlust", "title": "Bloodlust", "text": "ALL troops deal +{v}% damage.", "rarity": "rare", "stat": "troop_damage", "value": 15, "max": 3},
 	{"id": "war_drums", "title": "War Drums", "text": "ALL troops move {v}% faster.", "rarity": "rare", "stat": "troop_speed", "value": 15, "max": 2},
-	{"id": "extra_wave", "title": "Endless Hordes", "text": "+{v} extra wave in the planning menu.", "rarity": "rare", "stat": "wave_count", "value": 1, "max": 2},
+	{"id": "extra_wave", "title": "Endless Hordes", "text": "+{v} free imp packs join your army every round.", "rarity": "rare", "stat": "free_packs", "value": 2, "max": 2},
 	{"id": "imp_swarm", "title": "Imp Swarm", "text": "Each imp pack brings +{v} imps.", "rarity": "rare", "stat": "imp_count", "value": 4, "max": 1},
 	{"id": "brute_lord", "title": "Brute Lord", "text": "Brutes cost {v}% less mana.", "rarity": "rare", "stat": "brute_cost", "value": 25, "max": 1},
 	{"id": "vampiric_slam", "title": "Vampiric Slam", "text": "Your slam heals you for {v}% of its damage.", "rarity": "rare", "stat": "slam_lifesteal", "value": 25, "max": 2},
@@ -88,7 +89,8 @@ const ALL := [
 ##   <troop>_damage   % more damage for one troop type
 ##   troop_health / troop_damage / troop_speed   % for ALL troops
 ##   minion_poison    % stronger minion poison
-##   wave_count       extra waves in the planning menu
+##   free_packs       free imp packs added to your army every round
+##   rage_gain        % faster rage meter
 ##   slam_lifesteal   % of slam damage healed
 ##   imp_explode      damage when an imp dies (explosion)
 ##   brute_slow       % slow on the hero when a brute hits him

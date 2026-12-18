@@ -25,14 +25,18 @@ Open it by importing `2d/project.godot` in Godot. See `2d/README.md`. The 3D pro
 
 Every round has three phases:
 
-1. **Plan your hordes** (the game is paused). You see the hero's health, damage and what he has
-   learned. Spend your mana on troops for up to 3 waves, then press **Release the hordes!**
-   Unspent mana is kept for when you jump in yourself.
-2. **Hordes.** The waves attack the hero one at a time, from four gates around the arena. A new
-   wave comes when the previous one is dead. Press **Space** to send the next wave early.
-   **Left click** on the arena to jump in. The camera follows the hero and the horde around him.
-3. **The boss jumps in** and lands with a big slam. The camera now follows the boss. Waves you had not
-   sent yet charge in with you, and the troops that are still alive **rally** (+25% damage, faster).
+1. **Raise your army** (the game is paused). You see the hero's health, damage and what he has
+   learned. Buy packs of troops with **+** (and sell them back with **-**), then press
+   **Release the hordes!** Unspent mana is kept for when you jump in yourself.
+2. **Hordes (Brotato-style).** Your army streams in from the four gates, pack after pack, spread
+   over about 26 seconds. A red circle on the floor warns where the next pack appears. When your
+   army is used up, the dungeon sends **free imps** until your rage is full. You wait on the
+   sideline: the big **rage meter** at the bottom fills while you wait, when your troops hurt the
+   hero, when they die and when they surround him. Press **Space** to send the next pack now.
+   When the meter is **FULL**, "RAGE FULL! CLICK TO JUMP IN" pulses: **left click** on the arena
+   to jump in there. The camera follows the hero and the horde around him.
+3. **The boss jumps in** enraged and lands with a big slam. The camera now follows the boss. Packs you
+   had not sent yet charge in with you, and the troops still alive **rally** (+25% damage, faster).
    You fight yourself:
 
 | Input | Action |
@@ -74,7 +78,7 @@ hard: the hordes wear him down, and then he is a real fight for the boss.
 
 After each round you pick 1 of 3 upgrade cards. They are **common** (grey), **rare** (blue) or
 **epic** (purple). Percent bonuses add up (+15% twice = +30%). Some unlock spells or special effects
-(exploding imps, crippling brutes, extra waves, second wind...).
+(exploding imps, crippling brutes, free imp packs, faster rage, second wind...).
 
 **All upgrades are in one file: `scripts/upgrade_list.gd`.** Every upgrade is one line. Change
 `"value"` to make it stronger or weaker, `"max"` to change how often it can be picked, or copy a
@@ -84,7 +88,7 @@ line to make a new one. The file explains every field and every stat name.
 
 When the boss dies you earn **souls** (10 per round survived + 3 per counter the hero learned).
 Spend them at **The Dark Altar** in the main menu on permanent perks: more mana, more health,
-starting spells, rerolls of the upgrade cards, an extra card, an extra wave and more.
+starting spells, rerolls of the upgrade cards, an extra card, free imp packs and more.
 **All perks are in `scripts/progression_list.gd`**, written the same way as the upgrades.
 The save file lives in Godot's user folder (`user://progress.cfg`).
 
@@ -118,7 +122,7 @@ scenes/
   hero.tscn                The hero (logic + "Model" child)
   minions/*.tscn           The four troops. Click the root node to tweak health/speed/damage in the Inspector
   ui/planning_screen.tscn  The planning menu at the start of each round
-  ui/hud.tscn              Health bars, mana, round number, summon buttons, wave info
+  ui/hud.tscn              Health bars, mana, round number, summon buttons, big rage meter
   ui/round_screen.tscn     Between-rounds screen: damage breakdown, "the hero learned...", upgrades
   ui/game_over_screen.tscn Game over screen with rounds survived and a Play again button
   ui/pause_menu.tscn       The Esc menu
@@ -140,8 +144,9 @@ tools/
                            assets. WARNING: running it again OVERWRITES scenes/arena.tscn.
 scripts/
   main.gd                  The game manager: the three phases, hero spawning, learning, game over
-  wave_manager.gd          Sends the planned waves into the arena one by one
-  planning_screen.gd       The planning menu (buying troops for the waves)
+  wave_manager.gd          The horde stream: sends your army pack by pack, then free imps
+                           until the rage is full (pacing numbers are in the Inspector)
+  planning_screen.gd       The planning menu (buying troops for your army)
   unit.gd                  Shared base for boss, hero and troops: health, damage, poison, death
   boss.gd                  Player control: jump in, movement, aiming, ground slam, mana, summoning
   minion.gd                Shared troop AI: chase the hero, attack, don't stack on each other
@@ -256,7 +261,7 @@ started with extra arguments, for example from a terminal:
 Godot_v4.8-stable_win64_console.exe --path . -- --autotest --rounds=6 --speed=2 --shots=test_output
 ```
 
-It plans waves, waits for the hordes, jumps in, fights, and picks upgrades. Add `--favor=brute` to buy
+It buys an army, waits until the rage is full, jumps in, fights, and picks upgrades. Add `--favor=brute` to buy
 mostly one troop type, `--passive` to let the boss stand still (tests the game over screen), or
 `--give=fire_rain,fear_roar` to start with some upgrades. The test never changes your save file.
 

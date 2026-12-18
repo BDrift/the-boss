@@ -1,26 +1,26 @@
 extends CanvasLayer
 ## THE PLANNING MENU, shown at the start of every round (the game is paused).
 ## You see the hero (health, damage, what he has learned) and spend your mana
-## on troops for up to 3 waves. Unspent mana is kept for the boss fight.
+## on troops for your army. One card per troop type: "+" buys a pack, "-" sells
+## one back. Unspent mana is kept for the boss fight.
+## Your army then streams into the arena pack after pack (see wave_manager.gd).
 
-## Sent when you press "Release the hordes!". waves = Array of Dictionaries
-## (troop type -> number of packs).
-signal plan_confirmed(waves: Array)
-
-## Number of waves you can plan (upgrades like "Endless Hordes" add more).
-const BASE_WAVE_COUNT := 3
+## Sent when you press "Release the hordes!".
+## army = troop type -> number of packs, e.g. {"imp": 4, "brute": 1}.
+signal plan_confirmed(army: Dictionary)
 
 @onready var title_label: Label = %TitleLabel
 @onready var hero_label: RichTextLabel = %HeroLabel
 @onready var mana_label: Label = %ManaLabel
-@onready var waves_box: HBoxContainer = %WavesBox
+@onready var army_box: HBoxContainer = %ArmyBox
+@onready var army_label: RichTextLabel = %ArmyLabel
 @onready var start_button: Button = %StartButton
 
-var waves: Array = []
-var wave_count: int = BASE_WAVE_COUNT
+## Troop type -> number of packs bought.
+var army: Dictionary = {}
 var _boss: Boss
-var _wave_labels: Array[RichTextLabel] = []
-var _add_buttons: Array = []  # One Array[Button] per wave.
+# One entry per troop type: {"count": Label, "buy": Button, "sell": Button}.
+var _cards: Dictionary = {}
 
 
 func _ready() -> void:
@@ -31,109 +31,120 @@ func _ready() -> void:
 ## Opens the menu for a new round.
 func open(round_number: int, hero: Hero, boss: Boss) -> void:
 	_boss = boss
-	title_label.text = "Round %d - Plan your hordes" % round_number
+	title_label.text = "Round %d - Raise your army" % round_number
 	hero_label.text = _hero_text(hero)
-	wave_count = BASE_WAVE_COUNT + int(boss.bonus("wave_count"))
-	waves.clear()
-	for i in wave_count:
-		waves.append({})
-	_build_wave_columns()
+	army.clear()
+	_build_cards()
 	_refresh()
 	show()
 
 
-## Adds one pack of a troop type to a wave, if there is enough mana.
-func add_to_wave(wave_index: int, troop_type: String) -> bool:
+## Buys one pack of a troop type, if there is enough mana.
+func buy(troop_type: String) -> bool:
 	var cost := _boss.get_minion_cost(troop_type)
 	if _boss.mana < cost:
 		return false
 	_boss.mana -= cost
-	waves[wave_index][troop_type] = waves[wave_index].get(troop_type, 0) + 1
+	army[troop_type] = army.get(troop_type, 0) + 1
 	_refresh()
 	return true
 
 
-## Removes everything from a wave and gives the mana back.
-func clear_wave(wave_index: int) -> void:
-	for troop_type in waves[wave_index]:
-		_boss.mana += _boss.get_minion_cost(troop_type) * waves[wave_index][troop_type]
-	waves[wave_index].clear()
+## Sells one pack back and gives the mana back.
+func sell(troop_type: String) -> bool:
+	if army.get(troop_type, 0) <= 0:
+		return false
+	army[troop_type] -= 1
+	if army[troop_type] == 0:
+		army.erase(troop_type)
+	_boss.mana += _boss.get_minion_cost(troop_type)
 	_refresh()
+	return true
 
 
 func confirm() -> void:
 	if not visible:
 		return
 	hide()
-	plan_confirmed.emit(waves.duplicate(true))
+	plan_confirmed.emit(army.duplicate())
 
 
-func _build_wave_columns() -> void:
-	for child in waves_box.get_children():
+## Total number of troops (not packs) in the army.
+func troop_count() -> int:
+	var total := 0
+	for troop_type in army:
+		total += army[troop_type] * _boss.get_pack_size(troop_type)
+	return total
+
+
+func _build_cards() -> void:
+	for child in army_box.get_children():
 		child.queue_free()
-	_wave_labels.clear()
-	_add_buttons.clear()
-	for i in wave_count:
+	_cards.clear()
+	for troop_type in MinionData.ORDER:
+		var info: Dictionary = MinionData.INFO[troop_type]
 		var panel := PanelContainer.new()
-		panel.custom_minimum_size = Vector2(200 if wave_count > 3 else 250, 0)
+		panel.custom_minimum_size = Vector2(205, 0)
 		var box := VBoxContainer.new()
 		box.add_theme_constant_override("separation", 6)
 		panel.add_child(box)
 		var title := Label.new()
-		title.text = "Wave %d" % (i + 1)
-		title.add_theme_font_size_override("font_size", 22)
+		title.text = info["plural"]
+		title.add_theme_font_size_override("font_size", 24)
+		title.add_theme_color_override("font_color", info["color"])
 		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		box.add_child(title)
-		var contents := RichTextLabel.new()
-		contents.bbcode_enabled = true
-		contents.fit_content = true
-		contents.scroll_active = false
-		contents.custom_minimum_size = Vector2(180, 80)
-		contents.add_theme_font_size_override("normal_font_size", 16)
-		box.add_child(contents)
-		_wave_labels.append(contents)
-		var buttons: Array[Button] = []
-		for troop_type in MinionData.ORDER:
-			var info: Dictionary = MinionData.INFO[troop_type]
-			var button := Button.new()
-			button.focus_mode = Control.FOCUS_NONE
-			button.add_theme_color_override("font_color", info["color"])
-			button.tooltip_text = info["text"]
-			button.pressed.connect(add_to_wave.bind(i, troop_type))
-			box.add_child(button)
-			buttons.append(button)
-		_add_buttons.append(buttons)
-		var clear := Button.new()
-		clear.text = "Clear"
-		clear.focus_mode = Control.FOCUS_NONE
-		clear.pressed.connect(clear_wave.bind(i))
-		box.add_child(clear)
-		waves_box.add_child(panel)
+		var role := Label.new()
+		role.text = info["text"]
+		role.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		role.custom_minimum_size = Vector2(190, 96)
+		role.add_theme_font_size_override("font_size", 13)
+		role.add_theme_color_override("font_color", Color(0.75, 0.72, 0.7))
+		box.add_child(role)
+		var count := Label.new()
+		count.add_theme_font_size_override("font_size", 20)
+		count.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		box.add_child(count)
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 6)
+		var sell_button := Button.new()
+		sell_button.text = " - "
+		sell_button.focus_mode = Control.FOCUS_NONE
+		sell_button.add_theme_font_size_override("font_size", 20)
+		sell_button.pressed.connect(sell.bind(troop_type))
+		row.add_child(sell_button)
+		var buy_button := Button.new()
+		buy_button.focus_mode = Control.FOCUS_NONE
+		buy_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		buy_button.add_theme_font_size_override("font_size", 17)
+		buy_button.add_theme_color_override("font_color", info["color"])
+		buy_button.pressed.connect(buy.bind(troop_type))
+		row.add_child(buy_button)
+		box.add_child(row)
+		army_box.add_child(panel)
+		_cards[troop_type] = {"count": count, "buy": buy_button, "sell": sell_button}
 
 
 func _refresh() -> void:
 	mana_label.text = "Mana left: %d   (unspent mana is kept for when you jump in yourself)" % floori(_boss.mana)
 	_boss.mana_changed.emit(_boss.mana, _boss.max_mana)
-	for i in wave_count:
-		var text := ""
-		for troop_type in MinionData.ORDER:
-			var packs: int = waves[i].get(troop_type, 0)
-			if packs == 0:
-				continue
-			var info: Dictionary = MinionData.INFO[troop_type]
-			var units: int = packs * _boss.get_pack_size(troop_type)
-			text += "[color=#%s]%d x %s[/color]\n" % [info["color"].to_html(false), units, info["plural"] if units > 1 else info["name"]]
-		_wave_labels[i].text = text if text != "" else "[color=#777777](empty)[/color]"
-		for j in MinionData.ORDER.size():
-			var troop_type: String = MinionData.ORDER[j]
-			var info: Dictionary = MinionData.INFO[troop_type]
-			var button: Button = _add_buttons[i][j]
-			var cost := _boss.get_minion_cost(troop_type)
-			var units: int = _boss.get_pack_size(troop_type)
-			button.text = "+ %s%s  (%d)" % ["%d " % units if units > 1 else "", info["plural"] if units > 1 else info["name"], cost]
-			button.disabled = _boss.mana < cost
-	var anything := waves.any(func(w): return not w.is_empty())
-	start_button.text = "Release the hordes!" if anything else "Skip hordes and jump in yourself"
+	var packs_total := 0
+	for troop_type in MinionData.ORDER:
+		var card: Dictionary = _cards[troop_type]
+		var packs: int = army.get(troop_type, 0)
+		packs_total += packs
+		var pack_size := _boss.get_pack_size(troop_type)
+		var cost := _boss.get_minion_cost(troop_type)
+		card["count"].text = "%d packs = %d" % [packs, packs * pack_size] if packs > 0 else "-"
+		card["buy"].text = "+ %d  (%d mana)" % [pack_size, cost]
+		card["buy"].disabled = _boss.mana < cost
+		card["sell"].disabled = packs == 0
+	var text := "[center]Your army: [b]%d troops[/b] in %d packs" % [troop_count(), packs_total]
+	var free_packs := int(_boss.bonus("free_packs"))
+	if free_packs > 0:
+		text += "   [color=#ff8866](+%d free imp packs)[/color]" % free_packs
+	army_label.text = text + "[/center]"
+	start_button.text = "Release the hordes!"
 
 
 func _hero_text(hero: Hero) -> String:

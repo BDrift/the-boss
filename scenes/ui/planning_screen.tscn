@@ -89,7 +89,7 @@ theme_override_font_sizes/font_size = 18
 text = "Mana left"
 horizontal_alignment = 1
 
-[node name="WavesBox" type="HBoxContainer" parent="Center/Panel/VBox"]
+[node name="ArmyBox" type="HBoxContainer" parent="Center/Panel/VBox"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_constants/separation = 14
@@ -99,9 +99,17 @@ alignment = 1
 layout_mode = 2
 theme_override_colors/font_color = Color(0.7, 0.7, 0.75, 1)
 theme_override_font_sizes/font_size = 15
-text = "Imps swarm, Minions guard, Brutes knock the hero around, Gargoyles dive. Space sends the next wave early.\nThe hordes fill your RAGE. Left click to jump in: waiting waves charge with you and the survivors rally."
+text = "Your army streams in from the gates, pack after pack. When it is used up, the dungeon sends free imps.\nWait on the sideline while the hordes fill your RAGE. When it is FULL, click to jump in: packs still waiting charge with you."
 horizontal_alignment = 1
 autowrap_mode = 3
+
+[node name="ArmyLabel" type="RichTextLabel" parent="Center/Panel/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/normal_font_size = 18
+bbcode_enabled = true
+fit_content = true
+scroll_active = false
 
 [node name="StartButton" type="Button" parent="Center/Panel/VBox"]
 unique_name_in_owner = true

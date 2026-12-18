@@ -2,7 +2,7 @@ extends Node
 ## AUTOMATIC TEST - not part of the game.
 ## Only runs when the game is started with extra command line arguments, e.g.
 ##   godot --path . -- --autotest --rounds=6 --shots=test_output --speed=2
-## A simple "bot" plays: it plans waves, waits while the hordes fight, jumps in,
+## A simple "bot" plays: it buys an army, waits until the rage is full, jumps in,
 ## fights with the boss, picks upgrades, takes screenshots and prints a log.
 ## Pressing F5 in Godot never starts this.
 ##
@@ -23,6 +23,9 @@ var _summon_timer := 0.0
 var _hordes_shot_taken := -1
 var _fight_shot_taken := -1
 var _planned_round := -1
+var _hordes_round := -1
+var _hordes_start := 0.0
+var _jump_round := -1
 var _rng := RandomNumberGenerator.new()
 
 
@@ -78,9 +81,8 @@ func _on_planning_visibility() -> void:
 	await get_tree().create_timer(0.3, true, false, true).timeout
 	var plan = _game.planning_screen
 	var favor: String = _args.get("favor", "")
-	# Fill the waves until about 20% of the mana is left for the boss fight.
+	# Buy troops until about 20% of the mana is left for the boss fight.
 	var keep: float = _game.boss.max_mana * 0.2
-	var wave := 0
 	var tries := 0
 	while _game.boss.mana > keep and tries < 50:
 		tries += 1
@@ -89,8 +91,7 @@ func _on_planning_visibility() -> void:
 			type = favor
 		if _game.boss.mana - _game.boss.get_minion_cost(type) < keep * 0.5:
 			continue
-		if plan.add_to_wave(wave, type):
-			wave = (wave + 1) % plan.wave_count
+		plan.buy(type)
 	await take_screenshot("round%d_planning" % _game.round_number)
 	plan.confirm()
 
@@ -98,6 +99,9 @@ func _on_planning_visibility() -> void:
 # ---------------------------------------------------------------- Hordes
 
 func _watch_hordes() -> void:
+	if _hordes_round != _game.round_number:
+		_hordes_round = _game.round_number
+		_hordes_start = _time
 	var hero: Hero = _game.hero
 	if not is_instance_valid(hero) or hero.is_dead:
 		return
@@ -111,10 +115,14 @@ func _watch_hordes() -> void:
 			_hordes_shot_taken = _game.round_number
 			await get_tree().create_timer(1.0).timeout
 			take_screenshot("round%d_hordes" % _game.round_number)
-	# Jump in when all waves are dead, or when the hero is badly hurt.
-	var all_done: bool = not _game.wave_manager.has_more_waves() and get_tree().get_nodes_in_group("minions").is_empty()
-	if all_done or hero.health < hero.max_health * 0.35:
-		print("[autotest] jumping in. Hero health %d / %d" % [hero.health, hero.max_health])
+	# Jump in as soon as the rage meter is full (a screenshot of the
+	# "RAGE FULL" moment first).
+	if _game.boss.is_rage_full() and _jump_round != _game.round_number:
+		_jump_round = _game.round_number
+		var wm: WaveManager = _game.wave_manager
+		print("[autotest] rage full after %.1f s. Hero health %d / %d. Army packs sent %d / %d, free packs %d" % [
+			_time - _hordes_start, hero.health, hero.max_health, wm.packs_sent, wm.total_packs, wm.reinforcements_sent])
+		await take_screenshot("round%d_rage_full" % _game.round_number)
 		_game.jump_in(hero.global_position + Vector3(0, 0, 2.5))
 
 

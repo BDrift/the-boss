@@ -1,9 +1,12 @@
 extends Node3D
 ## THE GAME MANAGER (attached to the root of main.tscn).
 ## Every round has three phases:
-##   1. PLANNING  - the game is paused. You spend mana on troops for 3 waves.
-##   2. HORDES    - the waves attack the hero one at a time. You watch.
-##                  Space = send the next wave early. Left click = jump in.
+##   1. PLANNING  - the game is paused. You spend mana on troops for your army.
+##   2. HORDES    - your army streams in from the gates, pack after pack
+##                  (wave_manager.gd), and the dungeon adds free imps after that.
+##                  You wait on the sideline while your RAGE fills up.
+##                  Space = send the next pack now.
+##                  When rage is FULL: left click = jump in.
 ##   3. BOSS      - the boss jumps into the arena and you fight with WASD/mouse.
 ##                  Leftover mana can still summon troops with 1-4.
 ## Hero dies -> the hero "learns" (counter to your biggest damage source),
@@ -57,6 +60,7 @@ var _boss_health_at_landing: float = 0.0
 func _ready() -> void:
 	boss.died.connect(_on_boss_died)
 	boss.landed.connect(_on_boss_landed)
+	boss.rage_full.connect(_on_rage_full)
 	planning_screen.plan_confirmed.connect(_on_plan_confirmed)
 	round_screen.upgrade_chosen.connect(_on_upgrade_chosen)
 	_base_max_mana = boss.max_mana
@@ -73,7 +77,7 @@ func _ready() -> void:
 
 func _set_phase(new_phase: Phase) -> void:
 	phase = new_phase
-	landing_marker.visible = phase == Phase.HORDES
+	landing_marker.visible = false
 	phase_changed.emit(phase)
 
 
@@ -107,26 +111,32 @@ func start_round(number: int) -> void:
 
 # ---------------------------------------------------------------- 2. Hordes
 
-func _on_plan_confirmed(waves: Array) -> void:
+## army = troop type -> number of packs, e.g. {"imp": 4, "brute": 1}.
+func _on_plan_confirmed(army: Dictionary) -> void:
 	get_tree().paused = false
+	# Free imp packs from upgrades ("Endless Hordes", "Horde Master").
+	var free_packs := int(boss.bonus("free_packs"))
+	if free_packs > 0:
+		army["imp"] = army.get("imp", 0) + free_packs
 	var troop_count := 0
-	for wave in waves:
-		for troop_type in wave:
-			troop_count += wave[troop_type] * boss.get_pack_size(troop_type)
-	print("Waves planned: %s = %d troops (mana left %d)" % [waves, troop_count, boss.mana])
+	for troop_type in army:
+		troop_count += army[troop_type] * boss.get_pack_size(troop_type)
+	print("Army: %s = %d troops (mana left %d)" % [army, troop_count, boss.mana])
 	_set_phase(Phase.HORDES)
 	hero.active = true
-	wave_manager.start(waves, boss)
-	if troop_count == 0:
-		# No troops bought: the boss jumps straight in.
-		jump_in(Vector3(0, 0, 2))
+	wave_manager.start(army, boss)
 
 
 func _process(delta: float) -> void:
 	if phase == Phase.HORDES:
-		landing_marker.global_position = boss.get_mouse_ground_point() if not boss.controlled_by_ai else landing_marker.global_position
-		# Rage: the hero is surrounded by many troops.
+		# The landing marker only shows when you are allowed to jump in.
+		landing_marker.visible = boss.is_rage_full() and not boss.controlled_by_ai
+		if landing_marker.visible:
+			landing_marker.global_position = boss.get_mouse_ground_point()
 		if is_instance_valid(hero) and not hero.is_dead:
+			# Rage: you are waiting on the sideline...
+			boss.add_rage(boss.rage_per_second_waiting * delta)
+			# ...and the hero is surrounded by many troops.
 			var close := 0
 			for minion in get_tree().get_nodes_in_group("minions"):
 				if minion.global_position.distance_to(hero.global_position) < 3.5:
@@ -139,22 +149,37 @@ func _unhandled_input(event: InputEvent) -> void:
 	if phase != Phase.HORDES or boss.controlled_by_ai:
 		return
 	if event.is_action_pressed("send_wave"):
-		wave_manager.send_next_wave()
+		wave_manager.send_next_pack()
 	elif event.is_action_pressed("attack"):
-		jump_in(boss.get_mouse_ground_point())
+		if boss.is_rage_full():
+			jump_in(boss.get_mouse_ground_point())
+		else:
+			hud.flash_rage_not_full()
+
+
+## The rage meter just became full: the boss may jump in now.
+func _on_rage_full() -> void:
+	if phase != Phase.HORDES:
+		return
+	Effects.shake_camera(get_viewport(), 0.35, 0.5)
+	if is_instance_valid(hero):
+		Effects.spawn_text(units, hero.global_position + Vector3(0, 5, 0), "THE BOSS IS FURIOUS!", Color(1, 0.2, 0.1), 80)
 
 
 # ---------------------------------------------------------------- 3. Boss fight
 
+## Only works when the rage meter is full.
 func jump_in(target: Vector3) -> void:
-	if phase != Phase.HORDES:
+	if phase != Phase.HORDES or not boss.is_rage_full():
 		return
-	# Waves that were not sent yet all charge in with the boss.
+	landing_marker.visible = false
+	# Packs that were not sent yet all charge in with the boss.
 	var charged := wave_manager.send_all_remaining()
 	wave_manager.stop()
 	if charged > 0:
 		Effects.spawn_text(units, hero.global_position + Vector3(0, 4, 0), "THE WHOLE HORDE CHARGES!", Color(1, 0.5, 0.2), 64)
-	print("Jumping in with %d rage (%d waiting waves charge in)" % [boss.rage, charged])
+	print("Jumping in with %d rage after %d army packs and %d free packs (%d waiting packs charge in)" % [
+		boss.rage, wave_manager.packs_sent - charged, wave_manager.reinforcements_sent, charged])
 	_set_phase(Phase.BOSS)
 	boss.jump_in(target)
 
@@ -174,6 +199,9 @@ func _on_boss_landed() -> void:
 
 func _on_hero_damaged(amount: float, source: String) -> void:
 	damage_tracker.record(amount, source)
+	# Rage: every 1 % of the hero's health your troops take away.
+	if phase == Phase.HORDES and source != "boss" and is_instance_valid(hero):
+		boss.add_rage(amount / hero.max_health * 100.0 * boss.rage_per_hero_damage_percent)
 
 
 # ---------------------------------------------------------------- Round end
