@@ -1,6 +1,6 @@
-[gd_scene format=3]
+[gd_scene format=3 uid="uid://ch11qlh4lb57n"]
 
-[ext_resource type="Script" path="res://scripts/main_menu.gd" id="1_script"]
+[ext_resource type="Script" uid="uid://5fo3g6pcp70l" path="res://scripts/main_menu.gd" id="1_script"]
 [ext_resource type="PackedScene" path="res://scenes/arena.tscn" id="2_arena"]
 [ext_resource type="PackedScene" path="res://models/trellis/boss.tscn" id="3_boss"]
 
@@ -14,17 +14,14 @@ tonemap_mode = 3
 tonemap_white = 6.0
 ssao_enabled = true
 ssao_radius = 1.5
-ssao_intensity = 2.0
 glow_enabled = true
 glow_intensity = 0.9
 glow_strength = 1.1
 glow_bloom = 0.05
-glow_blend_mode = 1
 glow_hdr_threshold = 0.9
 fog_enabled = true
 fog_mode = 1
 fog_light_color = Color(0.035, 0.015, 0.03, 1)
-fog_light_energy = 1.0
 fog_density = 0.92
 fog_depth_curve = 1.4
 fog_depth_begin = 24.0
@@ -32,7 +29,6 @@ fog_depth_end = 62.0
 adjustment_enabled = true
 adjustment_contrast = 1.08
 adjustment_saturation = 1.12
-
 
 [sub_resource type="LabelSettings" id="title_settings"]
 font_size = 110
@@ -42,38 +38,38 @@ outline_color = Color(0.1, 0.02, 0.02, 1)
 shadow_size = 12
 shadow_color = Color(0, 0, 0, 0.6)
 
-[node name="MainMenu" type="Node3D"]
+[node name="MainMenu" type="Node3D" unique_id=174678584]
 script = ExtResource("1_script")
 
-[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+[node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=1829402317]
 environment = SubResource("env")
 
-[node name="Moonlight" type="DirectionalLight3D" parent="."]
+[node name="Moonlight" type="DirectionalLight3D" parent="." unique_id=110235135]
 transform = Transform3D(0.866, -0.354, 0.354, 0, 0.707, 0.707, -0.5, -0.612, 0.612, 0, 12, 0)
 light_color = Color(0.75, 0.75, 0.95, 1)
 light_energy = 0.9
 shadow_enabled = true
 
-[node name="Arena" parent="." instance=ExtResource("2_arena")]
+[node name="Arena" parent="." unique_id=1172040423 instance=ExtResource("2_arena")]
 
-[node name="BossModel" parent="." instance=ExtResource("3_boss")]
+[node name="BossModel" parent="." unique_id=1098685515 instance=ExtResource("3_boss")]
 transform = Transform3D(1.3, 0, 0, 0, 1.3, 0, 0, 0, 1.3, 0, 0, 0)
 
-[node name="BossLight" type="OmniLight3D" parent="."]
+[node name="BossLight" type="OmniLight3D" parent="." unique_id=2130763651]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 4, 4)
 light_color = Color(1, 0.5, 0.3, 1)
 light_energy = 2.0
 omni_range = 10.0
 
-[node name="CameraPivot" type="Node3D" parent="."]
+[node name="CameraPivot" type="Node3D" parent="." unique_id=1737322276]
 
-[node name="Camera3D" type="Camera3D" parent="CameraPivot"]
+[node name="Camera3D" type="Camera3D" parent="CameraPivot" unique_id=10160907]
 transform = Transform3D(1, 0, 0, 0, 0.866, 0.5, 0, -0.5, 0.866, 0, 8.5, 10.5)
 fov = 55.0
 
-[node name="UI" type="CanvasLayer" parent="."]
+[node name="UI" type="CanvasLayer" parent="." unique_id=1108749808]
 
-[node name="Title" type="Label" parent="UI"]
+[node name="Title" type="Label" parent="UI" unique_id=1233067601]
 anchors_preset = 10
 anchor_right = 1.0
 offset_top = 30.0
@@ -83,7 +79,7 @@ text = "THE BOSS"
 label_settings = SubResource("title_settings")
 horizontal_alignment = 1
 
-[node name="Tagline" type="Label" parent="UI"]
+[node name="Tagline" type="Label" parent="UI" unique_id=966107613]
 anchors_preset = 10
 anchor_right = 1.0
 offset_top = 175.0
@@ -96,7 +92,7 @@ theme_override_font_sizes/font_size = 22
 text = "You are the final boss. The hero remembers everything."
 horizontal_alignment = 1
 
-[node name="MenuBox" type="VBoxContainer" parent="UI"]
+[node name="MenuBox" type="VBoxContainer" parent="UI" unique_id=1834879571]
 unique_name_in_owner = true
 anchors_preset = 4
 anchor_top = 0.5
@@ -108,7 +104,7 @@ offset_bottom = 240.0
 grow_vertical = 2
 theme_override_constants/separation = 12
 
-[node name="PanelCenter" type="CenterContainer" parent="UI"]
+[node name="PanelCenter" type="CenterContainer" parent="UI" unique_id=1738392751]
 unique_name_in_owner = true
 anchors_preset = 15
 anchor_right = 1.0
@@ -118,7 +114,7 @@ grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 
-[node name="RecordLabel" type="Label" parent="UI"]
+[node name="RecordLabel" type="Label" parent="UI" unique_id=1846545281]
 unique_name_in_owner = true
 anchors_preset = 12
 anchor_top = 1.0
