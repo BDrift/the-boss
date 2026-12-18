@@ -1,0 +1,37 @@
+{
+  "source": "res://assets/trellis/animated/minion.glb",
+  "ppm": 80,
+  "directions": 8,
+  "frame_size": [
+    201,
+    198
+  ],
+  "anchor": [
+    100.5,
+    114.97
+  ],
+  "walk_reference_speed": 3.8,
+  "attack_impact_time": 0.45,
+  "hover_height": 0.0,
+  "up_scale": 0.5749,
+  "animations": {
+    "attack": {
+      "file": "attack.webp",
+      "frames": 10,
+      "length": 1.1,
+      "loop": false
+    },
+    "idle": {
+      "file": "idle.webp",
+      "frames": 8,
+      "length": 6.1,
+      "loop": true
+    },
+    "walk": {
+      "file": "walk.webp",
+      "frames": 10,
+      "length": 0.8,
+      "loop": true
+    }
+  }
+}
