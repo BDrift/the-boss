@@ -19,8 +19,8 @@ Open it by importing `2d/project.godot` in Godot. See `2d/README.md`. The 3D pro
 
 ## Menus
 
-- **Main menu** (first screen): Play, Hero's Oath (after your first won run), The Throne Room
-  (spend gold between runs), Settings, Quit.
+- **Main menu** (first screen): the boss stands on the right, the menu is on the left: Play,
+  The Throne Room (spend gold between runs, swear the Hero's Oath), Settings, Quit.
 - **Esc** during the game opens the pause menu (Resume, Settings, Main menu, Quit).
 - **Settings**: volume, fullscreen, screen shake on/off, damage numbers on/off. Saved automatically.
 
@@ -31,6 +31,9 @@ Double-click it in Godot to change it visually; every menu updates. Titles use t
 text uses Alegreya Sans (both free, OFL licence, in `assets/ui/fonts`). The type variations
 **Header** (big titles), **BigButton** (the red main buttons) and **Card** (the cards) are in the
 same theme; pick them in a node's *Theme Type Variation* field.
+The main menu, the Throne Room and Settings use `scripts/ui_style.gd` (gold/bronze colours, fonts,
+thin-framed buttons and panels) and `scripts/ui_icon.gd` (the drawn icons on the Throne Room cards:
+book, drum, crown, coin...). Change a colour in `ui_style.gd` and those screens follow.
 
 Every button in the game grows when you hover it and squashes when you click it. That is done by
 the autoload `scripts/ui_juice.gd` for all buttons at once (give a button the metadata `no_juice`
@@ -130,7 +133,7 @@ Your troops, from weak to strong:
 | **Imp** | Small | **Swarm:** weak and cheap, comes 6 at a time. +12% damage for every imp close by (max double) |
 | **Minion** | Medium | **Guard:** comes 3 at a time, poison claws. Troops near a minion take 25% less damage |
 | **Gargoyle** | Medium, flying | **Diver:** comes 3 at a time. Circles the hero and dives in for 2.5x hits. Hard to hit without a bow |
-| **Brute** | Large | **Bruiser:** huge, slow, tough. The hero must fight it first. Its hits knock him away and stagger him |
+| **Brute** | Large | **Bruiser:** huge, slow, tough. The hero must fight it first. Its hits knock him DOWN. Rare: at most 2 alive in round 1, up to 6 in round 12 (`max_brutes_*` in `data/horde_settings.tres`) |
 
 **Rage.** The red bar under your mana fills while the hordes fight: when your troops hurt the hero, when
 troops die (brutes count extra), and while the hero is surrounded. When you transform, rage makes the landing

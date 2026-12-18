@@ -6,17 +6,18 @@ signal closed
 
 
 func _ready() -> void:
-	custom_minimum_size = Vector2(460, 0)
+	custom_minimum_size = Vector2(480, 0)
+	add_theme_stylebox_override("panel", UiStyle.frame(Color(0.05, 0.032, 0.036, 0.97), UiStyle.BRONZE, 30.0))
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 14)
 	add_child(box)
 
-	var title := Label.new()
-	title.theme_type_variation = &"Header"
-	title.text = "Settings"
-	title.add_theme_font_size_override("font_size", 30)
+	var title := UiStyle.label("Settings", 34, UiStyle.PARCHMENT, UiStyle.title_font(800, 1))
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(title)
+	var line := UiStyle.divider(260, UiStyle.BRONZE)
+	line.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	box.add_child(line)
 
 	var volume_row := HBoxContainer.new()
 	var volume_label := Label.new()
@@ -41,6 +42,7 @@ func _ready() -> void:
 	back.text = "Back"
 	back.custom_minimum_size = Vector2(200, 48)
 	back.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	UiStyle.style_button(back, false, 18)
 	back.pressed.connect(func(): closed.emit())
 	box.add_child(back)
 

@@ -112,9 +112,9 @@ func _watch_hordes() -> void:
 	var wm_log: WaveManager = _game.wave_manager
 	if int(wm_log.time_running / 10.0) > _last_log:
 		_last_log = int(wm_log.time_running / 10.0)
-		print("[autotest]   %ds: hero %d / %d (%s), demons alive %d, rage %d, pooled %d, fps %d, cpu process %.1f ms, physics %.1f ms, draw calls %d" % [
+		print("[autotest]   %ds: hero %d / %d (%s), demons alive %d (brutes %d), rage %d, pooled %d, fps %d, cpu process %.1f ms, physics %.1f ms, draw calls %d" % [
 			int(wm_log.time_running), hero.health, hero.max_health, hero.state,
-			Minion.all_alive(get_tree()).size(), _game.boss.rage, DemonPool.waiting_count(),
+			Minion.all_alive(get_tree()).size(), _game.wave_manager._brutes_alive(), _game.boss.rage, DemonPool.waiting_count(),
 			Engine.get_frames_per_second(), Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0,
 			Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0,
 			Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)])

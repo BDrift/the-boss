@@ -56,6 +56,8 @@ var _mood_left: float = 0.0
 var _round_id: int = 0
 # Demons that are announced (warning ring) but not in the arena yet.
 var _incoming: int = 0
+## Brutes on their way (warning ring shown, not spawned yet).
+var _incoming_brutes: int = 0
 
 
 func start(boss: Boss, round_number: int = 1) -> void:
@@ -66,6 +68,7 @@ func start(boss: Boss, round_number: int = 1) -> void:
 	packs_sent = 0
 	troops_sent = 0
 	_incoming = 0
+	_incoming_brutes = 0
 	_gate_index = randi() % gate_count()
 	_timer = settings.first_pack_delay
 	_next_surge = 0
@@ -191,11 +194,15 @@ func _update_mood(delta: float) -> void:
 
 ## Picks a random demon type. "weight" in minion_data.gd says how often each
 ## one comes; upgrades with the stat "<type>_weight" add percent to it.
+## Brutes are rare tanks: when the brute limit is reached, no more come.
 func pick_troop_type() -> String:
 	var total := 0.0
 	var weights := {}
+	var brutes_full := _brutes_alive() >= settings.max_brutes_in_round(_round_number)
 	for troop_type in MinionData.ORDER:
 		var w: float = MinionData.INFO[troop_type].get("weight", 10) * _boss.mult(troop_type + "_weight")
+		if troop_type == "brute" and brutes_full:
+			w = 0.0
 		weights[troop_type] = w
 		total += w
 	var roll := randf() * total
@@ -206,7 +213,17 @@ func pick_troop_type() -> String:
 	return MinionData.ORDER[0]
 
 
+func _brutes_alive() -> int:
+	var count := _incoming_brutes
+	for minion in Minion.all_alive(get_tree()):
+		if minion.minion_type == "brute":
+			count += 1
+	return count
+
+
 ## Picks a spawn pattern and sends the demons. Returns the pattern's name.
+## Small packs (brutes come 1 at a time) always come as one clump, so a
+## "ring" or "line" pattern never turns one brute into five.
 func _send_pattern(troop_type: String) -> String:
 	var hero := get_tree().get_first_node_in_group("hero") as Node3D
 	var boost := settings.surge_pattern_boost if _mood == "surge" else 1.0
@@ -216,7 +233,7 @@ func _send_pattern(troop_type: String) -> String:
 		"line": settings.pattern_line * boost,
 		"flanks": settings.pattern_flanks * boost,
 	}
-	if hero == null:
+	if hero == null or _boss.get_pack_size(troop_type) < 3:
 		choices = {"clump": 1.0}
 	var total := 0.0
 	for w in choices.values():
@@ -266,11 +283,14 @@ func _send_pattern(troop_type: String) -> String:
 func _send_group(troop_type: String, spot: Vector3, count: int, ring_radius: float) -> void:
 	_spawn_warning(spot, MinionData.INFO[troop_type]["color"], ring_radius)
 	var my_round := _round_id
+	var brutes := count if troop_type == "brute" else 0
 	_incoming += count
+	_incoming_brutes += brutes
 	await get_tree().create_timer(settings.warning_time, false).timeout
 	if my_round != _round_id:
 		return
 	_incoming = maxi(_incoming - count, 0)
+	_incoming_brutes = maxi(_incoming_brutes - brutes, 0)
 	# Skip it if the round ended while the pack was on its way.
 	var hero := get_tree().get_first_node_in_group("hero") as Hero
 	if not running or hero == null or hero.is_dead:

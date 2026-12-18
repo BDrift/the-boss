@@ -34,7 +34,7 @@ const ALL := [
 	# ---------------------------------------------------------------- The mix (which demons come)
 	{"id": "wt_imp_den", "title": "Imp Den", "text": "Imps come {v}% more often.", "rarity": "common", "stat": "imp_weight", "value": 50, "price": 18, "max": 5, "figure": "imp"},
 	{"id": "wt_barracks", "title": "Barracks", "text": "Minions come {v}% more often.", "rarity": "common", "stat": "minion_weight", "value": 50, "price": 18, "max": 5, "figure": "minion"},
-	{"id": "wt_brute_pit", "title": "Brute Pit", "text": "Brutes come {v}% more often.", "rarity": "common", "stat": "brute_weight", "value": 60, "price": 22, "max": 5, "figure": "brute"},
+	{"id": "wt_brute_pit", "title": "Brute Pit", "text": "Brutes come {v}% more often (they stay rare).", "rarity": "common", "stat": "brute_weight", "value": 30, "price": 22, "max": 3, "figure": "brute"},
 	{"id": "wt_roost", "title": "Gargoyle Roost", "text": "Gargoyles come {v}% more often.", "rarity": "common", "stat": "gargoyle_weight", "value": 50, "price": 18, "max": 5, "figure": "gargoyle"},
 	# ---------------------------------------------------------------- The stream
 	{"id": "wt_blood_drums", "title": "Blood Drums", "text": "The horde pours in {v}% faster.", "rarity": "rare", "stat": "spawn_rate", "value": 12, "price": 35, "max": 4},

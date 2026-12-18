@@ -12,6 +12,10 @@ extends Resource
 @export_range(1, 30) var last_round: int = 12
 ## Never more than this many demons at once (keeps the game smooth).
 @export_range(10, 400) var max_alive: int = 140
+## Brutes are big, strong tanks: never more than this many alive at once
+## in round 1, growing to max_brutes_last_round in the last round.
+@export_range(0, 20) var max_brutes_first_round: int = 2
+@export_range(0, 40) var max_brutes_last_round: int = 6
 
 @export_group("Pace")
 ## Seconds between two packs at the start of the horde...
@@ -73,6 +77,11 @@ extends Resource
 
 
 ## How many demons the director keeps alive at least in this round.
+func max_brutes_in_round(round_number: int) -> int:
+	var t := clampf(float(round_number - 1) / maxf(last_round - 1, 1), 0.0, 1.0)
+	return roundi(lerpf(max_brutes_first_round, max_brutes_last_round, t))
+
+
 func min_alive_in_round(round_number: int) -> int:
 	var t := clampf(float(round_number - 1) / maxf(last_round - 1, 1), 0.0, 1.0)
 	return roundi(lerpf(min_alive_first_round, min_alive_last_round, t))
