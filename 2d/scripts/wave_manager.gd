@@ -1,85 +1,145 @@
 class_name WaveManager
 extends Node
-## Sends the planned waves (hordes) into the arena, one after another.
-## A new wave comes when the previous one is dead, or when the player
-## presses Space (send_next_wave()).
+## THE ENDLESS HORDE (Brotato-style chaos).
+## When a round starts, demons pour in through all four gates NON-STOP, more
+## and more of them, for horde_duration seconds. Then the boss jumps in by
+## himself (the player can click to jump in earlier). While the boss fights,
+## the horde keeps coming, just slower.
+##
+## Which demons come is decided by your BUILD: every upgrade card of a family
+## makes its demon show up more often (Swarm -> imps, Poison -> minions,
+## Brute -> brutes, Flyer -> gargoyles). Pacts push it even harder.
+## All the numbers below can be changed in the Inspector (select WaveManager in main.tscn).
 
-## Sent every time a wave enters the arena. index starts at 0.
-signal wave_sent(index: int, total: int)
+## Sent when the horde phase is over and the boss should jump in.
+signal horde_time_up
 
-## Minimum seconds between two waves (so they don't all arrive at once).
-const MIN_TIME_BETWEEN_WAVES := 1.5
+## How long the horde phase lasts before the boss jumps in (seconds).
+@export var horde_duration: float = 60.0
+## Packs per second at the start and at the end of the horde phase (round 1).
+@export var packs_per_second_start: float = 0.7
+@export var packs_per_second_end: float = 2.2
+## Every round after the first, the horde comes this much faster (0.12 = +12 %).
+@export var rate_per_round: float = 0.12
+## While the boss fights, the horde keeps coming at this fraction of the speed.
+@export var boss_phase_rate: float = 0.35
+## Every round after the first, the demons of the horde get this much more health and damage.
+@export var troop_power_per_round: float = 0.12
+## Never more troops than this alive at once (keeps the game smooth).
+@export var max_alive: int = 130
 
-## Each wave is a Dictionary: troop type -> number of packs, e.g. {"imp": 2, "brute": 1}.
-var waves: Array = []
-var next_wave_index: int = 0
+## Base share of each demon in the horde (bigger = more often).
+const BASE_WEIGHT := {"imp": 40.0, "minion": 25.0, "gargoyle": 20.0, "brute": 15.0}
+## Which upgrade family (tag) makes which demon come more often.
+const FAMILY_FOR_TROOP := {"imp": "swarm", "minion": "poison", "gargoyle": "flyer", "brute": "brute"}
+## Each card of a demon's family: +35 % share for that demon.
+const WEIGHT_PER_CARD := 0.35
+
 var running: bool = false
+var boss_phase: bool = false
+## Seconds left before the boss jumps in.
+var time_left: float = 0.0
+var round_number: int = 1
+var spawned_total: int = 0
 
 var _boss: Boss
-var _time_since_last_wave: float = 0.0
+var _elapsed: float = 0.0
+var _spawn_budget: float = 0.0
 
 
-func start(planned_waves: Array, boss: Boss) -> void:
+func start(boss: Boss, round_num: int) -> void:
 	_boss = boss
-	# Skip empty waves.
-	waves = planned_waves.filter(func(w): return _pack_count(w) > 0)
-	next_wave_index = 0
+	round_number = round_num
 	running = true
-	_time_since_last_wave = 0.0
-	if has_more_waves():
-		send_next_wave()
+	boss_phase = false
+	_elapsed = 0.0
+	_spawn_budget = 1.5  # A few packs right away.
+	spawned_total = 0
+	time_left = get_duration()
 
 
 func stop() -> void:
 	running = false
 
 
-func has_more_waves() -> bool:
-	return next_wave_index < waves.size()
+## The boss has jumped in: the horde keeps coming, slower.
+func enter_boss_phase() -> void:
+	boss_phase = true
+	time_left = 0.0
 
 
-func send_next_wave() -> void:
-	if not running or not has_more_waves():
-		return
-	var wave: Dictionary = waves[next_wave_index]
-	# Packs are spread over the gates (Arena.GATES), starting at a random one,
-	# so the hero gets attacked from several sides at once.
-	var gate_index := randi() % Arena.GATES.size()
-	for troop_type in wave:
-		for pack in wave[troop_type]:
-			var gate: Vector2 = Arena.GATES[gate_index % Arena.GATES.size()]
-			gate_index += 1
-			# Move the pack a little into the arena so it doesn't start inside the wall (meters).
-			var inward := -gate.normalized() * 1.5
-			var spot := gate + inward + Vector2(randf_range(-1.5, 1.5), randf_range(-1.5, 1.5))
-			_boss.spawn_troops(troop_type, Arena.to_px(spot))
-	next_wave_index += 1
-	_time_since_last_wave = 0.0
-	wave_sent.emit(next_wave_index - 1, waves.size())
+func get_duration() -> float:
+	return horde_duration + (_boss.bonus("horde_duration") if _boss else 0.0)
 
 
-## Sends every wave that is still waiting, all at once (used when the boss
-## jumps in: the whole army charges with him).
-func send_all_remaining() -> int:
-	var sent := 0
-	while running and has_more_waves():
-		send_next_wave()
-		sent += 1
-	return sent
+## How hard the horde comes, from upgrades (Endless Hordes, Cheap Labor, War Chest...).
+func get_intensity() -> float:
+	var bonus := _boss.bonus("horde_rate") + _boss.bonus("troop_cost") + _boss.bonus("mana_budget") / 4.0
+	return maxf(1.0 + bonus / 100.0, 0.3) * (1.0 + rate_per_round * (round_number - 1))
+
+
+## Packs per second right now.
+func get_rate() -> float:
+	var t := clampf(_elapsed / maxf(get_duration(), 1.0), 0.0, 1.0)
+	var rate := lerpf(packs_per_second_start, packs_per_second_end, t) * get_intensity()
+	return rate * boss_phase_rate if boss_phase else rate
+
+
+## The share of each demon type, from the build.
+func get_weights() -> Dictionary:
+	var weights := {}
+	for troop_type in BASE_WEIGHT:
+		var w: float = BASE_WEIGHT[troop_type]
+		w *= 1.0 + WEIGHT_PER_CARD * _boss.tag_count(FAMILY_FOR_TROOP[troop_type])
+		# "Cheaper" demons come more often, "more expensive" ones (pact drawbacks) less.
+		w *= maxf(1.0 + _boss.bonus(troop_type + "_cost") / 100.0, 0.15)
+		weights[troop_type] = w
+	return weights
 
 
 func _process(delta: float) -> void:
-	if not running:
+	if not running or _boss == null:
 		return
-	_time_since_last_wave += delta
-	# The current wave is dead: send the next one automatically.
-	if has_more_waves() and _time_since_last_wave > MIN_TIME_BETWEEN_WAVES \
-			and get_tree().get_nodes_in_group("minions").is_empty():
-		send_next_wave()
+	_elapsed += delta
+	if not boss_phase:
+		time_left = maxf(get_duration() - _elapsed, 0.0)
+		if time_left <= 0.0:
+			horde_time_up.emit()
+	_spawn_budget += get_rate() * delta
+	while _spawn_budget >= 1.0:
+		_spawn_budget -= 1.0
+		if get_tree().get_nodes_in_group("minions").size() >= max_alive:
+			_spawn_budget = 0.0
+			break
+		_spawn_pack(_pick_type())
 
 
-func _pack_count(wave: Dictionary) -> int:
-	var total := 0
-	for troop_type in wave:
-		total += wave[troop_type]
-	return total
+func _pick_type() -> String:
+	var weights := get_weights()
+	var total := 0.0
+	for troop_type in weights:
+		total += weights[troop_type]
+	var roll := randf() * total
+	for troop_type in weights:
+		roll -= weights[troop_type]
+		if roll <= 0.0:
+			return troop_type
+	return "imp"
+
+
+func _spawn_pack(troop_type: String) -> void:
+	var gate: Vector2 = Arena.GATES[randi() % Arena.GATES.size()]
+	# Move the pack a little into the arena so it doesn't start inside the wall (meters).
+	var inward := -gate.normalized() * 1.5
+	var spot := gate + inward + Vector2(randf_range(-1.5, 1.5), randf_range(-1.5, 1.5))
+	var spawned := _boss.spawn_troops(troop_type, Arena.to_px(spot))
+	spawned_total += spawned.size()
+	var power := 1.0 + troop_power_per_round * (round_number - 1)
+	for minion in spawned:
+		minion.max_health *= power
+		minion.health = minion.max_health
+		minion.damage *= power
+		minion.poison_dps *= power
+	if boss_phase:
+		for minion in spawned:
+			(minion as Minion).rally(_boss.rally_damage_bonus * _boss.mult("rally_bonus"), _boss.rally_speed_bonus)

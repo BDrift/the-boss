@@ -7,6 +7,15 @@ class_name HeroCounters
 ## Counters stack: once learned, they stay for the rest of the game.
 ## Learning the same counter again makes it one level stronger.
 
+## The hero carries at most this many counters. Learning a new one makes him
+## DROP the oldest, so switching tactics pays off and he never "runs out".
+const MAX_CARRIED := 3
+## A counter never goes above this level (learning it again then makes him a Veteran).
+const MAX_LEVEL := 3
+## He only learns a counter when one source did at least this share of the damage.
+## Spread your damage out and he just gets a bit tougher instead (Veteran, see hero.gd).
+const LEARN_SHARE := 0.25
+
 ## Which counter the hero gets for each damage source.
 const COUNTER_FOR_SOURCE := {
 	"imp": "holy_sword",

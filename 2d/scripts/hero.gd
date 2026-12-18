@@ -10,7 +10,7 @@ extends Unit
 ## Distances and speeds are in meters.
 
 @export_group("Base stats (round 1)")
-@export var base_health: float = 650.0
+@export var base_health: float = 6500.0
 @export var base_damage: float = 16.0
 @export var move_speed: float = 5.5
 @export var attack_range: float = 0.9
@@ -19,8 +19,10 @@ extends Unit
 @export var cleave_half_angle: float = 75.0
 @export var cleave_reach: float = 1.6
 @export var cleave_damage_fraction: float = 0.75
+## The hero mows down the horde: his hits do this many times more damage to demons (not to the boss).
+@export var damage_vs_troops: float = 2.5
 @export_group("Scaling per round")
-@export var health_per_round: float = 130.0
+@export var health_per_round: float = 600.0
 @export var damage_per_round: float = 2.5
 @export_group("Dodging")
 @export var dodge_speed: float = 13.0
@@ -28,6 +30,14 @@ extends Unit
 @export var dodge_cooldown: float = 2.0
 
 var counters: Dictionary = {}
+## Champion traits (see champion_list.gd).
+var traits: Array = []
+var regen_per_second: float = 0.0
+## Juggernaut: no stagger, no knockback.
+var unstoppable: bool = false
+
+## How much tougher (health and damage) each "veteran" level makes the hero.
+const VETERAN_BONUS := 0.08
 var damage: float = 11.0
 var dodge_chance: float = 0.3
 var round_number: int = 1
@@ -53,15 +63,37 @@ func _ready() -> void:
 	collision_mask = 2
 
 
-func setup(round_num: int, learned_counters: Dictionary) -> void:
+## "veteran" = how many times the hero only got tougher (no clear counter).
+## "traits" = champion traits (see champion_list.gd).
+func setup(round_num: int, learned_counters: Dictionary, veteran: int = 0, hero_traits: Array = []) -> void:
 	round_number = round_num
-	max_health = base_health + health_per_round * (round_num - 1)
+	traits = hero_traits.duplicate()
+	var health_mult := 1.0 + VETERAN_BONUS * veteran
+	var damage_mult := 1.0 + VETERAN_BONUS * veteran
+	for t in traits:
+		var info: Dictionary = ChampionList.TRAITS[t]
+		health_mult += info.get("health", 0.0)
+		damage_mult += info.get("damage", 0.0)
+		move_speed *= 1.0 + info.get("speed", 0.0)
+		attack_cooldown /= 1.0 + info.get("attack_speed", 0.0)
+		cleave_half_angle = minf(cleave_half_angle * (1.0 + info.get("cleave", 0.0)), 170.0)
+		cleave_reach *= 1.0 + info.get("cleave", 0.0) * 0.5
+		regen_per_second += info.get("regen", 0.0)
+		unstoppable = unstoppable or info.get("unstoppable", false)
+	if round_num >= ChampionList.FINAL_ROUND:
+		health_mult += ChampionList.FINAL_HERO_HEALTH
+	max_health = (base_health + health_per_round * (round_num - 1)) * health_mult
 	health = max_health
-	damage = base_damage + damage_per_round * (round_num - 1)
-	dodge_chance = minf(0.3 + 0.04 * (round_num - 1), 0.6)
+	damage = (base_damage + damage_per_round * (round_num - 1)) * damage_mult
+	dodge_chance = minf(0.3 + 0.03 * (round_num - 1), 0.55)
+	for t in traits:
+		dodge_chance = minf(dodge_chance + ChampionList.TRAITS[t].get("dodge", 0.0), 0.7)
 	counters = learned_counters.duplicate()
 	if model and model.has_method("set_gear"):
 		model.set_gear(counters)
+	if not traits.is_empty():
+		scale = Vector2.ONE * (1.35 if round_num >= ChampionList.FINAL_ROUND else 1.2)
+		modulate = Color(1.15, 1.05, 0.8)
 	var boss := _get_boss()
 	if boss:
 		boss.slam_started.connect(_on_boss_slam_started)
@@ -80,6 +112,8 @@ func _physics_process(delta: float) -> void:
 	if is_dead:
 		return
 	_time += delta
+	if regen_per_second > 0.0 and active:
+		heal(max_health * regen_per_second * delta)
 	update_status_effects(delta)
 	if not active:
 		return
@@ -190,6 +224,8 @@ func _melee_attack(target: Unit) -> void:
 
 func _sword_damage_against(target: Unit) -> float:
 	var dmg := damage
+	if target is Minion:
+		dmg *= damage_vs_troops
 	if target.is_large and target is Minion and has_counter("hammer"):
 		dmg *= 1.5 + 0.5 * counter_level("hammer")
 	if target.is_flying and not has_counter("bow"):
@@ -214,7 +250,7 @@ func _try_spin_attack() -> void:
 		return
 	_spin_cooldown_left = 4.0 / (1.0 + 0.25 * (level - 1))
 	for unit in victims:
-		unit.take_damage(damage * (0.8 + 0.3 * (level - 1)), "hero")
+		unit.take_damage(damage * (0.8 + 0.3 * (level - 1)) * (damage_vs_troops if unit is Minion else 1.0), "hero")
 		if unit is Minion and not unit.is_large:
 			unit.apply_knockback((unit.global_position - global_position).normalized() * 9.0)
 	Effects.spawn_ring(get_parent(), global_position, radius, Color(1, 0.95, 0.4, 0.6), 0.35)
@@ -240,10 +276,17 @@ func _try_shoot_bow() -> void:
 	if best == null:
 		return
 	_bow_cooldown_left = 1.2 / (1.0 + 0.3 * (level - 1))
-	Arrow.shoot(get_parent(), global_position + Vector2(0, -1.0 * Arena.PX), best, damage * (1.3 + 0.4 * (level - 1)))
+	Arrow.shoot(get_parent(), global_position + Vector2(0, -1.0 * Arena.PX), best, damage * damage_vs_troops * (1.3 + 0.4 * (level - 1)))
 
 
 func _modify_incoming_damage(amount: float, source: String, is_poison: bool) -> float:
+	# Synergies: a poisoned (Pestilence) or staggered (Wrecking Crew) hero takes more damage.
+	var the_boss := _get_boss()
+	if the_boss and not is_poison:
+		if is_poisoned():
+			amount *= the_boss.mult("poisoned_vuln")
+		if is_staggered():
+			amount *= the_boss.mult("stagger_vuln")
 	if is_poison and has_counter("antidote"):
 		amount *= 0.25 / counter_level("antidote")
 	if source == "boss" and has_counter("shield"):
@@ -268,6 +311,8 @@ func fear(from: Vector2, duration: float) -> void:
 
 ## Stops the hero from moving and attacking for "duration" seconds (brute hits).
 func stagger(duration: float) -> void:
+	if unstoppable:
+		return
 	if _stagger_left <= 0.0:
 		Effects.spawn_text(get_parent(), global_position + Vector2(0, -2.3 * Arena.PX), "staggered", Color(1, 0.7, 0.3), 36)
 	_stagger_left = maxf(_stagger_left, duration)
@@ -302,3 +347,13 @@ func _on_death() -> void:
 	tween.tween_interval(0.8)
 	tween.tween_property(self, "scale", Vector2(0.01, 0.01), 0.3)
 	tween.tween_callback(queue_free)
+
+
+## Juggernaut champions can't be pushed away.
+func apply_knockback(push: Vector2) -> void:
+	if not unstoppable:
+		super(push)
+
+
+func is_staggered() -> bool:
+	return _stagger_left > 0.0

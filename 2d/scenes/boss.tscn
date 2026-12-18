@@ -7,12 +7,12 @@
 motion_mode = 1
 script = ExtResource("1_script")
 move_speed = 4.0
-slam_damage = 40.0
+slam_damage = 90.0
 slam_radius = 3.3
 slam_reach = 2.2
 slam_cooldown = 1.6
 slam_windup = 0.35
-landing_damage = 50.0
+landing_damage = 120.0
 landing_radius = 4.0
 max_mana = 150.0
 mana_regen = 4.0

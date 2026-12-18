@@ -55,6 +55,8 @@ extends Unit
 ## How far from the hero it circles while waiting for the next dive.
 @export var circle_distance: float = 4.5
 
+## True for an imp that already rose again once (Brood synergy).
+var reborn: bool = false
 ## True after the boss has jumped in: surviving troops fight harder (see rally()).
 var rallied: bool = false
 
@@ -82,6 +84,14 @@ func apply_boss_bonuses(boss: Boss) -> void:
 	damage *= 1.0 + (boss.bonus("troop_damage") + boss.bonus(minion_type + "_damage")) / 100.0
 	move_speed *= boss.mult("troop_speed")
 	poison_dps *= boss.mult("minion_poison")
+	# Poison from upgrades and pacts (Toxic Bite: imps, Plague Lord: everyone).
+	var extra_poison := boss.bonus("troop_poison") + (boss.bonus("imp_poison") if minion_type == "imp" else 0.0)
+	if extra_poison > 0.0:
+		poison_dps += extra_poison
+		poison_duration = maxf(poison_duration, 3.0)
+	swarm_bonus_max *= boss.mult("swarm_cap")
+	if dive_cooldown > 0.0:
+		dive_cooldown *= maxf(1.0 - boss.bonus("dive_haste") / 100.0, 0.3)
 
 
 ## Called when the boss lands: the troops that are still alive cheer and fight harder.
@@ -124,7 +134,7 @@ func _attack(hero: Unit, damage_mult: float = 1.0) -> void:
 	_attack_cooldown_left = attack_cooldown
 	hero.take_damage(damage * damage_mult * _swarm_multiplier(), minion_type)
 	if poison_dps > 0.0:
-		hero.apply_poison(poison_dps, poison_duration, minion_type)
+		hero.apply_poison(poison_dps, poison_duration, minion_type, 1 + int(_boss.bonus("poison_stacks")) if _boss else 1)
 	# Crippling Blows upgrade: brute hits slow the hero.
 	if minion_type == "brute" and _boss and _boss.bonus("brute_slow") > 0.0:
 		hero.apply_slow(_boss.bonus("brute_slow") / 100.0, 2.0)
@@ -159,6 +169,10 @@ func _diver_movement(hero: Unit) -> Vector2:
 		# Diving: fast, straight at the hero. Hit him, then fly back up.
 		if edge_distance_to(hero) <= attack_range + 0.2:
 			_attack(hero, dive_damage_mult)
+			if _boss and _boss.bonus("dive_slow") > 0.0:
+				hero.apply_slow(_boss.bonus("dive_slow") / 100.0, 1.5)
+			if _boss and _boss.bonus("dive_stun") > 0.0 and hero is Hero:
+				(hero as Hero).stagger(_boss.bonus("dive_stun"))
 			_dive_cooldown_left = dive_cooldown
 			apply_knockback(-dir * 8.0)
 			return Vector2.ZERO
@@ -171,6 +185,8 @@ func _diver_movement(hero: Unit) -> Vector2:
 
 ## Guard role: troops close to a living guard take less damage.
 func _modify_incoming_damage(amount: float, _source: String, _is_poison: bool) -> float:
+	if is_large and _boss and _boss.bonus("brute_armor") > 0.0:
+		amount *= maxf(1.0 - _boss.bonus("brute_armor") / 100.0, 0.2)
 	for other in get_tree().get_nodes_in_group("minions"):
 		var guard := other as Minion
 		if guard == self or guard.is_dead or guard.guard_radius <= 0.0:
@@ -208,4 +224,13 @@ func _on_death() -> void:
 		var hero := get_tree().get_first_node_in_group("hero") as Unit
 		if hero and not hero.is_dead and Arena.meters(global_position, hero.global_position) < 2.0 + hero.body_radius:
 			hero.take_damage(_boss.bonus("imp_explode"), "imp")
+	# Brood synergy: a dying imp may rise again (only once).
+	if minion_type == "imp" and _boss and not reborn and randf() * 100.0 < _boss.bonus("imp_rebirth"):
+		var pos := global_position
+		var boss := _boss
+		boss.get_tree().create_timer(0.5, false).timeout.connect(func():
+			if is_instance_valid(boss) and not boss.is_dead and not boss.get_tree().get_nodes_in_group("hero").is_empty():
+				var imp := boss.spawn_one("imp", pos)
+				imp.reborn = true
+				Effects.spawn_ring(imp.get_parent(), pos, 0.8, Color(1, 0.3, 0.2, 0.7), 0.4))
 	super()

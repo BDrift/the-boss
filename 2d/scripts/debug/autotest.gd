@@ -2,14 +2,14 @@ extends Node
 ## AUTOMATIC TEST - not part of the game.
 ## Only runs when the game is started with extra command line arguments, e.g.
 ##   godot --path . -- --autotest --rounds=6 --shots=test_output --speed=2
-## A simple "bot" plays: it plans waves, waits while the hordes fight, jumps in,
+## A simple "bot" plays: it unleashes the horde, waits, jumps in,
 ## fights with the boss, picks upgrades, takes screenshots and prints a log.
 ## Pressing F5 in Godot never starts this.
 ##
 ## Options:
 ##   --rounds=N     stop after N rounds have been won
 ##   --passive      the boss does nothing after jumping in (to test game over)
-##   --favor=TYPE   buy mostly this troop type (imp/minion/brute/gargoyle)
+##   --favor=TAG    pick upgrades of this family when offered (swarm, poison, brute, flyer, boss...)
 ##   --speed=X      run the game X times faster
 ##   --shots=DIR    folder (inside the project) for screenshots
 ##   --quit_after=S quit after S seconds
@@ -76,23 +76,8 @@ func _on_planning_visibility() -> void:
 		return
 	_planned_round = _game.round_number
 	await get_tree().create_timer(0.3, true, false, true).timeout
-	var plan = _game.planning_screen
-	var favor: String = _args.get("favor", "")
-	# Fill the waves until about 20% of the mana is left for the boss fight.
-	var keep: float = _game.boss.max_mana * 0.2
-	var wave := 0
-	var tries := 0
-	while _game.boss.mana > keep and tries < 50:
-		tries += 1
-		var type: String = MinionData.ORDER[_rng.randi_range(0, 3)]
-		if favor != "" and _rng.randf() < 0.75:
-			type = favor
-		if _game.boss.mana - _game.boss.get_minion_cost(type) < keep * 0.5:
-			continue
-		if plan.add_to_wave(wave, type):
-			wave = (wave + 1) % plan.wave_count
 	await take_screenshot("round%d_planning" % _game.round_number)
-	plan.confirm()
+	_game.planning_screen.confirm()
 
 
 # ---------------------------------------------------------------- Hordes
@@ -111,10 +96,10 @@ func _watch_hordes() -> void:
 			_hordes_shot_taken = _game.round_number
 			await get_tree().create_timer(1.0).timeout
 			take_screenshot("round%d_hordes" % _game.round_number)
-	# Jump in when all waves are dead, or when the hero is badly hurt.
-	var all_done: bool = not _game.wave_manager.has_more_waves() and get_tree().get_nodes_in_group("minions").is_empty()
-	if all_done or hero.health < hero.max_health * 0.35:
-		print("[autotest] jumping in. Hero health %d / %d" % [hero.health, hero.max_health])
+	# The game jumps in by itself when the horde time is up. Jump in early if the hero is almost dead.
+
+	if hero.health < hero.max_health * 0.15:
+		print("[autotest] jumping in early (hero almost dead). Hero health %d / %d" % [hero.health, hero.max_health])
 		_game.jump_in(hero.global_position + Vector2(0, 2.5 * Arena.PX))
 
 
@@ -159,9 +144,12 @@ func _on_round_screen_visibility() -> void:
 		print("[autotest] PASSED: won %d rounds. Counters: %s" % [round_number, _game.hero_counters])
 		get_tree().quit()
 		return
-	# Prefer spells and rare upgrades so the test covers them.
+	# Prefer the favored family, then rare cards, so the test covers synergies and spells.
 	var choice: Dictionary = _game.round_screen.current_choices[0]
 	for c in _game.round_screen.current_choices:
+		if c.get("tag", "") == _args.get("favor", "-"):
+			choice = c
+			break
 		if c["rarity"] != "common":
 			choice = c
 	print("[autotest] picking upgrade ", choice["title"])

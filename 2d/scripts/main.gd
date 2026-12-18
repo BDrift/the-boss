@@ -1,12 +1,12 @@
 extends Node2D
 ## THE GAME MANAGER (attached to the root of main.tscn).
 ## Every round has three phases:
-##   1. PLANNING  - the game is paused. You spend mana on troops for 3 waves.
-##   2. HORDES    - the waves attack the hero one at a time. You watch.
-##                  Space = send the next wave early. Left click = jump in
-##                  (all waiting waves charge in with you).
-##   3. BOSS      - the boss jumps into the arena and you fight with WASD/mouse.
-##                  Leftover mana can still summon troops with 1-4.
+##   1. PLANNING  - the game is paused. You see the hero and your build.
+##   2. HORDES    - an endless horde of demons attacks the hero (wave_manager.gd),
+##                  more and more of them. Left click = the boss jumps in early.
+##                  After about a minute the boss jumps in by himself.
+##   3. BOSS      - the boss fights with WASD/mouse. The horde keeps coming, slower.
+##                  Mana summons extra troops with 1-4.
 ## Hero dies -> the hero "learns" (counter to your biggest damage source),
 ##              you pick 1 of 3 upgrades, the next round starts.
 ## Boss dies -> game over screen with the number of rounds survived.
@@ -20,8 +20,8 @@ const HERO_SCENE := preload("res://scenes/hero.tscn")
 
 ## Fraction of the boss's max health restored between rounds.
 @export var heal_between_rounds: float = 0.3
-## Extra mana to spend for every round after the first.
-@export var mana_per_round: float = 45.0
+## Extra mana for the boss fight (summons with 1-4) for every round after the first.
+@export var mana_per_round: float = 15.0
 ## War spoils: bonus mana next round for how much of the hero's health your
 ## TROOPS took away (not the boss). All of it = this much mana.
 @export var war_spoils_max: float = 30.0
@@ -35,6 +35,12 @@ var is_game_over: bool = false
 var rerolls_left: int = 0
 ## Bonus mana for the next round (war spoils).
 var spoils_next_round: float = 0.0
+## How many times the hero only got tougher instead of learning a counter.
+var hero_veteran: int = 0
+## Champion traits used so far this run (so the next champion is different).
+var used_traits: Array = []
+## True once the hero of the final round is beaten.
+var run_won: bool = false
 
 @onready var units: Node2D = $Units
 @onready var boss: Boss = $Units/Boss
@@ -54,6 +60,7 @@ func _ready() -> void:
 	boss.landed.connect(_on_boss_landed)
 	planning_screen.plan_confirmed.connect(_on_plan_confirmed)
 	round_screen.upgrade_chosen.connect(_on_upgrade_chosen)
+	wave_manager.horde_time_up.connect(_on_horde_time_up)
 	_base_max_mana = boss.max_mana
 	Progress.apply_perks(boss)
 	rerolls_left = int(boss.bonus("rerolls"))
@@ -77,7 +84,7 @@ func start_round(number: int) -> void:
 	damage_tracker.reset()
 	boss.leave_arena()
 	# The mana budget grows every round. Upgrades ("War Chest") and war spoils add to it.
-	boss.max_mana = _base_max_mana + mana_per_round * (number - 1) + boss.bonus("mana_budget") + spoils_next_round
+	boss.max_mana = roundf((_base_max_mana + mana_per_round * (number - 1) + boss.bonus("mana_budget")) * maxf(boss.mult("mana_budget_pct"), 0.3) + spoils_next_round)
 	boss.mana = boss.max_mana
 	spoils_next_round = 0.0
 
@@ -85,13 +92,15 @@ func start_round(number: int) -> void:
 	units.add_child(hero)
 	hero.global_position = Arena.hero_door()
 	hero.face_towards(Vector2.ZERO)
-	hero.setup(round_number, hero_counters)
+	var traits := ChampionList.pick_traits(round_number, used_traits)
+	used_traits.append_array(traits)
+	hero.setup(round_number, hero_counters, hero_veteran, traits)
 	camera.snap()
 	hero.damaged.connect(_on_hero_damaged)
 	hero.died.connect(_on_hero_died)
 	round_started.emit(round_number, hero)
-	print("Round %d: hero has %d health, %.1f damage, counters %s" % [
-		round_number, hero.max_health, hero.damage, hero_counters])
+	print("Round %d: %s has %d health, %.1f damage, veteran %d, traits %s, counters %s" % [
+		round_number, ChampionList.hero_title(round_number, traits), hero.max_health, hero.damage, hero_veteran, traits, hero_counters])
 
 	_set_phase(Phase.PLANNING)
 	get_tree().paused = true
@@ -100,18 +109,22 @@ func start_round(number: int) -> void:
 
 # ---------------------------------------------------------------- 2. Hordes
 
-func _on_plan_confirmed(waves: Array) -> void:
+func _on_plan_confirmed(_waves: Array) -> void:
 	get_tree().paused = false
-	var troop_count := 0
-	for wave in waves:
-		for troop_type in wave:
-			troop_count += wave[troop_type] * boss.get_pack_size(troop_type)
-	print("Waves planned: %s = %d troops (mana left %d)" % [waves, troop_count, boss.mana])
 	_set_phase(Phase.HORDES)
 	hero.active = true
-	wave_manager.start(waves, boss)
-	if not wave_manager.has_more_waves():
-		jump_in(Vector2(0, 2) * Arena.PX)
+	wave_manager.start(boss, round_number)
+	print("The horde is unleashed (weights %s, intensity %.2f)" % [wave_manager.get_weights(), wave_manager.get_intensity()])
+
+
+## The horde had its time: the boss jumps in by himself, next to the hero.
+func _on_horde_time_up() -> void:
+	if phase != Phase.HORDES or not is_instance_valid(hero):
+		return
+	var target := hero.global_position + Vector2(0, 2.5 * Arena.PX)
+	if not boss.controlled_by_ai:
+		target = boss.get_mouse_ground_point()
+	jump_in(target)
 
 
 func _process(delta: float) -> void:
@@ -131,24 +144,19 @@ func _process(delta: float) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if phase != Phase.HORDES or boss.controlled_by_ai:
 		return
-	if event.is_action_pressed("send_wave"):
-		wave_manager.send_next_wave()
-	elif event.is_action_pressed("attack"):
+	if event.is_action_pressed("attack"):
 		jump_in(boss.get_mouse_ground_point())
 
 
 # ---------------------------------------------------------------- 3. Boss fight
 
-## The boss jumps in at "target" (pixels).
+## The boss jumps in at "target" (pixels). The horde keeps coming, slower.
 func jump_in(target: Vector2) -> void:
 	if phase != Phase.HORDES:
 		return
-	# Waves that were not sent yet all charge in with the boss.
-	var charged := wave_manager.send_all_remaining()
-	wave_manager.stop()
-	if charged > 0 and is_instance_valid(hero):
-		Effects.spawn_text(units, hero.global_position + Vector2(0, -4.0 * Arena.PX), "THE WHOLE HORDE CHARGES!", Color(1, 0.5, 0.2), 64)
-	print("Jumping in with %d rage (%d waiting waves charge in)" % [boss.rage, charged])
+	wave_manager.enter_boss_phase()
+	if is_instance_valid(hero):
+		print("Jumping in with %d rage after %d troops. Hero health %d / %d (%d fps, %d alive)" % [boss.rage, wave_manager.spawned_total, hero.health, hero.max_health, Engine.get_frames_per_second(), get_tree().get_nodes_in_group("minions").size()])
 	_set_phase(Phase.BOSS)
 	boss.jump_in(target)
 
@@ -157,7 +165,7 @@ func _on_boss_landed() -> void:
 	# Rally: the troops that are still alive fight harder now that their boss is here.
 	var rallied := 0
 	for minion in get_tree().get_nodes_in_group("minions"):
-		(minion as Minion).rally(boss.rally_damage_bonus, boss.rally_speed_bonus)
+		(minion as Minion).rally(boss.rally_damage_bonus * boss.mult("rally_bonus"), boss.rally_speed_bonus)
 		rallied += 1
 	if rallied > 0:
 		Effects.spawn_text(units, boss.global_position + Vector2(0, -6.0 * Arena.PX), "%d TROOPS RALLY!" % rallied, Color(1, 0.8, 0.3), 56)
@@ -186,14 +194,22 @@ func _on_hero_died(_unit: Unit) -> void:
 		return
 	_clear_minions()
 
+	# The final hero is dead: YOU WIN the run.
+	if round_number >= ChampionList.FINAL_ROUND:
+		run_won = true
+		is_game_over = true
+		_set_phase(Phase.GAME_OVER)
+		print("VICTORY after round %d!" % round_number)
+		var souls := Progress.finish_run(round_number, hero_counters, true)
+		get_tree().paused = true
+		game_over_screen.show_victory(round_number, boss, souls)
+		return
+
 	var top_source := damage_tracker.get_top_source()
-	var learn_message := ""
-	var counter := ""
-	if top_source != "":
-		counter = HeroCounters.COUNTER_FOR_SOURCE[top_source]
-		hero_counters[counter] = hero_counters.get(counter, 0) + 1
-		learn_message = HeroCounters.learn_message(top_source, counter, hero_counters[counter])
-	print("Round %d won. Damage to hero: %s -> learned %s" % [round_number, damage_tracker.totals, counter])
+	var learn := learn_from_round(top_source)
+	var counter: String = learn["counter"]
+	var learn_message: String = learn["message"]
+	print("Round %d won. Damage to hero: %s -> %s" % [round_number, damage_tracker.totals, learn_message])
 
 	# War spoils: bonus mana next round for what your troops did.
 	var troop_damage := 0.0
@@ -221,13 +237,16 @@ func reroll_upgrades() -> Array:
 
 
 func _on_upgrade_chosen(upgrade_id: String) -> void:
-	Upgrades.apply(upgrade_id, boss)
+	var unlocked := Upgrades.apply(upgrade_id, boss)
+	for synergy in unlocked:
+		print("  SYNERGY unlocked: %s (%s %d)" % [synergy["title"], synergy["tag"], synergy["tier"]])
 	boss.heal(boss.max_health * (heal_between_rounds + boss.bonus("round_heal") / 100.0))
 	get_tree().paused = false
 	start_round(round_number + 1)
 
 
 func _on_boss_died(_unit: Unit) -> void:
+	wave_manager.stop()
 	is_game_over = true
 	_set_phase(Phase.GAME_OVER)
 	var rounds_survived := round_number - 1
@@ -241,3 +260,35 @@ func _on_boss_died(_unit: Unit) -> void:
 func _clear_minions() -> void:
 	for minion in get_tree().get_nodes_in_group("minions"):
 		minion.queue_free()
+
+
+## THE HERO LEARNS (see hero_counters.gd for the rules).
+## Returns {"counter": counter learned or "", "message": text for the round screen}.
+func learn_from_round(top_source: String) -> Dictionary:
+	if top_source == "":
+		return {"counter": "", "message": "The hero learned nothing this time."}
+	var total := 0.0
+	for source in damage_tracker.totals:
+		total += damage_tracker.totals[source]
+	var share: float = damage_tracker.totals[top_source] / maxf(total, 1.0)
+	var counter: String = HeroCounters.COUNTER_FOR_SOURCE[top_source]
+	# Damage spread out: no clear lesson, he just gets tougher.
+	if share < HeroCounters.LEARN_SHARE:
+		hero_veteran += 1
+		return {"counter": "", "message": "Your attacks were too varied to learn from - but he became a hardened Veteran (+%d%% health and damage)." % roundi(Hero.VETERAN_BONUS * 100)}
+	var level: int = hero_counters.get(counter, 0)
+	if level >= HeroCounters.MAX_LEVEL:
+		hero_veteran += 1
+		return {"counter": "", "message": "His %s can't get any better - so he became a hardened Veteran instead." % HeroCounters.level_name(counter, level)}
+	var dropped := ""
+	if level == 0 and hero_counters.size() >= HeroCounters.MAX_CARRIED:
+		dropped = hero_counters.keys()[0]
+	if dropped != "":
+		hero_counters.erase(dropped)
+	# Re-insert, so the counter he just used counts as his newest.
+	hero_counters.erase(counter)
+	hero_counters[counter] = level + 1
+	var message := HeroCounters.learn_message(top_source, counter, level + 1)
+	if dropped != "":
+		message += "\nTo carry it, he dropped his %s!" % HeroCounters.INFO[dropped]["name"]
+	return {"counter": counter, "message": message}

@@ -30,7 +30,6 @@ func setup(game, boss: Boss) -> void:
 	_game = game
 	_boss = boss
 	game.phase_changed.connect(_on_phase_changed)
-	game.wave_manager.wave_sent.connect(func(_i, _n): _update_phase_text())
 	boss.health_changed.connect(_on_boss_health_changed)
 	boss.mana_changed.connect(_on_mana_changed)
 	boss.rage_changed.connect(_on_rage_changed)
@@ -42,6 +41,8 @@ func setup(game, boss: Boss) -> void:
 
 
 func _process(_delta: float) -> void:
+	if _game and _game.phase == _game.Phase.HORDES:
+		_update_phase_text()
 	if _boss == null:
 		return
 	slam_bar.value = 1.0 - _boss.get_slam_cooldown_ratio()
@@ -70,7 +71,9 @@ func _build_minion_buttons() -> void:
 
 func _on_round_started(round_number: int, hero: Hero) -> void:
 	_hero = hero
-	round_label.text = "Round %d" % round_number
+	round_label.text = "Round %d / %d" % [round_number, ChampionList.FINAL_ROUND]
+	if not hero.traits.is_empty():
+		round_label.text += "   " + ChampionList.hero_title(round_number, hero.traits)
 	hero.health_changed.connect(_on_hero_health_changed)
 	_on_hero_health_changed(hero.health, hero.max_health)
 	var gear: Array[String] = []
@@ -117,11 +120,8 @@ func _update_phase_text() -> void:
 	match _game.phase:
 		_game.Phase.HORDES:
 			var wm: WaveManager = _game.wave_manager
-			var text := "Wave %d / %d" % [wm.next_wave_index, wm.waves.size()]
-			if wm.has_more_waves():
-				text += "    [Space] send next wave now"
-			text += "    [Left click] jump in here!"
-			phase_label.text = text
+			phase_label.text = "THE HORDE: %d demons so far    The boss jumps in in %d s    [Left click] jump in now!" % [
+				wm.spawned_total, ceili(wm.time_left)]
 		_game.Phase.BOSS:
 			phase_label.text = ""
 		_:

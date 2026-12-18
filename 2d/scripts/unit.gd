@@ -83,8 +83,12 @@ func heal(amount: float) -> void:
 	health_changed.emit(health, max_health)
 
 
-func apply_poison(dps: float, duration: float, source: String) -> void:
-	_poison_dps = maxf(_poison_dps, dps)
+## "max_stacks" > 1: new doses add up (Plague synergy), up to max_stacks doses.
+func apply_poison(dps: float, duration: float, source: String, max_stacks: int = 1) -> void:
+	if max_stacks > 1 and _poison_time_left > 0.0:
+		_poison_dps = minf(_poison_dps + dps, dps * max_stacks)
+	else:
+		_poison_dps = maxf(_poison_dps, dps)
 	_poison_time_left = maxf(_poison_time_left, duration)
 	_poison_source = source
 

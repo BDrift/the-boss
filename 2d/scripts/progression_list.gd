@@ -19,9 +19,11 @@ class_name ProgressionList
 ## counter the hero had learned (you made him work for it!).
 const SOULS_PER_ROUND := 10
 const SOULS_PER_HERO_COUNTER := 3
+## Bonus souls for winning a run (beating the Chosen One in the last round).
+const SOULS_FOR_VICTORY := 60
 
 const ALL := [
-	{"id": "hoard", "title": "Dragon's Hoard", "text": "+{v} mana every round.", "stat": "mana_budget", "value": 10, "costs": [15, 30, 50, 80]},
+	{"id": "hoard", "title": "Dragon's Hoard", "text": "+{v} mana for the boss fight.", "stat": "mana_budget", "value": 10, "costs": [15, 30, 50, 80]},
 	{"id": "demon_hide", "title": "Demon Hide", "text": "Boss max health +{v}%.", "stat": "boss_health", "value": 8, "costs": [15, 30, 50, 80]},
 	{"id": "brutal_strength", "title": "Brutal Strength", "text": "Ground slam damage +{v}%.", "stat": "slam_damage", "value": 8, "costs": [15, 30, 50, 80]},
 	{"id": "dark_legion", "title": "Dark Legion", "text": "ALL troops get +{v}% health.", "stat": "troop_health", "value": 8, "costs": [20, 40, 70]},
@@ -31,5 +33,5 @@ const ALL := [
 	{"id": "dread_lord", "title": "Dread Lord", "text": "Start every run with the Fear Roar spell (E).", "stat": "spell_fear_roar", "value": 1, "costs": [60]},
 	{"id": "fate_weaver", "title": "Fate Weaver", "text": "+{v} reroll of the upgrade cards per run.", "stat": "rerolls", "value": 1, "costs": [20, 45, 80]},
 	{"id": "wide_choice", "title": "Wide Choice", "text": "Choose between +{v} more upgrade card.", "stat": "upgrade_choices", "value": 1, "costs": [75]},
-	{"id": "extra_wave", "title": "Horde Master", "text": "+{v} extra wave in the planning menu.", "stat": "wave_count", "value": 1, "costs": [90]},
+	{"id": "extra_wave", "title": "Horde Master", "text": "The horde comes {v}% faster.", "stat": "horde_rate", "value": 10, "costs": [40, 90]},
 ]

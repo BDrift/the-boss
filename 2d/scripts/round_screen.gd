@@ -49,7 +49,8 @@ func show_round_end(round_number: int, damage_totals: Dictionary, top_source: St
 		effect_label.text = HeroCounters.INFO[counter]["name"] + ": " + HeroCounters.INFO[counter]["effect"] \
 			+ "\nYour best tactic will work worse now. Try something else!"
 	else:
-		learned_label.text = "The hero learned nothing this time."
+		learned_label.text = learn_message
+		learned_label.add_theme_color_override("font_color", Color(1, 0.6, 0.4))
 		effect_label.text = ""
 
 	_boss = boss
