@@ -190,11 +190,13 @@ BossModel (trellis_model.gd)  <- tweak walk bob, sway, lean, breathing, hover an
     └── Mesh                  <- the .glb. Scale/move THIS to change the size or put the feet on the ground
 ```
 
-**Trellis models have no skeleton**, so arms and legs can't bend. `trellis_model.gd` makes them feel alive
-by moving the whole body. For real walk/attack animations, put a humanoid model (hero, imp, minion, brute)
-through **Mixamo** (free, auto-rig, about 10 minutes each) and export animations named `idle`, `walk`
-and `attack`. The boss and the gargoyle (wings, tail) need a rig made by hand in Blender. Then use
-`models/demons/demon_model.gd` as the root script instead.
+**All six figures have a skeleton** and the animations `idle`, `walk` and `attack`
+(`assets/trellis/animated/*.glb`). Hero, imp and minion were rigged on **Mixamo**; brute, boss and gargoyle
+(wings, tails, chains) were rigged in Blender by the scripts in `tools/rig/` (see its README).
+`trellis_model.gd` plays the animations by itself: walk speed follows the unit's speed, and the attack is
+timed so the blow lands at `attack_impact_time`. The old statues without skeleton are still in
+`assets/trellis/figures/`; point `Body/Mesh` back at one of them and the script falls back to moving the
+whole body.
 
 **To swap a model for a new version:** overwrite the `.glb` in `assets/trellis/figures/` with a new file
 of the same name. It must be made lighter first and have metal turned off, otherwise it will be slow

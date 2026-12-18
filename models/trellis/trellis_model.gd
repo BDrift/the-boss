@@ -7,8 +7,8 @@ extends Node3D
 ##   - flying (hover_height > 0): floats and bobs in the air
 ##   - attacking (play_attack): leans back, then lunges forward
 ## The model itself sits in the child node "Body/Mesh". When the model gets a
-## real skeleton with "idle"/"walk"/"attack" animations later (e.g. from
-## Mixamo), use models/demons/demon_model.gd on the root instead.
+## real skeleton with "idle"/"walk"/"attack" animations (assets/trellis/animated),
+## this script plays those instead and only keeps the hover and a small lean.
 
 ## Movement speed (m/s) at which the walk cycle runs at normal speed.
 @export var walk_reference_speed: float = 3.0
@@ -32,7 +32,16 @@ extends Node3D
 ## Set to 0 to turn the extra light off for this figure.
 @export_range(0, 20) var figure_light_layer: int = 2
 
+## Seconds into the "attack" animation where the blow lands (skeleton models).
+## The animation is sped up or slowed down so this moment matches the wind-up.
+@export var attack_impact_time: float = 0.4
+## How fast a skeleton model blends between animations (seconds).
+@export var blend_time: float = 0.2
+
 var _time: float = 0.0
+## AnimationPlayer from the .glb when the model has a skeleton (idle/walk/attack).
+var _anim: AnimationPlayer
+var _anim_attacking: bool = false
 var _speed_blend: float = 0.0
 ## 0 = no attack, goes negative while winding up (lean back), positive on the hit (lunge).
 var _attack: float = 0.0
@@ -42,6 +51,15 @@ var _attack_tween: Tween
 
 
 func _ready() -> void:
+	_anim = find_child("AnimationPlayer", true, false) as AnimationPlayer
+	if _anim and not (_anim.has_animation("idle") and _anim.has_animation("walk")):
+		_anim = null
+	if _anim:
+		for loop_name in ["idle", "walk"]:
+			_anim.get_animation(loop_name).loop_mode = Animation.LOOP_LINEAR
+		_anim.animation_finished.connect(_on_animation_finished)
+		_anim.play("idle")
+		_anim.seek(randf() * _anim.current_animation_length, true)
 	# Start at a random point so a horde doesn't move in perfect sync.
 	_time = randf() * 10.0
 	if figure_light_layer > 0:
@@ -58,6 +76,9 @@ func _process(delta: float) -> void:
 	var walk := clampf(speed / maxf(walk_reference_speed, 0.1), 0.0, 1.6)
 	_speed_blend = lerpf(_speed_blend, walk, minf(delta * 8.0, 1.0))
 	_time += delta * (1.0 + step_rate * _speed_blend)
+	if _anim:
+		_process_skeleton(speed)
+		return
 
 	var step := sin(_time * PI)
 	var y := hover_height
@@ -73,8 +94,41 @@ func _process(delta: float) -> void:
 	body.scale = Vector3(1.0 - breathe * 0.5, 1.0 + breathe, 1.0 - breathe * 0.5)
 
 
+## Skeleton models: the .glb animations do the arms and legs, so the body only
+## floats (flyers) and leans a little into the movement.
+func _process_skeleton(speed: float) -> void:
+	var y := hover_height
+	if hover_height > 0.0:
+		y += sin(_time * 1.3) * hover_bob
+	body.position = Vector3(0.0, y, 0.0)
+	body.rotation = Vector3(deg_to_rad(lean_degrees * 0.5 * minf(_speed_blend, 1.0)), 0.0, 0.0)
+	body.scale = Vector3.ONE
+	if _anim_attacking:
+		return
+	if speed > 0.25:
+		if _anim.current_animation != "walk":
+			_anim.play("walk", blend_time)
+		_anim.speed_scale = clampf(speed / maxf(walk_reference_speed, 0.1), 0.6, 2.2)
+	else:
+		if _anim.current_animation != "idle":
+			_anim.play("idle", blend_time)
+		_anim.speed_scale = 1.0
+
+
+func _on_animation_finished(anim_name: StringName) -> void:
+	if anim_name == &"attack":
+		_anim_attacking = false
+		_anim.speed_scale = 1.0
+
+
 ## Called by the unit when it attacks. "windup" is the time until the hit lands.
 func play_attack(windup: float = 0.25) -> void:
+	if _anim and _anim.has_animation("attack"):
+		_anim_attacking = true
+		_anim.speed_scale = clampf(attack_impact_time / maxf(windup, 0.05), 0.6, 4.0)
+		_anim.play("attack", 0.08)
+		_anim.seek(0.0, true)
+		return
 	if _attack_tween:
 		_attack_tween.kill()
 	_attack_tween = create_tween()
