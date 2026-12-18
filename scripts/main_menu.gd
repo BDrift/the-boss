@@ -130,6 +130,9 @@ func _open_settings() -> void:
 
 func _open_altar() -> void:
 	menu_box.hide()
+	# The Throne Room is big: the title and tagline make room for it.
+	title.hide()
+	$UI/Tagline.hide()
 	_altar.refresh()
 	_altar.show()
 
@@ -138,6 +141,8 @@ func _close_panels() -> void:
 	_settings.hide()
 	_altar.hide()
 	menu_box.show()
+	title.show()
+	$UI/Tagline.show()
 	if _oath_button:
 		_update_oath()
 	if Progress.runs_played > 0:

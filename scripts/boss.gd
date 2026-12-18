@@ -75,15 +75,15 @@ signal troop_soul(world_position: Vector3, is_large: bool)
 ## The rage meter (0 - 100) fills while the hordes fight. The boss can only
 ## transform (F) when it is FULL, and is enraged afterwards. It fills from:
 ## Rage every second during the horde (so it always fills up).
-@export var rage_per_second_waiting: float = 1.0
+@export var rage_per_second_waiting: float = 0.6
 ## Rage for every 1 % of the hero's health the troops take away.
-@export var rage_per_hero_damage_percent: float = 0.35
+@export var rage_per_hero_damage_percent: float = 0.25
 ## Rage for every troop that dies (they die for you...).
 @export var rage_per_troop_death: float = 0.05
 ## Rage for every brute that dies (on top of rage_per_troop_death).
 @export var rage_per_brute_death: float = 1.0
 ## Rage per second while the hero is surrounded (surround_count troops close to him).
-@export var rage_surrounded_per_second: float = 1.0
+@export var rage_surrounded_per_second: float = 0.5
 @export var surround_count: int = 6
 ## With FULL rage: the landing does this much extra damage (1.0 = double).
 @export var rage_landing_bonus: float = 1.0
@@ -128,7 +128,7 @@ signal troop_soul(world_position: Vector3, is_large: bool)
 ## ...but at most this many...
 @export var sacrifice_count: int = 6
 ## ...and each gives this much extra rage (on top of the normal rage for a dying demon).
-@export var sacrifice_rage_each: float = 2.5
+@export var sacrifice_rage_each: float = 1.2
 ## War Drums (R, a Throne Room unlock): every demon charges the hero at once.
 @export var war_drums_cooldown: float = 30.0
 @export var war_drums_seconds: float = 3.5

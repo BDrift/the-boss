@@ -179,11 +179,7 @@ func _process(delta: float) -> void:
 			# Rage: it fills by itself while the horde fights...
 			boss.add_rage(boss.rage_per_second_waiting * delta)
 			# ...and the hero is surrounded by many troops.
-			var close := 0
-			for minion in Minion.all_alive(get_tree()):
-				if minion.global_position.distance_to(hero.global_position) < 3.5:
-					close += 1
-			if close >= boss.surround_count:
+			if Minion.near(get_tree(), hero.global_position, 3.5).size() >= boss.surround_count:
 				boss.add_rage(boss.rage_surrounded_per_second * delta)
 
 

@@ -39,8 +39,8 @@ extends Unit
 ## boss fight lasts a while even though he shreds demons.
 @export var damage_vs_boss: float = 0.45
 ## Imps and minions only scratch him: their hits and poison do this much
-## (0.35 = 35 %), unless he is DOWN or EXHAUSTED.
-@export var small_demon_damage: float = 0.35
+## (0.2 = 20 %), unless he is DOWN (then imps PUNISH him).
+@export var small_demon_damage: float = 0.2
 
 @export_group("Cleave (his sword hits everything in front of him)")
 ## Half the angle of the swing, in degrees (75 = a 150 degree arc in front of him).
@@ -94,7 +94,7 @@ extends Unit
 ## DOWN: how long he lies on the ground after a brute hit...
 @export var down_seconds: float = 1.3
 ## ...and how long before he can be knocked down again.
-@export var down_cooldown: float = 4.0
+@export var down_cooldown: float = 6.0
 ## IMPS hitting him while he is DOWN do this much damage (the punish combo).
 @export var punish_damage: float = 3.0
 
@@ -486,7 +486,7 @@ func combo_text(text: String, color: Color) -> void:
 func _modify_incoming_damage(amount: float, source: String, is_poison: bool) -> float:
 	var mult := 1.0
 	var small := source == "imp" or source == "minion"
-	if small and state != "down" and state != "exhausted":
+	if small and state != "down":
 		mult *= small_demon_damage
 	if state == "down" and source == "imp" and not is_poison:
 		mult *= punish_damage

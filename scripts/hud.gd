@@ -84,6 +84,9 @@ func _process(delta: float) -> void:
 	_update_vignette(delta)
 	slam_bar.value = 1.0 - _boss.get_slam_cooldown_ratio()
 	claw_bar.value = 1.0 - _boss.get_claw_cooldown_ratio()
+	# Claws and slam only exist in the full demon form.
+	slam_bar.get_parent().visible = not _boss.normal_form
+	claw_bar.get_parent().visible = not _boss.normal_form
 	spell_label.text = _spell_text()
 	# Grey out the buttons you can't afford, and keep the costs up to date
 	# (upgrades can make minions cheaper).
