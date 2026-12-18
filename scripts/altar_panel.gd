@@ -13,6 +13,7 @@ func _ready() -> void:
 	box.add_theme_constant_override("separation", 10)
 	add_child(box)
 	var title := Label.new()
+	title.theme_type_variation = &"Header"
 	title.text = "The Dark Altar"
 	title.add_theme_font_size_override("font_size", 32)
 	title.add_theme_color_override("font_color", Color(1, 0.5, 0.3))

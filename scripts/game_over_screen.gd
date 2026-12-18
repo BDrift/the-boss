@@ -7,6 +7,8 @@ extends CanvasLayer
 @onready var restart_button: Button = %RestartButton
 @onready var souls_label: Label = %SoulsLabel
 @onready var menu_button: Button = %MenuButton
+@onready var panel: Control = %Panel
+@onready var title: Label = %Title
 
 
 func _ready() -> void:
@@ -26,6 +28,14 @@ func show_game_over(rounds_survived: int, hero_counters: Dictionary, souls_earne
 		gear.append(HeroCounters.level_name(counter, hero_counters[counter]))
 	gear_label.text = "The hero had learned: " + (", ".join(gear) if gear.size() > 0 else "nothing")
 	show()
+	UiJuice.pop_in(panel)
+	# GAME OVER falls in big and heavy.
+	title.pivot_offset = title.size / 2.0
+	title.scale = Vector2(2.5, 2.5)
+	title.modulate.a = 0.0
+	var tween := title.create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	tween.tween_property(title, "scale", Vector2.ONE, 0.35).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
+	tween.parallel().tween_property(title, "modulate:a", 1.0, 0.15)
 
 
 func _on_restart_pressed() -> void:

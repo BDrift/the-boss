@@ -20,10 +20,11 @@ func _ready() -> void:
 	panel.add_child(_menu)
 	var title := Label.new()
 	title.text = "Paused"
-	title.add_theme_font_size_override("font_size", 36)
+	title.theme_type_variation = &"Header"
+	title.add_theme_font_size_override("font_size", 44)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_menu.add_child(title)
-	_add_button("Resume", close)
+	_add_button("Resume", close).theme_type_variation = &"BigButton"
 	_add_button("Settings", _open_settings)
 	_add_button("Main menu", _to_main_menu)
 	_add_button("Quit game", func(): get_tree().quit())
@@ -33,12 +34,13 @@ func _ready() -> void:
 	_center.add_child(_settings)
 
 
-func _add_button(text: String, action: Callable) -> void:
+func _add_button(text: String, action: Callable) -> Button:
 	var button := Button.new()
 	button.text = text
-	button.custom_minimum_size = Vector2(260, 52)
+	button.custom_minimum_size = Vector2(300, 56)
 	button.pressed.connect(action)
 	_menu.add_child(button)
+	return button
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -57,6 +59,7 @@ func open() -> void:
 	_menu.get_parent().show()
 	_settings.hide()
 	show()
+	UiJuice.pop_in(_menu.get_parent())
 
 
 func close() -> void:

@@ -296,7 +296,7 @@ static func screen_flash(tree: SceneTree, color: Color, duration: float = 0.35) 
 ## Nothing plays until you add a sound file with that name to assets/sounds/,
 ## e.g. assets/sounds/troop_die.wav (or .ogg / .mp3). Names used in the game:
 ##   hit, hero_hurt, troop_die, brute_die, troop_spawn, slam, boss_land,
-##   rage_full, hero_slain, ui_hover, ui_click, upgrade_pick, buy, sell
+##   rage_full, hero_slain, ui_hover, ui_click, upgrade_pick, buy, sell, card_deal, no_mana
 const SOUND_FOLDER := "res://assets/sounds/"
 static var _sound_cache: Dictionary = {}
 

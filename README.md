@@ -21,6 +21,20 @@ Open it by importing `2d/project.godot` in Godot. See `2d/README.md`. The 3D pro
 - **Esc** during the game opens the pause menu (Resume, Settings, Main menu, Quit).
 - **Settings**: volume, fullscreen, screen shake on/off, damage numbers on/off. Saved automatically.
 
+## Menus and their look
+
+All menus share one look: `scenes/ui/theme.tres` (colours, fonts, button, panel and card styles).
+Double-click it in Godot to change it visually; every menu updates. Titles use the Cinzel font and
+text uses Alegreya Sans (both free, OFL licence, in `assets/ui/fonts`). The type variations
+**Header** (big titles), **BigButton** (the red main buttons) and **Card** (the cards) are in the
+same theme; pick them in a node's *Theme Type Variation* field.
+
+Every button in the game grows when you hover it and squashes when you click it. That is done by
+the autoload `scripts/ui_juice.gd` for all buttons at once (give a button the metadata `no_juice`
+to leave it alone). It also has helpers for panels that pop open and cards that are dealt in.
+The army shop and the hero card show live 3D pictures of the real models
+(`scripts/troop_portrait.gd`).
+
 ## Game juice and sounds
 
 Hits flash and squash the target, small troops get knocked back, dead troops hop away and leave a
@@ -32,7 +46,7 @@ grows around the screen edge with your rage, and throbs like a heartbeat when th
 **Sounds:** the game already calls a sound at every important moment, but plays nothing until you
 add files. Put a `.wav`, `.ogg` or `.mp3` with the right name in `assets/sounds/` and it plays:
 `hit`, `hero_hurt`, `troop_die`, `brute_die`, `troop_spawn`, `slam`, `boss_land`, `rage_full`,
-`hero_slain`, `ui_hover`, `ui_click`, `upgrade_pick`, `buy`, `sell`. The list is also in
+`hero_slain`, `ui_hover`, `ui_click`, `upgrade_pick`, `buy`, `sell`, `card_deal`, `no_mana`. The list is also in
 `play_sound()` in `scripts/effects.gd`.
 
 ## How to play
@@ -141,7 +155,8 @@ scenes/
   ui/round_screen.tscn     Between-rounds screen: damage breakdown, "the hero learned...", upgrades
   ui/game_over_screen.tscn Game over screen with rounds survived and a Play again button
   ui/pause_menu.tscn       The Esc menu
-  ui/theme.tres            Colours and styles for all buttons and panels
+  ui/theme.tres            THE LOOK of all menus: colours, fonts, button/panel/card styles
+                           (double-click it in Godot to edit it visually)
   debug/model_preview.tscn Shows all models side by side (press F6 with it open)
 models/
   trellis/*.tscn           The figures in the game, made from your Trellis models (boss, hero, imp, ...)
@@ -161,7 +176,9 @@ scripts/
   main.gd                  The game manager: the three phases, hero spawning, learning, game over
   wave_manager.gd          The horde stream: sends your army pack by pack, then free imps
                            until the rage is full (pacing numbers are in the Inspector)
-  planning_screen.gd       The planning menu (buying troops for your army)
+  planning_screen.gd       The planning menu / army shop (troop cards with live 3D pictures)
+  troop_portrait.gd        A live 3D picture of a figure for the menus
+  ui_juice.gd              Autoload: hover/click animation on every button, pop-in and deal-in
   unit.gd                  Shared base for boss, hero and troops: health, damage, poison, death
   boss.gd                  Player control: jump in, movement, aiming, ground slam, mana, summoning
   minion.gd                Shared troop AI: chase the hero, attack, don't stack on each other

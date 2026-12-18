@@ -92,6 +92,8 @@ func _on_planning_visibility() -> void:
 		if _game.boss.mana - _game.boss.get_minion_cost(type) < keep * 0.5:
 			continue
 		plan.buy(type)
+	# Let the menu animations finish before the screenshot.
+	await get_tree().create_timer(0.9, true, false, true).timeout
 	await take_screenshot("round%d_planning" % _game.round_number)
 	plan.confirm()
 
@@ -160,7 +162,7 @@ func _on_round_screen_visibility() -> void:
 	if not _game.round_screen.visible:
 		return
 	var round_number: int = _game.round_number
-	await get_tree().create_timer(0.3, true, false, true).timeout
+	await get_tree().create_timer(1.0, true, false, true).timeout
 	await take_screenshot("round%d_learned" % round_number)
 	var rounds_wanted := int(_args.get("rounds", "999"))
 	if round_number >= rounds_wanted:
