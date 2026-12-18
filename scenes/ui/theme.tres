@@ -1,4 +1,4 @@
-[gd_resource type="Theme" format=3]
+[gd_resource type="Theme" format=3 uid="uid://i8vb0vedndkl"]
 
 [ext_resource type="FontFile" path="res://assets/ui/fonts/AlegreyaSans-Medium.ttf" id="1_body"]
 [ext_resource type="FontFile" path="res://assets/ui/fonts/Cinzel.ttf" id="2_title"]
