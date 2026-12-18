@@ -1,65 +1,74 @@
 class_name WaveManager
 extends Node
-## THE HORDE (Brotato-style chaos).
-## During the horde phase, packs of mixed demons pour in from the gates and
-## from the dark around the hero, non-stop, and faster and faster. A red
-## circle on the floor warns where the next pack appears.
-## Which demon comes is random, but some come more often: see "weight" in
-## minion_data.gd (the War Table and upgrades can change the mix).
-## Some demons are ELITE: bigger, tougher, harder hitting, with a golden glow.
+## THE SPAWN DIRECTOR (Brotato-style chaos).
+## During the horde phase, demons pour in non-stop, faster and faster:
+## - It keeps a MINIMUM number of demons alive. If the hero kills them too fast,
+##   new ones come at once, so the chaos never thins out.
+## - Demons come in PATTERNS: a clump, a ring around the hero, a line storming
+##   in from a gate, or two clumps from both sides.
+## - Three SURGES per round (when the rage meter passes 25 %, 55 % and 85 %):
+##   a few seconds of extra packs, then a short breather.
+## - You can CHOOSE THE GATE the next packs come through (Tab or the HUD buttons).
+## - A warning ring on the floor shows where demons are about to appear.
+## - Some demons are ELITE: bigger, tougher, with a golden glow.
 ## The stream stops when the boss jumps in (the survivors rally).
 ##
-## All the numbers are below. Select the WaveManager node in main.tscn to
-## change them in the Inspector.
+## ALL the numbers are in data/horde_settings.tres (double-click it in Godot).
 
 ## Sent every time a pack enters the arena.
 signal pack_sent(troop_type: String)
+## Sent when a surge starts (the HUD shows "THE HORDE SURGES!").
+signal surge_started
+## Sent when the chosen gate changes (-1 = mixed).
+signal gate_changed(gate_index: int)
 
-## Seconds between two packs at the start of the horde...
-@export var start_seconds_between_packs: float = 0.9
-## ...and after "ramp_seconds" (it gets faster and faster in between).
-@export var end_seconds_between_packs: float = 0.3
-@export var ramp_seconds: float = 55.0
-## The very first pack comes after this many seconds.
-@export var first_pack_delay: float = 0.4
-## Seconds the red warning circle is shown before a pack appears.
-@export var warning_time: float = 0.8
-## Never more troops than this in the arena at once (keeps the game smooth).
-@export var max_troops_alive: int = 90
-## How often a pack appears near the hero instead of at a gate (0.5 = half).
-@export var near_hero_chance: float = 0.45
-## Packs near the hero appear this far from him (meters).
-@export var near_hero_distance := Vector2(8.0, 13.0)
+## The numbers for the horde. Change them in data/horde_settings.tres.
+@export var settings: HordeSettings = preload("res://data/horde_settings.tres")
 
-@export_group("Elites")
-## Chance that a demon is an elite (0.03 = 3 %). Upgrades add to it.
-@export var elite_chance: float = 0.03
-@export var elite_health: float = 3.0
-@export var elite_damage: float = 1.6
-@export var elite_size: float = 1.35
+## Names of the gates, in the same order as Arena.GATES.
+const GATE_NAMES: Array[String] = ["South-west", "South-east", "West", "East"]
 
 ## How long the horde has been running (seconds).
 var time_running: float = 0.0
 var packs_sent: int = 0
 var troops_sent: int = 0
 var running: bool = false
+## Which gate the packs come through: -1 = all of them, taking turns.
+var chosen_gate: int = -1
+## Packs come this much faster for a while (the boss's War Roar sets it).
+var speed_boost: float = 1.0
+var speed_boost_left: float = 0.0
 
 var _boss: Boss
+var _round_number: int = 1
 var _timer: float = 0.0
 var _gate_index: int = 0
+var _next_surge: int = 0
+## "normal", "surge" or "breather".
+var _mood: String = "normal"
+var _mood_left: float = 0.0
 # Counts up every round, so a pack that was "on its way" when the round
 # ended never appears in the next round.
 var _round_id: int = 0
+# Demons that are announced (warning ring) but not in the arena yet.
+var _incoming: int = 0
 
 
-func start(boss: Boss) -> void:
+func start(boss: Boss, round_number: int = 1) -> void:
 	_boss = boss
+	_round_number = round_number
 	_round_id += 1
 	time_running = 0.0
 	packs_sent = 0
 	troops_sent = 0
+	_incoming = 0
 	_gate_index = randi() % Arena.GATES.size()
-	_timer = first_pack_delay
+	_timer = settings.first_pack_delay
+	_next_surge = 0
+	_mood = "normal"
+	_mood_left = 0.0
+	speed_boost = 1.0
+	speed_boost_left = 0.0
 	running = true
 
 
@@ -67,18 +76,45 @@ func stop() -> void:
 	running = false
 
 
+## Picks the gate for the next packs (-1 = mixed).
+func choose_gate(gate_index: int) -> void:
+	chosen_gate = clampi(gate_index, -1, Arena.GATES.size() - 1)
+	gate_changed.emit(chosen_gate)
+
+
+## Tab: mixed -> South-west -> South-east -> West -> East -> mixed ...
+func cycle_gate() -> void:
+	var next := chosen_gate + 1
+	choose_gate(-1 if next >= Arena.GATES.size() else next)
+
+
+## Packs come "multiplier" times faster for "seconds" (War Roar).
+func boost(multiplier: float, seconds: float) -> void:
+	speed_boost = multiplier
+	speed_boost_left = seconds
+
+
+## The least number of demons the director keeps alive this round.
+func min_alive() -> int:
+	return settings.min_alive_in_round(_round_number)
+
+
 ## Seconds between packs right now (gets shorter as the horde goes on).
 ## Upgrades with the stat "spawn_rate" make it faster.
 func current_seconds_between_packs() -> float:
-	var ramp := clampf(time_running / maxf(ramp_seconds, 0.1), 0.0, 1.0)
-	var seconds := lerpf(start_seconds_between_packs, end_seconds_between_packs, ramp)
-	return seconds / _boss.mult("spawn_rate")
+	var ramp := clampf(time_running / maxf(settings.ramp_seconds, 0.1), 0.0, 1.0)
+	var seconds := lerpf(settings.start_seconds_between_packs, settings.end_seconds_between_packs, ramp)
+	if _mood == "surge":
+		seconds /= settings.surge_speed
+	elif _mood == "breather":
+		seconds /= settings.breather_speed
+	return seconds / (_boss.mult("spawn_rate") * speed_boost)
 
 
 ## Sends the next pack right now (Space).
 func send_next_pack() -> void:
 	if running:
-		_send_pack(pick_troop_type())
+		_send_pattern(pick_troop_type())
 		_timer = current_seconds_between_packs()
 
 
@@ -86,14 +122,43 @@ func _process(delta: float) -> void:
 	if not running:
 		return
 	time_running += delta
+	_update_mood(delta)
+	if speed_boost_left > 0.0:
+		speed_boost_left -= delta
+		if speed_boost_left <= 0.0:
+			speed_boost = 1.0
+	var alive := Minion.all_alive(get_tree()).size()
+	# Too few demons on the floor: hurry up (no breather is that long).
+	if alive + _incoming < min_alive() and _mood != "breather":
+		_timer = minf(_timer, 0.12)
 	_timer -= delta
 	if _timer > 0.0:
 		return
-	if get_tree().get_nodes_in_group("minions").size() >= max_troops_alive:
+	if alive + _incoming >= settings.max_alive:
 		_timer = 0.3
 		return
-	_send_pack(pick_troop_type())
+	_send_pattern(pick_troop_type())
 	_timer = current_seconds_between_packs()
+
+
+## Surges: when the rage passes the next mark, a few seconds of extra packs,
+## then a breather.
+func _update_mood(delta: float) -> void:
+	if _mood_left > 0.0:
+		_mood_left -= delta
+		if _mood_left <= 0.0:
+			if _mood == "surge":
+				_mood = "breather"
+				_mood_left = settings.breather_seconds
+			else:
+				_mood = "normal"
+	if _mood == "normal" and _next_surge < settings.surge_at_rage.size() \
+			and _boss.rage >= settings.surge_at_rage[_next_surge]:
+		_next_surge += 1
+		_mood = "surge"
+		_mood_left = settings.surge_seconds
+		_timer = 0.0
+		surge_started.emit()
 
 
 ## Picks a random demon type. "weight" in minion_data.gd says how often each
@@ -113,46 +178,114 @@ func pick_troop_type() -> String:
 	return MinionData.ORDER[0]
 
 
-func _send_pack(troop_type: String) -> void:
+## Picks a spawn pattern and sends the demons. Returns the pattern's name.
+func _send_pattern(troop_type: String) -> String:
+	var hero := get_tree().get_first_node_in_group("hero") as Node3D
+	var boost := settings.surge_pattern_boost if _mood == "surge" else 1.0
+	var choices := {
+		"clump": settings.pattern_clump,
+		"ring": settings.pattern_ring * boost,
+		"line": settings.pattern_line * boost,
+		"flanks": settings.pattern_flanks * boost,
+	}
+	if hero == null:
+		choices = {"clump": 1.0}
+	var total := 0.0
+	for w in choices.values():
+		total += w
+	var roll := randf() * total
+	var pattern := "clump"
+	for key in choices:
+		roll -= choices[key]
+		if roll <= 0.0:
+			pattern = key
+			break
+	var pack := _boss.get_pack_size(troop_type)
+	match pattern:
+		"ring":
+			# 5-8 small groups all around the hero at once.
+			var groups := clampi(pack, 5, 8)
+			var start_angle := randf() * TAU
+			for i in groups:
+				var angle := start_angle + TAU * i / groups
+				var spot := hero.global_position + Vector3(cos(angle), 0, sin(angle)) * settings.ring_distance
+				_send_group(troop_type, Arena.clamp_position(spot, 2.0), maxi(1, ceili(pack * 1.5 / groups)), 1.2)
+		"line":
+			# A row of demons at a gate, side by side, storming at the hero.
+			var gate := _next_gate_spot()
+			var to_hero := (hero.global_position - gate)
+			to_hero.y = 0.0
+			var side := Vector3(-to_hero.z, 0, to_hero.x).normalized()
+			var count := clampi(pack + 2, 4, 7)
+			for i in count:
+				var spot := gate + side * (i - (count - 1) / 2.0) * 1.8
+				_send_group(troop_type, Arena.clamp_position(spot, 1.5), 1, 1.0)
+		"flanks":
+			# Two clumps on both sides of the hero.
+			var angle := randf() * TAU
+			for k in 2:
+				var a := angle + PI * k
+				var spot := hero.global_position + Vector3(cos(a), 0, sin(a)) * randf_range(9.0, 12.0)
+				_send_group(troop_type, Arena.clamp_position(spot, 2.0), maxi(1, ceili(pack * 0.75)), 1.6)
+		_:
+			_send_group(troop_type, _pick_spot(), pack, 2.0)
 	packs_sent += 1
 	pack_sent.emit(troop_type)
-	var spot := _pick_spot()
-	_spawn_warning(spot, MinionData.INFO[troop_type]["color"])
+	return pattern
+
+
+## Shows a warning ring, waits, then puts "count" demons there.
+func _send_group(troop_type: String, spot: Vector3, count: int, ring_radius: float) -> void:
+	_spawn_warning(spot, MinionData.INFO[troop_type]["color"], ring_radius)
 	var my_round := _round_id
-	await get_tree().create_timer(warning_time, false).timeout
+	_incoming += count
+	await get_tree().create_timer(settings.warning_time, false).timeout
+	if my_round != _round_id:
+		return
+	_incoming = maxi(_incoming - count, 0)
 	# Skip it if the round ended while the pack was on its way.
 	var hero := get_tree().get_first_node_in_group("hero") as Hero
-	if not running or my_round != _round_id or hero == null or hero.is_dead:
+	if not running or hero == null or hero.is_dead:
 		return
-	var spawned := _boss.spawn_troops(troop_type, spot)
+	var spawned := _boss.spawn_troops(troop_type, spot, count)
 	troops_sent += spawned.size()
-	var chance := elite_chance + _boss.bonus("elite_chance") / 100.0
+	var chance := settings.elite_chance + _boss.bonus("elite_chance") / 100.0
 	for minion in spawned:
 		if randf() < chance:
-			minion.make_elite(elite_health, elite_damage, elite_size)
+			minion.make_elite(settings.elite_health, settings.elite_damage, settings.elite_size)
 
 
-## Where the next pack appears: at a gate, or somewhere in the dark around the hero.
+## Where a clump appears: at a gate, or somewhere in the dark around the hero.
+## When you picked a gate, gate packs always use that one.
 func _pick_spot() -> Vector3:
 	var hero := get_tree().get_first_node_in_group("hero") as Node3D
-	if hero and randf() < near_hero_chance:
+	var near_chance := settings.near_hero_chance * (0.4 if chosen_gate >= 0 else 1.0)
+	if hero and randf() < near_chance:
 		for attempt in 6:
 			var angle := randf() * TAU
-			var dist := randf_range(near_hero_distance.x, near_hero_distance.y)
+			var dist := randf_range(settings.near_hero_distance.x, settings.near_hero_distance.y)
 			var spot := hero.global_position + Vector3(cos(angle), 0, sin(angle)) * dist
 			if absf(spot.x) < Arena.ARENA_HALF_SIZE.x - 2.0 and absf(spot.z) < Arena.ARENA_HALF_SIZE.y - 2.0:
 				return spot
-	var gate: Vector3 = Arena.GATES[_gate_index % Arena.GATES.size()]
-	_gate_index += 1
+	return _next_gate_spot() + Vector3(randf_range(-2.0, 2.0), 0.0, randf_range(-2.0, 2.0))
+
+
+## The spot just inside the next gate (the chosen one, or the gates take turns).
+func _next_gate_spot() -> Vector3:
+	var index := chosen_gate
+	if index < 0:
+		index = _gate_index % Arena.GATES.size()
+		_gate_index += 1
+	var gate: Vector3 = Arena.GATES[index]
 	# A little into the arena so the pack doesn't start inside the wall.
-	return gate - gate.normalized() * 2.0 + Vector3(randf_range(-2.0, 2.0), 0.0, randf_range(-2.0, 2.0))
+	return gate - gate.normalized() * 2.0
 
 
 ## A red circle on the floor that grows and blinks: "something is coming here!"
-func _spawn_warning(spot: Vector3, troop_color: Color) -> void:
+func _spawn_warning(spot: Vector3, troop_color: Color, radius: float = 2.0) -> void:
 	var mesh := CylinderMesh.new()
-	mesh.top_radius = 2.0
-	mesh.bottom_radius = 2.0
+	mesh.top_radius = radius
+	mesh.bottom_radius = radius
 	mesh.height = 0.04
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -166,8 +299,8 @@ func _spawn_warning(spot: Vector3, troop_color: Color) -> void:
 	circle.global_position = spot + Vector3(0, 0.06, 0)
 	# A bright blinking edge, so it reads as "something comes here" without a big red blob.
 	var edge_mesh := TorusMesh.new()
-	edge_mesh.inner_radius = 1.85
-	edge_mesh.outer_radius = 2.0
+	edge_mesh.inner_radius = radius - 0.15
+	edge_mesh.outer_radius = radius
 	edge_mesh.rings = 40
 	var edge := MeshInstance3D.new()
 	edge.mesh = edge_mesh
@@ -178,8 +311,8 @@ func _spawn_warning(spot: Vector3, troop_color: Color) -> void:
 	circle.add_child(edge)
 	circle.scale = Vector3(0.2, 1, 0.2)
 	var grow := circle.create_tween()
-	grow.tween_property(circle, "scale", Vector3.ONE, warning_time).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	grow.tween_property(circle, "scale", Vector3.ONE, settings.warning_time).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	grow.tween_callback(circle.queue_free)
 	var blink := circle.create_tween().set_loops(4)
-	blink.tween_property(edge_mat, "albedo_color:a", 0.9, warning_time / 8.0)
-	blink.tween_property(edge_mat, "albedo_color:a", 0.25, warning_time / 8.0)
+	blink.tween_property(edge_mat, "albedo_color:a", 0.9, settings.warning_time / 8.0)
+	blink.tween_property(edge_mat, "albedo_color:a", 0.25, settings.warning_time / 8.0)

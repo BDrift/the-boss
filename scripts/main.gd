@@ -61,6 +61,8 @@ func _ready() -> void:
 	boss.died.connect(_on_boss_died)
 	boss.landed.connect(_on_boss_landed)
 	boss.rage_full.connect(_on_rage_full)
+	boss.war_roared.connect(func(pack_speed: float, seconds: float): wave_manager.boost(pack_speed, seconds))
+	wave_manager.surge_started.connect(_on_surge_started)
 	planning_screen.plan_confirmed.connect(_on_plan_confirmed)
 	round_screen.upgrade_chosen.connect(_on_upgrade_chosen)
 	_base_max_mana = boss.max_mana
@@ -117,7 +119,8 @@ func _on_plan_confirmed() -> void:
 	print("The horde is unleashed (mana left %d)" % boss.mana)
 	_set_phase(Phase.HORDES)
 	hero.active = true
-	wave_manager.start(boss)
+	boss.enter_sideline()
+	wave_manager.start(boss, round_number)
 
 
 func _process(delta: float) -> void:
@@ -131,7 +134,7 @@ func _process(delta: float) -> void:
 			boss.add_rage(boss.rage_per_second_waiting * delta)
 			# ...and the hero is surrounded by many troops.
 			var close := 0
-			for minion in get_tree().get_nodes_in_group("minions"):
+			for minion in Minion.all_alive(get_tree()):
 				if minion.global_position.distance_to(hero.global_position) < 3.5:
 					close += 1
 			if close >= boss.surround_count:
@@ -143,11 +146,22 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event.is_action_pressed("send_wave"):
 		wave_manager.send_next_pack()
+	elif event.is_action_pressed("next_gate"):
+		wave_manager.cycle_gate()
 	elif event.is_action_pressed("attack"):
 		if boss.is_rage_full():
 			jump_in(boss.get_mouse_ground_point())
 		else:
 			hud.flash_rage_not_full()
+
+
+## A surge (three per round): many packs at once for a few seconds.
+func _on_surge_started() -> void:
+	if not is_instance_valid(hero):
+		return
+	Effects.spawn_text(units, hero.global_position + Vector3(0, 5, 0), "THE HORDE SURGES!", Color(1, 0.45, 0.2), 72)
+	Effects.add_trauma(get_viewport(), 0.3)
+	Effects.play_sound(self, "rage_full", -6.0, 0.1)
 
 
 ## The rage meter just became full: the boss may jump in now.
@@ -293,5 +307,12 @@ func _on_boss_died(_unit: Unit) -> void:
 
 
 func _clear_minions() -> void:
+	# The demons go back to the pool (DemonPool) to be re-used next round.
 	for minion in get_tree().get_nodes_in_group("minions"):
-		minion.queue_free()
+		var m := minion as Minion
+		m.is_dead = true
+		DemonPool.give_back(m)
+
+
+func _exit_tree() -> void:
+	DemonPool.clear()

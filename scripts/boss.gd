@@ -9,6 +9,13 @@ extends Unit
 ## - Right click = ground slam: his big, slow second attack (huge area damage,
 ##   long cooldown, the hero can parry or dodge it).
 ## - Keys 1-4 = summon troops with leftover mana (mana refills slowly).
+## While the hordes fight (before he jumps in), the boss walks along the
+## SIDELINE (a strip along the walls; the hero ignores him there):
+## - WASD walks along the walls.
+## - 1-4 = short ORDERS to one demon type (Imps swarm, Minions shield wall,
+##   Brutes charge, Gargoyles dive). Each order has its own cooldown.
+## - Q = War Roar (all demons faster, packs come faster), E = Blood Sacrifice
+##   (sacrifice the demons close to you for rage).
 ## - Q / E = spells, once unlocked by upgrades (Fire Rain, Fear Roar).
 ##
 ## All the numbers below are the BASE values. Upgrades add percent bonuses on
@@ -23,6 +30,10 @@ signal landed
 signal rage_changed(current: float)
 ## Sent once when the rage meter becomes full (the boss may jump in now).
 signal rage_full
+## War Roar on the sideline: the horde comes faster for "seconds" (main.gd tells the WaveManager).
+signal war_roared(pack_speed: float, seconds: float)
+## An order was given to one demon type (the HUD shows it).
+signal order_given(minion_type: String)
 ## A demon died during the horde phase: its soul flies into the rage meter (HUD).
 signal troop_soul(world_position: Vector3, is_large: bool)
 
@@ -90,6 +101,26 @@ signal troop_soul(world_position: Vector3, is_large: bool)
 @export var rally_damage_bonus: float = 0.25
 @export var rally_speed_bonus: float = 0.15
 
+@export_group("Sideline (horde phase)")
+@export var sideline_speed: float = 7.0
+## How wide the strip along the walls is where the boss walks while he waits (meters).
+@export var sideline_width: float = 3.0
+@export var war_roar_cooldown: float = 16.0
+@export var war_roar_seconds: float = 6.0
+## War Roar: demons move this much faster (0.4 = 40 %)...
+@export var war_roar_demon_speed: float = 0.4
+## ...and packs come this many times faster.
+@export var war_roar_pack_speed: float = 1.6
+@export var sacrifice_cooldown: float = 12.0
+## Blood Sacrifice: demons within this distance of the boss are sacrificed...
+@export var sacrifice_range: float = 10.0
+## ...but at most this many...
+@export var sacrifice_count: int = 6
+## ...and each gives this much extra rage (on top of the normal rage for a dying demon).
+@export var sacrifice_rage_each: float = 2.5
+## Seconds before the same order can be given again (keys 1-4 on the sideline).
+@export var order_cooldowns: Dictionary = {"imp": 12.0, "minion": 14.0, "brute": 14.0, "gargoyle": 10.0}
+
 @export_group("Spells")
 @export var fire_rain_damage_per_second: float = 30.0
 @export var fire_rain_radius: float = 2.8
@@ -116,6 +147,10 @@ var controlled_by_ai: bool = false
 var ai_move_input: Vector2 = Vector2.ZERO
 
 var spell_cooldowns: Dictionary = {"fire_rain": 0.0, "fear_roar": 0.0}
+## True while the boss waits on the sideline (horde phase).
+var on_sideline: bool = false
+var sideline_cooldowns: Dictionary = {"war_roar": 0.0, "sacrifice": 0.0}
+var order_cooldowns_left: Dictionary = {"imp": 0.0, "minion": 0.0, "brute": 0.0, "gargoyle": 0.0}
 ## The rage meter, 0 - 100 (see the "Rage" group above).
 var rage: float = 0.0
 ## Seconds of enrage left, and how strong it is (0 - 1, from the rage at landing).
@@ -226,6 +261,9 @@ func _update_enrage(delta: float) -> void:
 # ---------------------------------------------------------------- Every frame
 
 func _physics_process(delta: float) -> void:
+	if on_sideline and not is_dead:
+		_sideline_process(delta)
+		return
 	if is_dead or not in_arena:
 		return
 	update_status_effects(delta)
@@ -265,7 +303,18 @@ func _physics_process(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if is_dead or controlled_by_ai or not in_arena:
+	if is_dead or controlled_by_ai:
+		return
+	if on_sideline:
+		if event.is_action_pressed("spell_1"):
+			try_war_roar()
+		elif event.is_action_pressed("spell_2"):
+			try_sacrifice()
+		for i in MinionData.ORDER.size():
+			if event.is_action_pressed("summon_%d" % (i + 1)):
+				try_order(MinionData.ORDER[i])
+		return
+	if not in_arena:
 		return
 	if event.is_action_pressed("attack"):
 		try_claw()
@@ -285,6 +334,7 @@ func _unhandled_input(event: InputEvent) -> void:
 ## Hides the boss (he waits outside while his hordes fight).
 func leave_arena() -> void:
 	in_arena = false
+	on_sideline = false
 	visible = false
 	collision_layer = 0
 	velocity = Vector3.ZERO
@@ -300,6 +350,7 @@ func leave_arena() -> void:
 ## The boss leaps into the arena and lands at "target" with a big slam.
 ## Sends "landed" when he hits the ground.
 func jump_in(target: Vector3) -> void:
+	on_sideline = false
 	target = Arena.clamp_position(target, body_radius)
 	global_position = target + Vector3(0, 16, 0)
 	aim_point = target + Vector3(0, 0, -1)
@@ -338,6 +389,118 @@ func jump_in(target: Vector3) -> void:
 		enrage_left = enrage_max_seconds * power
 		Effects.spawn_text(_units_parent, target + Vector3(0, 7.5, 0), "ENRAGED! (%d%%)" % roundi(rage), Color(1, 0.15, 0.1), 70)
 	landed.emit()
+
+
+# ---------------------------------------------------------------- Sideline (horde phase)
+
+## The horde starts: the boss shows up on the sideline (near the throne, by the
+## north wall) and can walk along the walls. The hero ignores him there.
+func enter_sideline() -> void:
+	on_sideline = true
+	in_arena = false
+	visible = true
+	collision_layer = 0
+	global_position = _clamp_to_sideline(Vector3(14.0, 0.0, -Arena.ARENA_HALF_SIZE.y))
+	aim_point = global_position + Vector3(0, 0, 1)
+	for key in sideline_cooldowns:
+		sideline_cooldowns[key] = 0.0
+	for key in order_cooldowns_left:
+		order_cooldowns_left[key] = 0.0
+
+
+func _sideline_process(delta: float) -> void:
+	for key in sideline_cooldowns:
+		sideline_cooldowns[key] = maxf(sideline_cooldowns[key] - delta, 0.0)
+	for key in order_cooldowns_left:
+		order_cooldowns_left[key] = maxf(order_cooldowns_left[key] - delta, 0.0)
+	var input := ai_move_input
+	if not controlled_by_ai:
+		input = Input.get_vector("move_left", "move_right", "move_up", "move_down")
+	velocity = Vector3(input.x, 0.0, input.y) * sideline_speed
+	global_position = _clamp_to_sideline(global_position + velocity * delta)
+	# Look at the fight (the hero) while waiting.
+	var hero := get_tree().get_first_node_in_group("hero") as Node3D
+	if velocity.length() > 0.1:
+		face_towards(global_position + velocity)
+	elif hero:
+		face_towards(hero.global_position)
+
+
+## Keeps a point inside the strip along the walls.
+func _clamp_to_sideline(pos: Vector3) -> Vector3:
+	pos = Arena.clamp_position(pos, body_radius * 0.6)
+	var inner := Arena.ARENA_HALF_SIZE - Vector2(sideline_width, sideline_width)
+	if absf(pos.x) < inner.x and absf(pos.z) < inner.y:
+		# Inside the floor: push out to the closest wall strip.
+		if inner.x - absf(pos.x) < inner.y - absf(pos.z):
+			pos.x = signf(pos.x if pos.x != 0.0 else 1.0) * inner.x
+		else:
+			pos.z = signf(pos.z if pos.z != 0.0 else 1.0) * inner.y
+	return pos
+
+
+## 0 = ready, 1 = just used (HUD).
+func get_sideline_cooldown_ratio(ability: String) -> float:
+	var total := war_roar_cooldown if ability == "war_roar" else sacrifice_cooldown
+	return sideline_cooldowns[ability] / total
+
+
+func get_order_cooldown_ratio(minion_type: String) -> float:
+	return order_cooldowns_left[minion_type] / float(order_cooldowns.get(minion_type, 10.0))
+
+
+## Q on the sideline: a war roar. Every demon gets faster and packs come faster.
+func try_war_roar() -> void:
+	if not on_sideline or sideline_cooldowns["war_roar"] > 0.0:
+		return
+	sideline_cooldowns["war_roar"] = war_roar_cooldown
+	play_action_animation("roar", 0.3)
+	Effects.play_sound(self, "roar", 0.0, 0.05)
+	Effects.spawn_shockwave(_units_parent, global_position, 8.0, Color(1, 0.25, 0.1, 0.8), 0.6)
+	Effects.spawn_text(_units_parent, global_position + Vector3(0, 5.5, 0), "WAR ROAR!", Color(1, 0.35, 0.2), 80)
+	Effects.add_trauma(get_viewport(), 0.35)
+	for minion in Minion.all_alive(get_tree()):
+		minion.haste(war_roar_demon_speed, war_roar_seconds)
+	war_roared.emit(war_roar_pack_speed, war_roar_seconds)
+
+
+## E on the sideline: sacrifice the demons close to the boss for rage.
+func try_sacrifice() -> void:
+	if not on_sideline or sideline_cooldowns["sacrifice"] > 0.0:
+		return
+	var victims: Array[Minion] = []
+	for minion in Minion.all_alive(get_tree()):
+		if minion.global_position.distance_to(global_position) <= sacrifice_range:
+			victims.append(minion)
+	if victims.is_empty():
+		Effects.spawn_text(_units_parent, global_position + Vector3(0, 5, 0), "no demons close enough", Color(0.8, 0.6, 0.6), 44)
+		return
+	sideline_cooldowns["sacrifice"] = sacrifice_cooldown
+	# The weakest first: imps before brutes.
+	victims.sort_custom(func(a, b): return a.max_health < b.max_health)
+	victims.resize(mini(victims.size(), sacrifice_count))
+	play_action_animation("attack", 0.2)
+	Effects.spawn_text(_units_parent, global_position + Vector3(0, 5.5, 0), "BLOOD SACRIFICE", Color(0.9, 0.1, 0.15), 72)
+	Effects.spawn_shockwave(_units_parent, global_position, sacrifice_range, Color(0.8, 0.05, 0.1, 0.7), 0.5)
+	for victim in victims:
+		Effects.spawn_sparks(_units_parent, victim.global_position + Vector3(0, 0.8, 0), Color(0.9, 0.05, 0.1), 14, 5.0, 0.14)
+		victim.die()
+		add_rage(sacrifice_rage_each)
+
+
+## 1-4 on the sideline: a short order to every demon of one type.
+func try_order(minion_type: String) -> void:
+	if not on_sideline or order_cooldowns_left.get(minion_type, 1.0) > 0.0:
+		return
+	var obeying := 0
+	for minion in Minion.all_alive(get_tree()):
+		if minion.minion_type == minion_type:
+			minion.obey_order()
+			obeying += 1
+	if obeying == 0:
+		return
+	order_cooldowns_left[minion_type] = order_cooldowns.get(minion_type, 10.0)
+	order_given.emit(minion_type)
 
 
 # ---------------------------------------------------------------- Claw swipe
@@ -571,20 +734,23 @@ func try_summon(minion_type: String) -> bool:
 
 ## Puts one "pack" of a troop type into the arena around "center"
 ## (3 imps, 1 brute, ...). Used both for summoning and by the wave manager.
-func spawn_troops(minion_type: String, center: Vector3) -> Array[Minion]:
+## "count" = how many (-1 = one normal pack).
+func spawn_troops(minion_type: String, center: Vector3, count: int = -1) -> Array[Minion]:
 	var info: Dictionary = MinionData.INFO[minion_type]
 	var scene: PackedScene = load(info["scene"])
 	var spawned: Array[Minion] = []
-	var count := get_pack_size(minion_type)
+	if count < 0:
+		count = get_pack_size(minion_type)
 	# Bigger packs spread out over a bigger circle.
 	var spread := 0.8 + 0.35 * sqrt(float(count))
 	for i in count:
-		var minion: Minion = scene.instantiate()
+		var minion: Minion = DemonPool.take(minion_type, scene)
 		var offset := Vector3(randf_range(-spread, spread), 0.0, randf_range(-spread, spread))
 		_units_parent.add_child(minion)
 		minion.global_position = Arena.clamp_position(center + offset)
 		minion.apply_boss_bonuses(self)
-		minion.died.connect(_on_troop_died)
+		if not minion.died.is_connected(_on_troop_died):
+			minion.died.connect(_on_troop_died)
 		Effects.spawn_ring(_units_parent, minion.global_position, 0.7, info["color"] * Color(1, 1, 1, 0.6), 0.4)
 		# Pop into the world: starts tiny, overshoots a little, settles.
 		minion.scale = Vector3(0.05, 0.05, 0.05)

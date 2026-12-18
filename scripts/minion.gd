@@ -61,6 +61,25 @@ var rallied: bool = false
 ## Elite demons are bigger and tougher, with a golden glow (see make_elite()).
 var is_elite: bool = false
 
+## The numbers from the Inspector, saved once, so a re-used demon (DemonPool)
+## starts fresh before the boss's upgrades are added again.
+var _base_stats: Dictionary = {}
+var _base_collision_layer: int = 0
+var _base_collision_mask: int = 0
+## The golden ring and glow of an elite, removed when the demon is re-used.
+var _elite_fx: Array[Node] = []
+
+# Orders from the boss (horde phase): see obey_order() and haste().
+var _haste_left: float = 0.0
+var _haste_bonus: float = 0.0
+var _order_left: float = 0.0
+var _order_speed: float = 1.0
+var _order_damage: float = 1.0
+var _charging: bool = false
+var _next_dive_bonus: float = 1.0
+var _wall_left: float = 0.0
+var _wall_saved := Vector2.ZERO  # guard_radius and guard_damage_reduction before the shield wall
+
 var _attack_cooldown_left: float = 0.0
 var _dive_cooldown_left: float = 0.0
 var _boss: Boss
@@ -70,9 +89,139 @@ var _circle_dir: float = 1.0
 func _ready() -> void:
 	super()
 	add_to_group("minions")
+	for stat in ["max_health", "damage", "move_speed", "poison_dps", "body_radius"]:
+		_base_stats[stat] = get(stat)
+	_base_collision_layer = collision_layer
+	_base_collision_mask = collision_mask
 	_attack_cooldown_left = randf_range(0.0, attack_cooldown)
 	_dive_cooldown_left = randf_range(0.5, dive_cooldown)
 	_circle_dir = 1.0 if randf() < 0.5 else -1.0
+
+
+## Makes a dead demon like new again (DemonPool re-uses it).
+func reset_for_reuse() -> void:
+	for stat in _base_stats:
+		set(stat, _base_stats[stat])
+	health = max_health
+	is_dead = false
+	rallied = false
+	is_elite = false
+	for fx in _elite_fx:
+		if is_instance_valid(fx):
+			fx.queue_free()
+	_elite_fx.clear()
+	base_model_scale = 1.0
+	damage_number_color = Color(1, 0.95, 0.8)
+	collision_layer = _base_collision_layer
+	collision_mask = _base_collision_mask
+	scale = Vector3.ONE
+	rotation = Vector3.ZERO
+	velocity = Vector3.ZERO
+	if model:
+		model.scale = Vector3.ONE
+		model.position = Vector3.ZERO
+	clear_status_effects()
+	_clear_orders()
+	_attack_cooldown_left = randf_range(0.0, attack_cooldown)
+	_dive_cooldown_left = randf_range(0.5, dive_cooldown)
+
+
+func _finish_death() -> void:
+	DemonPool.give_back(self)
+
+
+# ---------------------------------------------------------------- Orders
+
+## The boss's War Roar: faster for a while ("bonus" 0.4 = 40 % faster).
+func haste(bonus: float, seconds: float) -> void:
+	if is_dead:
+		return
+	_haste_bonus = bonus
+	_haste_left = seconds
+	Effects.spawn_sparks(get_parent(), global_position + Vector3(0, 0.6, 0), Color(1, 0.3, 0.2), 5, 3.0, 0.1)
+
+
+## A short order from the boss (horde phase, keys 1-4). Each type does its own thing:
+## - Imps SWARM: faster and fiercer for 5 seconds.
+## - Minions SHIELD WALL: their guard aura gets twice as big and twice as strong for 6 seconds.
+## - Brutes CHARGE: storm at the hero at triple speed; the first hit sends him flying.
+## - Gargoyles DIVE: all dive at once, with extra hard hits.
+func obey_order() -> void:
+	if is_dead:
+		return
+	match minion_type:
+		"imp":
+			_order_left = 5.0
+			_order_speed = 1.6
+			_order_damage = 1.3
+		"minion":
+			if _wall_left <= 0.0:
+				_wall_saved = Vector2(guard_radius, guard_damage_reduction)
+			_wall_left = 6.0
+			guard_radius = maxf(_wall_saved.x, 2.0) * 2.0
+			guard_damage_reduction = minf(_wall_saved.y * 2.0, 0.6)
+		"brute":
+			_order_left = 2.5
+			_order_speed = 3.0
+			_charging = true
+		"gargoyle":
+			_dive_cooldown_left = 0.0
+			_next_dive_bonus = 1.5
+	cheer(randf() * 0.1)
+
+
+func _update_orders(delta: float) -> void:
+	if _haste_left > 0.0:
+		_haste_left -= delta
+		if _haste_left <= 0.0:
+			_haste_bonus = 0.0
+	if _order_left > 0.0:
+		_order_left -= delta
+		if _order_left <= 0.0:
+			_order_speed = 1.0
+			_order_damage = 1.0
+			_charging = false
+	if _wall_left > 0.0:
+		_wall_left -= delta
+		if _wall_left <= 0.0:
+			guard_radius = _wall_saved.x
+			guard_damage_reduction = _wall_saved.y
+
+
+func _clear_orders() -> void:
+	_haste_left = 0.0
+	_haste_bonus = 0.0
+	_order_left = 0.0
+	_order_speed = 1.0
+	_order_damage = 1.0
+	_charging = false
+	_next_dive_bonus = 1.0
+	if _wall_left > 0.0:
+		guard_radius = _wall_saved.x
+		guard_damage_reduction = _wall_saved.y
+	_wall_left = 0.0
+
+
+## Speed after slows, War Roar and orders.
+func _speed_mult() -> float:
+	return (1.0 - slow_amount) * (1.0 + _haste_bonus) * _order_speed
+
+
+## All living demons in the arena. Asked for hundreds of times per frame
+## (every demon looks at its neighbours), so the list is made once per frame.
+static var _alive_cache: Array[Minion] = []
+static var _alive_cache_frame: int = -1
+
+static func all_alive(tree: SceneTree) -> Array[Minion]:
+	var frame := Engine.get_physics_frames()
+	if frame != _alive_cache_frame:
+		_alive_cache_frame = frame
+		_alive_cache.clear()
+		for node in tree.get_nodes_in_group("minions"):
+			var m := node as Minion
+			if m and not m.is_dead:
+				_alive_cache.append(m)
+	return _alive_cache
 
 
 ## Called by the boss right after summoning, to apply upgrades the boss has picked.
@@ -136,12 +285,14 @@ func make_elite(health_mult: float, damage_mult: float, size: float) -> void:
 	ring.scale = Vector3(body_radius * 1.4, 0.05, body_radius * 1.4)
 	ring.position.y = 0.05
 	add_child(ring)
+	_elite_fx.append(ring)
 	var glow := OmniLight3D.new()
 	glow.light_color = Color(1.0, 0.7, 0.25)
 	glow.light_energy = 1.5
 	glow.omni_range = 2.5 + body_radius
 	glow.position.y = 1.2
 	add_child(glow)
+	_elite_fx.append(glow)
 	Effects.spawn_text(get_parent(), global_position + Vector3(0, 2.5 + body_radius, 0), "ELITE", Color(1, 0.8, 0.3), 40)
 
 
@@ -149,6 +300,7 @@ func _physics_process(delta: float) -> void:
 	if is_dead:
 		return
 	update_status_effects(delta)
+	_update_orders(delta)
 	_attack_cooldown_left = maxf(_attack_cooldown_left - delta, 0.0)
 
 	_dive_cooldown_left = maxf(_dive_cooldown_left - delta, 0.0)
@@ -162,7 +314,7 @@ func _physics_process(delta: float) -> void:
 		elif edge_distance_to(hero) > attack_range:
 			desired = (hero.global_position - global_position)
 			desired.y = 0.0
-			desired = desired.normalized() * move_speed * (1.0 - slow_amount)
+			desired = desired.normalized() * move_speed * _speed_mult()
 		elif _attack_cooldown_left <= 0.0:
 			_attack(hero)
 
@@ -173,7 +325,7 @@ func _physics_process(delta: float) -> void:
 
 func _attack(hero: Unit, damage_mult: float = 1.0) -> void:
 	_attack_cooldown_left = attack_cooldown
-	hero.take_damage(damage * damage_mult * _swarm_multiplier(), minion_type)
+	hero.take_damage(damage * damage_mult * _order_damage * _swarm_multiplier(), minion_type)
 	if poison_dps > 0.0:
 		hero.apply_poison(poison_dps, poison_duration, minion_type)
 	# Crippling Blows upgrade: brute hits slow the hero.
@@ -183,9 +335,17 @@ func _attack(hero: Unit, damage_mult: float = 1.0) -> void:
 	if hit_knockback > 0.0:
 		var away := hero.global_position - global_position
 		away.y = 0.0
-		hero.apply_knockback(away.normalized() * hit_knockback)
+		# A charging brute (the boss's order) hits twice as hard and stops charging.
+		var charge_mult := 2.2 if _charging else 1.0
+		hero.apply_knockback(away.normalized() * hit_knockback * charge_mult)
 		if hero is Hero and hit_stagger > 0.0:
-			(hero as Hero).stagger(hit_stagger)
+			(hero as Hero).stagger(hit_stagger * charge_mult)
+		if _charging:
+			_charging = false
+			_order_left = 0.0
+			_order_speed = 1.0
+			Effects.spawn_shockwave(get_parent(), hero.global_position, 2.5, Color(1, 0.6, 0.3, 0.8), 0.3)
+			Effects.add_trauma(get_viewport(), 0.25)
 	play_attack_animation(0.15)
 
 
@@ -194,8 +354,7 @@ func _swarm_multiplier() -> float:
 	if swarm_bonus_per_ally <= 0.0:
 		return 1.0
 	var allies := 0
-	for other in get_tree().get_nodes_in_group("minions"):
-		var m := other as Minion
+	for m in all_alive(get_tree()):
 		if m != self and not m.is_dead and m.minion_type == minion_type \
 				and m.global_position.distance_to(global_position) < swarm_radius:
 			allies += 1
@@ -211,11 +370,12 @@ func _diver_movement(hero: Unit) -> Vector3:
 	if _dive_cooldown_left <= 0.0:
 		# Diving: fast, straight at the hero. Hit him, then fly back up.
 		if edge_distance_to(hero) <= attack_range + 0.2:
-			_attack(hero, dive_damage_mult)
+			_attack(hero, dive_damage_mult * _next_dive_bonus)
+			_next_dive_bonus = 1.0
 			_dive_cooldown_left = dive_cooldown
 			apply_knockback(-dir * 8.0)
 			return Vector3.ZERO
-		return dir * dive_speed
+		return dir * dive_speed * _speed_mult()
 	# Waiting: circle around him, keeping circle_distance away.
 	var side := Vector3(-dir.z, 0.0, dir.x) * _circle_dir
 	var keep := (dist - circle_distance) * 0.8
@@ -224,8 +384,7 @@ func _diver_movement(hero: Unit) -> Vector3:
 
 ## Guard role: troops close to a living guard (a Minion) take less damage.
 func _modify_incoming_damage(amount: float, _source: String, _is_poison: bool) -> float:
-	for other in get_tree().get_nodes_in_group("minions"):
-		var guard := other as Minion
+	for guard in all_alive(get_tree()):
 		if guard == self or guard.is_dead or guard.guard_radius <= 0.0:
 			continue
 		if guard.global_position.distance_to(global_position) < guard.guard_radius:
@@ -236,11 +395,8 @@ func _modify_incoming_damage(amount: float, _source: String, _is_poison: bool) -
 ## Pushes away from other minions that are too close (flyers only avoid flyers).
 func _separation_push() -> Vector3:
 	var push := Vector3.ZERO
-	for other in get_tree().get_nodes_in_group("minions"):
-		if other == self:
-			continue
-		var m := other as Minion
-		if m.is_dead or m.is_flying != is_flying:
+	for m in all_alive(get_tree()):
+		if m == self or m.is_dead or m.is_flying != is_flying:
 			continue
 		var away := global_position - m.global_position
 		away.y = 0.0

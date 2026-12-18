@@ -124,6 +124,16 @@ func is_poisoned() -> bool:
 
 
 ## Child scripts call this once per physics frame to make poison tick.
+## Removes poison, slow and knockback (a re-used demon starts clean).
+func clear_status_effects() -> void:
+	_poison_dps = 0.0
+	_poison_time_left = 0.0
+	slow_amount = 0.0
+	_slow_time_left = 0.0
+	_knockback = Vector3.ZERO
+	_number_label = null
+
+
 func update_status_effects(delta: float) -> void:
 	if _slow_time_left > 0.0:
 		_slow_time_left -= delta
@@ -171,7 +181,13 @@ func _on_death() -> void:
 	tween.parallel().tween_property(self, "global_position", global_position + away + Vector3(0, 0.35, 0), 0.12).set_ease(Tween.EASE_OUT)
 	tween.tween_property(self, "scale", Vector3(0.9, 1.25, 0.9), 0.06)
 	tween.tween_property(self, "scale", Vector3(0.01, 0.01, 0.01), 0.22).set_ease(Tween.EASE_IN)
-	tween.tween_callback(queue_free)
+	tween.tween_callback(_finish_death)
+
+
+## Called when the death animation is over. Normally the unit is deleted;
+## demons go back to the DemonPool instead, so they can be used again.
+func _finish_death() -> void:
+	queue_free()
 
 
 ## Turns the unit (and its model) to face a point on the ground.

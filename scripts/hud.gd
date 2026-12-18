@@ -66,6 +66,8 @@ func setup(game, boss: Boss) -> void:
 	boss.mana_changed.connect(_on_mana_changed)
 	boss.rage_changed.connect(_on_rage_changed)
 	boss.troop_soul.connect(_on_troop_soul)
+	boss.order_given.connect(_on_order_given)
+	_build_horde_controls()
 	_on_rage_changed(boss.rage)
 	game.round_started.connect(_on_round_started)
 	_on_boss_health_changed(boss.health, boss.max_health)
@@ -77,6 +79,7 @@ func _process(delta: float) -> void:
 	if _boss == null:
 		return
 	_update_horde_rage(delta)
+	_update_horde_controls()
 	_update_vignette(delta)
 	slam_bar.value = 1.0 - _boss.get_slam_cooldown_ratio()
 	claw_bar.value = 1.0 - _boss.get_claw_cooldown_ratio()
@@ -146,6 +149,8 @@ func _on_phase_changed(_phase) -> void:
 	minion_buttons.visible = _game.phase == _game.Phase.BOSS
 	# The big rage meter only during the horde phase.
 	horde_rage.visible = _game.phase == _game.Phase.HORDES
+	if _horde_controls:
+		_horde_controls.visible = horde_rage.visible
 	phase_label.text = ""
 	_shown_rage = _boss.rage
 	_update_rage_call()
@@ -213,6 +218,87 @@ func _spell_text() -> String:
 			var left: float = _boss.spell_cooldowns[spell[0]]
 			parts.append("%s: %s" % [spell[1], "READY" if left <= 0.0 else "%ds" % ceili(left)])
 	return "    ".join(parts)
+
+
+# ---------------------------------------------------------------- Horde controls
+
+## The row of buttons above the rage meter in the horde phase: one ORDER per
+## demon type (keys 1-4), the boss's two sideline abilities (Q, E) and the gate
+## the packs come through (Tab). Built in code so it is easy to add buttons.
+const ORDER_NAMES := {"imp": "SWARM", "minion": "SHIELD WALL", "brute": "CHARGE", "gargoyle": "DIVE"}
+const ORDER_SHOUTS := {"imp": "IMPS, SWARM HIM!", "minion": "MINIONS, SHIELD WALL!", "brute": "BRUTES, CHARGE!", "gargoyle": "GARGOYLES, DIVE!"}
+var _horde_controls: HBoxContainer
+var _order_buttons: Dictionary = {}  # minion type -> Button
+var _roar_button: Button
+var _sacrifice_button: Button
+var _gate_button: Button
+
+
+func _build_horde_controls() -> void:
+	_horde_controls = HBoxContainer.new()
+	_horde_controls.alignment = BoxContainer.ALIGNMENT_CENTER
+	_horde_controls.add_theme_constant_override("separation", 6)
+	add_child(_horde_controls)
+	_horde_controls.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_KEEP_SIZE)
+	_horde_controls.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_horde_controls.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_horde_controls.offset_bottom = -104.0
+	_horde_controls.offset_top = -152.0
+	for i in MinionData.ORDER.size():
+		var type: String = MinionData.ORDER[i]
+		var button := _horde_button(MinionData.INFO[type]["color"])
+		button.pressed.connect(func(): _boss.try_order(type))
+		_order_buttons[type] = button
+	_horde_controls.add_child(VSeparator.new())
+	_roar_button = _horde_button(Color(1, 0.4, 0.25))
+	_roar_button.pressed.connect(func(): _boss.try_war_roar())
+	_sacrifice_button = _horde_button(Color(0.9, 0.15, 0.2))
+	_sacrifice_button.pressed.connect(func(): _boss.try_sacrifice())
+	_horde_controls.add_child(VSeparator.new())
+	_gate_button = _horde_button(Color(0.8, 0.75, 0.6))
+	_gate_button.pressed.connect(func(): _game.wave_manager.cycle_gate())
+	_horde_controls.visible = false
+
+
+func _horde_button(color: Color) -> Button:
+	var button := Button.new()
+	button.custom_minimum_size = Vector2(118, 46)
+	button.focus_mode = Control.FOCUS_NONE  # Keys never "press" a focused button.
+	button.add_theme_font_size_override("font_size", 13)
+	button.add_theme_color_override("font_color", color.lightened(0.35))
+	_horde_controls.add_child(button)
+	return button
+
+
+func _update_horde_controls() -> void:
+	if _horde_controls == null or not _horde_controls.visible:
+		return
+	for i in MinionData.ORDER.size():
+		var type: String = MinionData.ORDER[i]
+		var left: float = _boss.order_cooldowns_left[type]
+		_set_ability_button(_order_buttons[type], "%d  %s\n%s" % [i + 1, MinionData.INFO[type]["name"], ORDER_NAMES[type]], left)
+	_set_ability_button(_roar_button, "Q  War Roar\nfaster horde", _boss.sideline_cooldowns["war_roar"])
+	_set_ability_button(_sacrifice_button, "E  Sacrifice\ndemons near you", _boss.sideline_cooldowns["sacrifice"])
+	var gate: int = _game.wave_manager.chosen_gate
+	_gate_button.text = "Tab  Gate\n%s" % ("all gates" if gate < 0 else WaveManager.GATE_NAMES[gate])
+
+
+func _set_ability_button(button: Button, text: String, cooldown_left: float) -> void:
+	if cooldown_left > 0.0:
+		button.text = text.get_slice("\n", 0) + "\n%ds" % ceili(cooldown_left)
+		button.modulate = Color(1, 1, 1, 0.45)
+	else:
+		button.text = text
+		button.modulate = Color.WHITE
+
+
+func _on_order_given(minion_type: String) -> void:
+	if _order_buttons.has(minion_type):
+		UiJuice.punch(_order_buttons[minion_type], 0.15)
+	var hero := get_tree().get_first_node_in_group("hero") as Node3D
+	if hero:
+		Effects.spawn_text(hero.get_parent(), hero.global_position + Vector3(0, 4.2, 0), ORDER_SHOUTS[minion_type],
+			MinionData.INFO[minion_type]["color"].lightened(0.3), 56)
 
 
 # ---------------------------------------------------------------- Juice

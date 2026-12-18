@@ -278,7 +278,7 @@ func _refresh_mix() -> void:
 	var elite := 0.0
 	var speed := 100.0
 	if wm:
-		elite = (wm.elite_chance + _boss.bonus("elite_chance") / 100.0) * 100.0
+		elite = (wm.settings.elite_chance + _boss.bonus("elite_chance") / 100.0) * 100.0
 		speed = _boss.mult("spawn_rate") * 100.0
 	mix_info.text = "%s     [color=#ffd060]Elites %d%%[/color]     [color=#ff8866]Speed %d%%[/color]" % [
 		"   ".join(parts), roundi(elite), roundi(speed)]

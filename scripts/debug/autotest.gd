@@ -109,9 +109,23 @@ func _watch_hordes() -> void:
 	var wm_log: WaveManager = _game.wave_manager
 	if int(wm_log.time_running / 10.0) > _last_log:
 		_last_log = int(wm_log.time_running / 10.0)
-		print("[autotest]   %ds: hero %d / %d, demons alive %d, rage %d" % [
+		print("[autotest]   %ds: hero %d / %d, demons alive %d, rage %d, pooled %d, fps %d" % [
 			int(wm_log.time_running), hero.health, hero.max_health,
-			get_tree().get_nodes_in_group("minions").size(), _game.boss.rage])
+			Minion.all_alive(get_tree()).size(), _game.boss.rage, DemonPool.waiting_count(),
+			Engine.get_frames_per_second()])
+	# Use the sideline controls like a player would: orders, War Roar, Sacrifice, gates.
+	var boss: Boss = _game.boss
+	if _rng.randf() < 0.01:
+		boss.try_order(MinionData.ORDER[_rng.randi_range(0, 3)])
+	if wm_log.time_running > 12.0:
+		boss.try_war_roar()
+	if _rng.randf() < 0.004:
+		boss.try_sacrifice()
+	if _rng.randf() < 0.002:
+		wm_log.cycle_gate()
+	# Walk the boss along the wall towards the hero (so Sacrifice has victims).
+	var to_hero := hero.global_position - boss.global_position
+	boss.ai_move_input = Vector2(to_hero.x, to_hero.z).normalized() if to_hero.length() > 6.0 else Vector2.ZERO
 	# Screenshot when the horde has reached the hero (8+ troops close to him).
 	if _hordes_shot_taken != _game.round_number:
 		var close := 0
