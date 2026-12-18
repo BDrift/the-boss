@@ -162,6 +162,8 @@ func _on_rage_full() -> void:
 	if phase != Phase.HORDES:
 		return
 	Effects.shake_camera(get_viewport(), 0.35, 0.5)
+	Effects.screen_flash(get_tree(), Color(1, 0.1, 0.05, 0.3), 0.5)
+	Effects.play_sound(self, "rage_full")
 	if is_instance_valid(hero):
 		Effects.spawn_text(units, hero.global_position + Vector3(0, 5, 0), "THE BOSS IS FURIOUS!", Color(1, 0.2, 0.1), 80)
 
@@ -199,6 +201,10 @@ func _on_boss_landed() -> void:
 
 func _on_hero_damaged(amount: float, source: String) -> void:
 	damage_tracker.record(amount, source)
+	# Big hits on the hero shake the screen a little.
+	if is_instance_valid(hero) and amount >= hero.max_health * 0.03:
+		Effects.shake_camera(get_viewport(), 0.12, 0.1)
+		Effects.play_sound(self, "hero_hurt", -2.0)
 	# Rage: every 1 % of the hero's health your troops take away.
 	if phase == Phase.HORDES and source != "boss" and is_instance_valid(hero):
 		boss.add_rage(amount / hero.max_health * 100.0 * boss.rage_per_hero_damage_percent)
@@ -215,6 +221,11 @@ func _on_hero_died(_unit: Unit) -> void:
 	# Slow motion on the killing blow, then let the death animation play.
 	Engine.time_scale = Effects.base_time_scale * 0.3
 	Effects.spawn_text(units, hero.global_position + Vector3(0, 3, 0), "HERO SLAIN", Color(1, 0.3, 0.2), 90)
+	Effects.screen_flash(get_tree(), Color(1, 0.95, 0.85, 0.6), 0.6)
+	Effects.spawn_shockwave(units, hero.global_position, 9.0, Color(1, 0.85, 0.4, 0.9), 0.8)
+	Effects.spawn_sparks(units, hero.global_position + Vector3(0, 1, 0), Color(1, 0.85, 0.4), 50, 8.0, 0.16)
+	Effects.shake_camera(get_viewport(), 0.6, 0.6)
+	Effects.play_sound(self, "hero_slain")
 	await get_tree().create_timer(0.6, true, false, true).timeout
 	Engine.time_scale = Effects.base_time_scale
 	await get_tree().create_timer(1.0).timeout

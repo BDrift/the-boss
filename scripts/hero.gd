@@ -206,6 +206,11 @@ func _melee_attack(target: Unit) -> void:
 	target.take_damage(_sword_damage_against(target), "hero")
 	play_attack_animation(0.12)
 	Effects.spawn_sparks(get_parent(), target.global_position + Vector3(0, 1.0, 0), Color(1.0, 0.85, 0.5))
+	# Small troops get knocked back a bit by the sword (feels like a real hit).
+	if target is Minion and not target.is_large:
+		var push := target.global_position - global_position
+		push.y = 0.0
+		target.apply_knockback(push.normalized() * 4.0)
 	# Cleave: the same swing also hits every other enemy in front of him.
 	var facing := target.global_position - global_position
 	facing.y = 0.0

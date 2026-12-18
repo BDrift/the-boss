@@ -31,6 +31,24 @@ var _buttons: Array[Button] = []
 
 var _rage_call_tween: Tween
 var _shown_rage: float = 0.0
+# "Chip" bars: a light bar behind a health bar that shows the health just
+# lost, then slides down after a moment (like in most action games).
+var _chip_bars: Dictionary = {}  # health bar -> chip bar
+# Red glow around the screen edges: grows with rage, throbs when the boss is low.
+var _vignette: ColorRect
+var _vignette_mat: ShaderMaterial
+var _vignette_time: float = 0.0
+
+const VIGNETTE_SHADER := """
+shader_type canvas_item;
+uniform float intensity = 0.0;
+uniform vec4 tint : source_color = vec4(0.9, 0.05, 0.02, 1.0);
+void fragment() {
+	vec2 d = UV - vec2(0.5);
+	float edge = smoothstep(0.42, 0.85, length(d * vec2(1.0, 1.3)));
+	COLOR = vec4(tint.rgb, edge * intensity);
+}
+"""
 
 var _game
 
@@ -40,6 +58,9 @@ func setup(game, boss: Boss) -> void:
 	_game = game
 	_boss = boss
 	game.phase_changed.connect(_on_phase_changed)
+	_add_chip_bar(boss_health_bar)
+	_add_chip_bar(hero_health_bar)
+	_add_vignette()
 	boss.health_changed.connect(_on_boss_health_changed)
 	boss.mana_changed.connect(_on_mana_changed)
 	boss.rage_changed.connect(_on_rage_changed)
@@ -54,6 +75,7 @@ func _process(delta: float) -> void:
 	if _boss == null:
 		return
 	_update_horde_rage(delta)
+	_update_vignette(delta)
 	slam_bar.value = 1.0 - _boss.get_slam_cooldown_ratio()
 	spell_label.text = _spell_text()
 	# Grey out the buttons you can't afford, and keep the costs up to date
@@ -90,8 +112,7 @@ func _on_round_started(round_number: int, hero: Hero) -> void:
 
 
 func _on_boss_health_changed(current: float, maximum: float) -> void:
-	boss_health_bar.max_value = maximum
-	boss_health_bar.value = current
+	_set_health_bar(boss_health_bar, current, maximum)
 	boss_health_label.text = "Boss  %d / %d" % [ceili(current), ceili(maximum)]
 
 
@@ -113,8 +134,7 @@ func _on_rage_changed(current: float) -> void:
 
 
 func _on_hero_health_changed(current: float, maximum: float) -> void:
-	hero_health_bar.max_value = maximum
-	hero_health_bar.value = current
+	_set_health_bar(hero_health_bar, current, maximum)
 	hero_health_label.text = "Hero  %d / %d" % [ceili(current), ceili(maximum)]
 
 
@@ -137,10 +157,11 @@ func _update_horde_rage(delta: float) -> void:
 	big_rage_bar.value = _shown_rage
 	big_rage_label.text = "RAGE FULL!" if _boss.is_rage_full() else "RAGE  %d%%" % floori(_shown_rage)
 	var wm: WaveManager = _game.wave_manager
-	var info := "Your army: %d / %d packs sent" % [wm.packs_sent, wm.total_packs]
+	var alive := get_tree().get_nodes_in_group("minions").size()
+	var info := "Troops fighting: %d    Your army: %d / %d packs sent" % [alive, wm.packs_sent, wm.total_packs]
 	if wm.has_more_packs():
 		info += "    [Space] send the next pack now"
-	elif wm.reinforcements_sent > 0:
+	elif not _boss.is_rage_full():
 		info += "    The dungeon sends free imps until your rage is full"
 	horde_info_label.text = info
 
@@ -192,3 +213,77 @@ func _spell_text() -> String:
 			var left: float = _boss.spell_cooldowns[spell[0]]
 			parts.append("%s: %s" % [spell[1], "READY" if left <= 0.0 else "%ds" % ceili(left)])
 	return "    ".join(parts)
+
+
+# ---------------------------------------------------------------- Juice
+
+## Puts a light "chip" bar behind a health bar (see _chip_bars above).
+func _add_chip_bar(bar: ProgressBar) -> void:
+	var chip := ProgressBar.new()
+	chip.show_percentage = false
+	chip.show_behind_parent = true
+	chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	chip.set_anchors_preset(Control.PRESET_FULL_RECT)
+	chip.add_theme_stylebox_override("background", bar.get_theme_stylebox("background"))
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = Color(1, 0.92, 0.75)
+	fill.set_corner_radius_all(4)
+	chip.add_theme_stylebox_override("fill", fill)
+	bar.add_theme_stylebox_override("background", StyleBoxEmpty.new())
+	bar.add_child(chip)
+	_chip_bars[bar] = chip
+
+
+## Updates a health bar: the bar drops at once, the chip behind it follows
+## after a short pause, and the bar flashes when it takes a big hit.
+func _set_health_bar(bar: ProgressBar, current: float, maximum: float) -> void:
+	var chip: ProgressBar = _chip_bars.get(bar)
+	var lost := bar.value - current
+	bar.max_value = maximum
+	bar.value = current
+	if chip == null:
+		return
+	chip.max_value = maximum
+	if current >= chip.value or lost < 0.0:
+		chip.value = current  # Healing or a new round: no chip.
+		return
+	if chip.has_meta("tween"):
+		(chip.get_meta("tween") as Tween).kill()
+	var tween := create_tween()
+	tween.tween_interval(0.35)
+	tween.tween_property(chip, "value", current, 0.4).set_ease(Tween.EASE_IN)
+	chip.set_meta("tween", tween)
+	if lost >= maximum * 0.02:
+		var flash := create_tween()
+		flash.tween_property(bar, "modulate", Color(2.0, 2.0, 2.0), 0.04)
+		flash.tween_property(bar, "modulate", Color.WHITE, 0.18)
+
+
+func _add_vignette() -> void:
+	_vignette = ColorRect.new()
+	_vignette.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_vignette.set_anchors_preset(Control.PRESET_FULL_RECT)
+	var shader := Shader.new()
+	shader.code = VIGNETTE_SHADER
+	_vignette_mat = ShaderMaterial.new()
+	_vignette_mat.shader = shader
+	_vignette_mat.set_shader_parameter("intensity", 0.0)
+	_vignette.material = _vignette_mat
+	add_child(_vignette)
+	move_child(_vignette, 0)  # Behind all the bars and text.
+
+
+func _update_vignette(delta: float) -> void:
+	_vignette_time += delta
+	var goal := 0.0
+	if _game.phase == _game.Phase.HORDES:
+		# Grows with your rage, and throbs when it is full.
+		goal = _boss.rage / 100.0 * 0.22
+		if _boss.is_rage_full():
+			goal = 0.38 + 0.14 * sin(_vignette_time * 6.0)
+	elif _game.phase == _game.Phase.BOSS and _boss.health < _boss.max_health * 0.3:
+		# Heartbeat when the boss is close to death.
+		var beat := pow(maxf(sin(_vignette_time * 7.0), 0.0), 8.0)
+		goal = 0.3 + 0.35 * beat
+	var current: float = _vignette_mat.get_shader_parameter("intensity")
+	_vignette_mat.set_shader_parameter("intensity", lerpf(current, goal, 1.0 - exp(-8.0 * delta)))

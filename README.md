@@ -21,6 +21,20 @@ Open it by importing `2d/project.godot` in Godot. See `2d/README.md`. The 3D pro
 - **Esc** during the game opens the pause menu (Resume, Settings, Main menu, Quit).
 - **Settings**: volume, fullscreen, screen shake on/off, damage numbers on/off. Saved automatically.
 
+## Game juice and sounds
+
+Hits flash and squash the target, small troops get knocked back, dead troops hop away and leave a
+dark splat on the floor (it fades after a few seconds). Packs pop into the arena in a puff of dust.
+Landings and slams send out shockwaves, the screen shakes (smoothly, it adds up and calms down;
+turn it off in Settings), and health bars show a light "chip" of the health just lost. A red glow
+grows around the screen edge with your rage, and throbs like a heartbeat when the boss is low.
+
+**Sounds:** the game already calls a sound at every important moment, but plays nothing until you
+add files. Put a `.wav`, `.ogg` or `.mp3` with the right name in `assets/sounds/` and it plays:
+`hit`, `hero_hurt`, `troop_die`, `brute_die`, `troop_spawn`, `slam`, `boss_land`, `rage_full`,
+`hero_slain`, `ui_hover`, `ui_click`, `upgrade_pick`, `buy`, `sell`. The list is also in
+`play_sound()` in `scripts/effects.gd`.
+
 ## How to play
 
 Every round has three phases:
@@ -29,8 +43,9 @@ Every round has three phases:
    learned. Buy packs of troops with **+** (and sell them back with **-**), then press
    **Release the hordes!** Unspent mana is kept for when you jump in yourself.
 2. **Hordes (Brotato-style).** Your army streams in from the four gates, pack after pack, spread
-   over about 26 seconds. A red circle on the floor warns where the next pack appears. When your
-   army is used up, the dungeon sends **free imps** until your rage is full. You wait on the
+   over about 22 seconds, with a trickle of free dungeon imps. A red circle on the floor warns
+   where the next pack appears. When your army is used up, the dungeon sends many more
+   **free imps** until your rage is full. You wait on the
    sideline: the big **rage meter** at the bottom fills while you wait, when your troops hurt the
    hero, when they die and when they surround him. Press **Space** to send the next pack now.
    When the meter is **FULL**, "RAGE FULL! CLICK TO JUMP IN" pulses: **left click** on the arena

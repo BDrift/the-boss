@@ -33,6 +33,8 @@ var _poison_source: String = ""
 
 ## Colour of the damage numbers shown when this unit is hurt.
 var damage_number_color: Color = Color(1, 0.95, 0.8)
+## Colour of the splat left on the floor when this unit dies.
+var splat_color: Color = Color(0.16, 0.01, 0.02, 0.55)
 
 # Knockback: an extra push that fades out quickly.
 var _knockback: Vector3 = Vector3.ZERO
@@ -62,6 +64,7 @@ func take_damage(amount: float, source: String, is_poison: bool = false) -> void
 	health_changed.emit(health, max_health)
 	if not is_poison:
 		_hit_pop()
+		Effects.play_sound(self, "hit", -6.0, 0.2)
 		Effects.flash_model(model)
 		Effects.spawn_damage_number(get_parent(), global_position + Vector3(0, 1.6 + body_radius, 0), amount, damage_number_color)
 	if health <= 0.0:
@@ -118,13 +121,33 @@ func die() -> void:
 	_on_death()
 
 
-## What happens visually on death. Default: shrink and disappear.
+## What happens visually on death. Default: a little hop backwards, a pop,
+## a splat on the floor, then it shrinks away.
 func _on_death() -> void:
 	collision_layer = 0
 	collision_mask = 0
-	Effects.spawn_sparks(get_parent(), global_position + Vector3(0, 0.8, 0), Color(0.9, 0.15, 0.1), 14, 3.5, 0.12)
+	var parent := get_parent()
+	Effects.spawn_sparks(parent, global_position + Vector3(0, 0.8, 0), Color(0.9, 0.15, 0.1), 14, 3.5, 0.12)
+	Effects.spawn_splat(parent, global_position, splat_color, 0.3 + body_radius * 0.5)
+	if is_large:
+		Effects.spawn_shockwave(parent, global_position, 3.0, Color(1, 0.4, 0.2, 0.6), 0.4)
+		Effects.spawn_puff(parent, global_position, Color(0.4, 0.33, 0.3, 0.6), 14, 1.2)
+		Effects.shake_camera(get_viewport(), 0.15, 0.15)
+		Effects.play_sound(self, "brute_die")
+	else:
+		Effects.play_sound(self, "troop_die", -4.0, 0.25)
+	# Fly back a little, away from whatever killed it (the hero, mostly).
+	var away := Vector3(randf_range(-1, 1), 0, randf_range(-1, 1))
+	var hero := get_tree().get_first_node_in_group("hero") as Node3D
+	if hero and hero != self:
+		away = (global_position - hero.global_position)
+		away.y = 0.0
+	away = away.normalized() * 0.9
 	var tween := create_tween()
-	tween.tween_property(self, "scale", Vector3(0.01, 0.01, 0.01), 0.3)
+	tween.tween_property(self, "scale", Vector3(1.3, 0.7, 1.3), 0.06)
+	tween.parallel().tween_property(self, "global_position", global_position + away + Vector3(0, 0.35, 0), 0.12).set_ease(Tween.EASE_OUT)
+	tween.tween_property(self, "scale", Vector3(0.9, 1.25, 0.9), 0.06)
+	tween.tween_property(self, "scale", Vector3(0.01, 0.01, 0.01), 0.22).set_ease(Tween.EASE_IN)
 	tween.tween_callback(queue_free)
 
 

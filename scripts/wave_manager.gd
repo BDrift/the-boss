@@ -4,8 +4,8 @@ extends Node
 ## The army you bought in the planning menu does not come all at once: it
 ## streams in from the gates, one pack at a time, all through the horde phase.
 ## A red warning circle shows where the next pack will appear.
-## When your army has all been sent and your rage is not full yet, the dungeon
-## sends FREE imps (reinforcements), so the hero is never left alone.
+## The dungeon also sends a trickle of FREE imps the whole time, and many more
+## once your army is used up, until your rage is full. The hero is never alone.
 ## When the boss jumps in, every pack that is still waiting charges in at once.
 ##
 ## All the numbers are below. Select the WaveManager node in main.tscn to
@@ -17,7 +17,7 @@ signal pack_sent(sent: int, total: int)
 
 ## Your whole army is spread out over about this many seconds
 ## (a small army comes slower, a big army faster), so the pressure lasts.
-@export var army_stream_seconds: float = 26.0
+@export var army_stream_seconds: float = 22.0
 ## ...but never faster or slower than this (seconds between two packs).
 @export var min_seconds_between_packs: float = 0.7
 @export var max_seconds_between_packs: float = 3.0
@@ -30,10 +30,12 @@ signal pack_sent(sent: int, total: int)
 @export var max_troops_alive: int = 80
 
 @export_group("Free reinforcements")
-## The troop type the dungeon sends for free when your army is used up.
+## The troop type the dungeon sends for free.
 @export var reinforcement_type: String = "imp"
-## Seconds between two free packs.
-@export var seconds_between_reinforcements: float = 2.6
+## Seconds between two free packs while your own army is still coming.
+@export var seconds_between_trickle: float = 4.0
+## Seconds between two free packs when your army is used up.
+@export var seconds_between_reinforcements: float = 2.2
 ## Free packs come this much faster for every free pack already sent
 ## (0.03 = 3 % faster each time), down to the minimum below.
 @export var reinforcement_speedup: float = 0.03
@@ -51,6 +53,7 @@ var _boss: Boss
 var _timer: float = 0.0
 var _gate_index: int = 0
 var _seconds_between_packs: float = 1.5
+var _free_timer: float = 0.0
 # Counts up every round, so a pack that was "on its way" when the round
 # ended never appears in the next round.
 var _round_id: int = 0
@@ -66,6 +69,7 @@ func start(army: Dictionary, boss: Boss) -> void:
 	reinforcements_sent = 0
 	_gate_index = randi() % Arena.GATES.size()
 	_timer = first_pack_delay
+	_free_timer = first_pack_delay + seconds_between_trickle * 0.5
 	_seconds_between_packs = clampf(army_stream_seconds / maxf(total_packs, 1.0),
 		min_seconds_between_packs, max_seconds_between_packs)
 	running = true
@@ -100,20 +104,21 @@ func _process(delta: float) -> void:
 	if not running:
 		return
 	_timer -= delta
-	if _timer > 0.0:
-		return
-	if get_tree().get_nodes_in_group("minions").size() >= max_troops_alive:
-		_timer = 0.5
-		return
-	if has_more_packs():
+	_free_timer -= delta
+	var crowded := get_tree().get_nodes_in_group("minions").size() >= max_troops_alive
+	# Your own army, pack by pack.
+	if _timer <= 0.0 and has_more_packs() and not crowded:
 		_send_pack(queue.pop_front(), false)
 		_timer = _seconds_between_packs
-	elif _boss.rage < 100.0:
-		# Your army is used up: the dungeon helps until your rage is full.
+	# Free imps from the dungeon, until your rage is full.
+	if _free_timer <= 0.0 and _boss.rage < 100.0 and not crowded:
 		_send_pack(reinforcement_type, true)
 		reinforcements_sent += 1
-		_timer = maxf(seconds_between_reinforcements * pow(1.0 - reinforcement_speedup, reinforcements_sent),
-			min_seconds_between_reinforcements)
+		if has_more_packs():
+			_free_timer = seconds_between_trickle
+		else:
+			_free_timer = maxf(seconds_between_reinforcements * pow(1.0 - reinforcement_speedup, reinforcements_sent),
+				min_seconds_between_reinforcements)
 
 
 ## Picks the next gate and sends one pack there.

@@ -16,6 +16,14 @@ extends Camera3D
 @export var horde_zoom: float = 1.18
 ## Keeps the camera from showing too much outside the walls.
 @export var edge_margin := Vector2(12.0, 7.0)
+## Screen shake: biggest sideways jolt in meters, and how fast it calms down.
+@export var shake_max_offset: float = 1.2
+@export var shake_decay: float = 2.2
+
+## Screen shake amount (0 - 1). Effects.shake_camera() adds to it. Several
+## hits at once add up, but never more than 1.
+var trauma: float = 0.0
+var _shake_time: float = 0.0
 
 var _game: Node
 ## The ground point the camera looks at, and the offset from it to the camera.
@@ -42,6 +50,25 @@ func _process(delta: float) -> void:
 	_focus = _focus.lerp(goal, weight)
 	_zoom = lerpf(_zoom, goal_zoom, weight)
 	global_position = _focus + _offset * _zoom
+	_update_shake(delta)
+
+
+## Adds screen shake (0 - 1). Called by Effects.shake_camera().
+func add_trauma(amount: float) -> void:
+	trauma = clampf(trauma + amount, 0.0, 1.0)
+
+
+func _update_shake(delta: float) -> void:
+	if trauma <= 0.0:
+		h_offset = 0.0
+		v_offset = 0.0
+		return
+	# Squared, so small hits are gentle and big hits really kick.
+	var strength := trauma * trauma * shake_max_offset
+	_shake_time += delta * 40.0
+	h_offset = sin(_shake_time * 1.13) * cos(_shake_time * 0.71) * strength
+	v_offset = sin(_shake_time * 0.97 + 1.7) * strength
+	trauma = maxf(trauma - shake_decay * delta, 0.0)
 
 
 ## Snaps the camera to the goal at once (used when a new round starts).

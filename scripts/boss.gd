@@ -288,7 +288,13 @@ func jump_in(target: Vector3) -> void:
 	Effects.spawn_text(_units_parent, target + Vector3(0, 6, 0), "THE BOSS ARRIVES", Color(1, 0.4, 0.2), 80)
 	Effects.shake_camera(get_viewport(), 0.5, 0.6)
 	Effects.spawn_sparks(_units_parent, target + Vector3(0, 0.2, 0), Color(1.0, 0.4, 0.1), 70, 10.0, 0.18)
-	Effects.hit_stop(get_tree(), 0.08)
+	Effects.spawn_shockwave(_units_parent, target, landing_radius * 2.2, Color(1, 0.5, 0.15, 0.8), 0.6)
+	Effects.spawn_shockwave(_units_parent, target, landing_radius * 1.3, Color(1, 0.85, 0.5, 0.9), 0.35)
+	Effects.spawn_puff(_units_parent, target, Color(0.4, 0.33, 0.3, 0.7), 26, 2.0)
+	Effects.spawn_splat(_units_parent, target, Color(0.08, 0.03, 0.02, 0.8), landing_radius * 0.6)
+	Effects.screen_flash(get_tree(), Color(1, 0.5, 0.2, 0.35), 0.3)
+	Effects.play_sound(self, "boss_land", 2.0, 0.05)
+	Effects.hit_stop(get_tree(), 0.1)
 	if model:
 		model.scale = Vector3(1.25, 0.7, 1.25)
 		model.create_tween().tween_property(model, "scale", Vector3.ONE, 0.3)
@@ -339,10 +345,14 @@ func try_slam() -> void:
 	Effects.spawn_ring(_units_parent, center, radius, Color(1, 0.5, 0.1, 0.8), 0.35)
 	Effects.shake_camera(get_viewport(), 0.18, 0.2)
 	Effects.spawn_sparks(_units_parent, center + Vector3(0, 0.2, 0), Color(1.0, 0.5, 0.15), 28, 7.0, 0.14)
+	Effects.spawn_shockwave(_units_parent, center, radius * 1.15, Color(1, 0.6, 0.2, 0.8), 0.3)
+	Effects.spawn_puff(_units_parent, center, Color(0.4, 0.33, 0.3, 0.55), 10, 1.2)
+	Effects.play_sound(self, "slam", 0.0, 0.08)
 	var damage := get_slam_damage()
 	var hits := _damage_heroes_in_circle(center, radius, damage)
 	if hits > 0:
-		Effects.hit_stop(get_tree(), 0.05)
+		Effects.hit_stop(get_tree(), 0.07)
+		Effects.shake_camera(get_viewport(), 0.15, 0.1)
 		if bonus("slam_lifesteal") > 0.0:
 			heal(damage * hits * bonus("slam_lifesteal") / 100.0)
 
@@ -461,7 +471,14 @@ func spawn_troops(minion_type: String, center: Vector3) -> Array[Minion]:
 		minion.apply_boss_bonuses(self)
 		minion.died.connect(_on_troop_died)
 		Effects.spawn_ring(_units_parent, minion.global_position, 0.7, info["color"] * Color(1, 1, 1, 0.6), 0.4)
+		# Pop into the world: starts tiny, overshoots a little, settles.
+		minion.scale = Vector3(0.05, 0.05, 0.05)
+		minion.create_tween().tween_property(minion, "scale", Vector3.ONE, 0.3).set_delay(randf() * 0.12) \
+			.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		spawned.append(minion)
+	Effects.spawn_puff(_units_parent, center, info["color"].darkened(0.6) * Color(1, 1, 1, 0.6), 8 + count, 1.0)
+	Effects.spawn_sparks(_units_parent, center + Vector3(0, 0.4, 0), info["color"], 8 + count * 2, 5.0, 0.12)
+	Effects.play_sound(self, "troop_spawn", -4.0, 0.15)
 	return spawned
 
 
