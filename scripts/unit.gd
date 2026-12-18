@@ -38,6 +38,11 @@ var base_model_scale: float = 1.0
 ## Colour of the splat left on the floor when this unit dies.
 var splat_color: Color = Color(0.16, 0.01, 0.02, 0.55)
 
+# The damage number on screen right now, so quick hits add up in one number.
+var _number_label: Label3D
+var _number_total: float = 0.0
+var _number_time: int = -1000
+
 # Knockback: an extra push that fades out quickly.
 var _knockback: Vector3 = Vector3.ZERO
 
@@ -68,9 +73,25 @@ func take_damage(amount: float, source: String, is_poison: bool = false) -> void
 		_hit_pop()
 		Effects.play_sound(self, "hit", -6.0, 0.2)
 		Effects.flash_model(model)
-		Effects.spawn_damage_number(get_parent(), global_position + Vector3(0, 1.6 + body_radius, 0), amount, damage_number_color)
+		_show_damage_number(amount, source)
 	if health <= 0.0:
 		die()
+
+
+## Hits that come close together (within 0.2 s) add up in ONE number instead
+## of drowning the screen in numbers. The boss's hits get bigger numbers.
+func _show_damage_number(amount: float, source: String) -> void:
+	var now := Time.get_ticks_msec()
+	if _number_label and is_instance_valid(_number_label) and now - _number_time < 200 \
+			and _number_label.modulate.a > 0.5:
+		_number_total += amount
+		Effects.bump_damage_number(_number_label, _number_total)
+	else:
+		_number_total = amount
+		var size := 1.7 if source == "boss" else 1.0
+		_number_label = Effects.spawn_damage_number(get_parent(), global_position + Vector3(0, 1.6 + body_radius, 0),
+			amount, damage_number_color, size)
+	_number_time = now
 
 
 ## Child scripts can override this to reduce damage (e.g. the hero's shield).

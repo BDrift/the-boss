@@ -18,7 +18,7 @@ extends Camera3D
 @export var edge_margin := Vector2(12.0, 7.0)
 ## Screen shake: biggest sideways jolt in meters, and how fast it calms down.
 @export var shake_max_offset: float = 1.2
-@export var shake_decay: float = 2.2
+@export var shake_decay: float = 3.0
 
 ## Screen shake amount (0 - 1). Effects.shake_camera() adds to it. Several
 ## hits at once add up, but never more than 1.
@@ -30,6 +30,8 @@ var _game: Node
 var _focus: Vector3 = Vector3.ZERO
 var _offset: Vector3
 var _zoom: float = 1.0
+## Short zoom-in "punch" (landing, rage full). Fades back to 0 by itself.
+var _zoom_punch: float = 0.0
 
 
 func _ready() -> void:
@@ -49,8 +51,14 @@ func _process(delta: float) -> void:
 	var weight := 1.0 - exp(-follow_speed * delta)
 	_focus = _focus.lerp(goal, weight)
 	_zoom = lerpf(_zoom, goal_zoom, weight)
-	global_position = _focus + _offset * _zoom
+	_zoom_punch = move_toward(_zoom_punch, 0.0, delta * 0.6)
+	global_position = _focus + _offset * _zoom * (1.0 - _zoom_punch)
 	_update_shake(delta)
+
+
+## Zooms in at once by "amount" (0.15 = 15 % closer), then eases back out.
+func punch_zoom(amount: float) -> void:
+	_zoom_punch = clampf(maxf(_zoom_punch, amount), 0.0, 0.5)
 
 
 ## Adds screen shake (0 - 1). Called by Effects.shake_camera().

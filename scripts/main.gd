@@ -86,6 +86,7 @@ func _set_phase(new_phase: Phase) -> void:
 func start_round(number: int) -> void:
 	round_number = number
 	damage_tracker.reset()
+	Effects.clear_splats()
 	boss.leave_arena()
 	# The mana budget grows every round. Upgrades ("War Chest") add to it.
 	boss.max_mana = _base_max_mana + mana_per_round * (number - 1) + boss.bonus("mana_budget") + spoils_next_round
@@ -153,9 +154,16 @@ func _unhandled_input(event: InputEvent) -> void:
 func _on_rage_full() -> void:
 	if phase != Phase.HORDES:
 		return
-	Effects.shake_camera(get_viewport(), 0.35, 0.5)
-	Effects.screen_flash(get_tree(), Color(1, 0.1, 0.05, 0.3), 0.5)
+	# A big moment: slow motion, zoom in, the screen edge goes dark red, the
+	# boss roars somewhere off-screen and every demon cheers.
+	Effects.slow_motion(get_tree(), 0.3, 0.6)
+	Effects.punch_zoom(get_viewport(), 0.12)
+	Effects.add_trauma(get_viewport(), 0.5)
+	Effects.screen_flash(get_tree(), Color(0.6, 0.02, 0.02, 0.3), 0.7)
 	Effects.play_sound(self, "rage_full")
+	Effects.play_sound(self, "roar", 0.0, 0.05)
+	for minion in get_tree().get_nodes_in_group("minions"):
+		(minion as Minion).cheer(randf() * 0.25)
 	if is_instance_valid(hero):
 		Effects.spawn_text(units, hero.global_position + Vector3(0, 5, 0), "THE BOSS IS FURIOUS!", Color(1, 0.2, 0.1), 80)
 
@@ -183,6 +191,7 @@ func _on_boss_landed() -> void:
 	var rallied := 0
 	for minion in get_tree().get_nodes_in_group("minions"):
 		(minion as Minion).rally(boss.rally_damage_bonus, boss.rally_speed_bonus)
+		(minion as Minion).cheer(0.1 + randf() * 0.2)
 		rallied += 1
 	if rallied > 0:
 		Effects.spawn_text(units, boss.global_position + Vector3(0, 9, 0), "%d TROOPS RALLY!" % rallied, Color(1, 0.8, 0.3), 56)

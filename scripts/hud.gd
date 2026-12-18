@@ -65,6 +65,7 @@ func setup(game, boss: Boss) -> void:
 	boss.health_changed.connect(_on_boss_health_changed)
 	boss.mana_changed.connect(_on_mana_changed)
 	boss.rage_changed.connect(_on_rage_changed)
+	boss.troop_soul.connect(_on_troop_soul)
 	_on_rage_changed(boss.rage)
 	game.round_started.connect(_on_round_started)
 	_on_boss_health_changed(boss.health, boss.max_health)
@@ -215,6 +216,71 @@ func _spell_text() -> String:
 
 
 # ---------------------------------------------------------------- Juice
+
+## Souls: every demon that dies in the horde phase sends a glowing spark from
+## where it died into the big rage meter, which pulses when it arrives.
+## At most this many fly at once (the rage counts either way).
+const MAX_SOULS_IN_FLIGHT := 28
+var _souls_in_flight: int = 0
+var _soul_texture: GradientTexture2D
+
+
+func _on_troop_soul(world_position: Vector3, is_large: bool) -> void:
+	if not horde_rage.visible or _souls_in_flight >= MAX_SOULS_IN_FLIGHT:
+		return
+	var camera := get_viewport().get_camera_3d()
+	if camera == null or camera.is_position_behind(world_position):
+		return
+	var start := camera.unproject_position(world_position + Vector3(0, 1.0, 0))
+	var bar_rect := big_rage_bar.get_global_rect()
+	# Land on the bar where it is filled up to (that is where the rage grows).
+	var fill := clampf(big_rage_bar.value / 100.0, 0.03, 0.97)
+	var target := bar_rect.position + Vector2(bar_rect.size.x * fill, bar_rect.size.y * 0.5)
+	if _soul_texture == null:
+		_soul_texture = GradientTexture2D.new()
+		_soul_texture.fill = GradientTexture2D.FILL_RADIAL
+		_soul_texture.fill_from = Vector2(0.5, 0.5)
+		_soul_texture.fill_to = Vector2(0.5, 0.0)
+		var gradient := Gradient.new()
+		gradient.set_color(0, Color(1, 0.95, 0.8, 1))
+		gradient.set_color(1, Color(1, 0.2, 0.05, 0))
+		gradient.add_point(0.35, Color(1, 0.45, 0.15, 0.9))
+		_soul_texture.gradient = gradient
+	var soul := TextureRect.new()
+	soul.texture = _soul_texture
+	soul.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	soul.stretch_mode = TextureRect.STRETCH_SCALE
+	soul.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var size := 34.0 if is_large else 20.0
+	soul.size = Vector2(size, size)
+	soul.pivot_offset = soul.size * 0.5
+	var glow := CanvasItemMaterial.new()
+	glow.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	soul.material = glow
+	add_child(soul)
+	_souls_in_flight += 1
+	# Curves up first, then swoops down into the bar.
+	var control := start.lerp(target, 0.3) + Vector2(randf_range(-160, 160), -randf_range(120, 260))
+	var duration := randf_range(0.55, 0.8)
+	var tween := soul.create_tween()
+	tween.tween_method(func(t: float):
+		var a := start.lerp(control, t)
+		var b := control.lerp(target, t)
+		soul.position = a.lerp(b, t) - soul.size * 0.5
+		soul.scale = Vector2.ONE * lerpf(1.0, 0.6, t), 0.0, 1.0, duration).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_SINE)
+	tween.tween_callback(func():
+		_souls_in_flight -= 1
+		soul.queue_free()
+		_pulse_rage_bar(is_large))
+
+
+## The rage bar brightens for a moment when a soul hits it.
+func _pulse_rage_bar(big: bool) -> void:
+	var tween := big_rage_bar.create_tween()
+	tween.tween_property(big_rage_bar, "modulate", Color(1.8, 1.3, 1.1) if big else Color(1.35, 1.15, 1.05), 0.04)
+	tween.tween_property(big_rage_bar, "modulate", Color.WHITE, 0.2)
+	if big:
+		UiJuice.punch(horde_rage, 0.04)
 
 ## Puts a light "chip" bar behind a health bar (see _chip_bars above).
 func _add_chip_bar(bar: ProgressBar) -> void:

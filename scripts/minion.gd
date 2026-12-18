@@ -98,6 +98,17 @@ func rally(damage_bonus: float, speed_bonus: float) -> void:
 		tween.tween_property(model, "scale", Vector3.ONE * base_model_scale, 0.2)
 
 
+## The demons cheer for their boss (rage full, boss lands): two quick hops.
+func cheer(delay: float = 0.0) -> void:
+	if model == null or is_dead:
+		return
+	var tween := model.create_tween()
+	tween.tween_interval(delay)
+	for i in 2:
+		tween.tween_property(model, "position:y", 0.55, 0.13).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tween.tween_property(model, "position:y", 0.0, 0.13).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+
+
 ## Turns this demon into an ELITE: more health and damage, bigger, golden glow.
 func make_elite(health_mult: float, damage_mult: float, size: float) -> void:
 	if is_elite or is_dead:

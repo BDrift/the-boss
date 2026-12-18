@@ -150,13 +150,15 @@ static func hit_stop(tree: SceneTree, duration: float) -> void:
 
 
 ## A small number that pops up where damage was done.
-static func spawn_damage_number(parent: Node, pos: Vector3, amount: float, color: Color) -> void:
+## "size" makes it bigger (the boss's hits use 1.7). Returns the label, so a
+## unit can add more damage to the same number (see Unit.take_damage).
+static func spawn_damage_number(parent: Node, pos: Vector3, amount: float, color: Color, size: float = 1.0) -> Label3D:
 	if not Settings.damage_numbers or amount < 0.5:
-		return
+		return null
 	var label := Label3D.new()
 	label.text = str(roundi(amount))
 	label.modulate = color
-	label.font_size = 40 if amount < 30.0 else 58
+	label.font_size = roundi((40 if amount < 30.0 else 58) * size)
 	label.outline_size = 10
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	label.no_depth_test = true
@@ -171,6 +173,41 @@ static func spawn_damage_number(parent: Node, pos: Vector3, amount: float, color
 	tween.tween_property(label, "global_position", start + Vector3(0, 1.2, 0), 0.7).set_ease(Tween.EASE_OUT)
 	tween.tween_property(label, "modulate:a", 0.0, 0.3).set_delay(0.45)
 	tween.chain().tween_callback(label.queue_free)
+	return label
+
+
+## Adds more damage to a number that is still on screen: new total, and a small "punch".
+static func bump_damage_number(label: Label3D, total: float) -> void:
+	label.text = str(roundi(total))
+	if total >= 30.0 and label.font_size < 58:
+		label.font_size = 58
+	label.scale = Vector3.ONE * 1.35
+	label.create_tween().tween_property(label, "scale", Vector3.ONE, 0.12).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+## Adds screen shake straight to the camera's "trauma" (0 - 1).
+## Good starting values: hero's sword on the boss 0.1-0.2, slam 0.6, landing 1.0.
+static func add_trauma(viewport: Viewport, amount: float) -> void:
+	var camera := viewport.get_camera_3d()
+	if camera and Settings.screen_shake and camera.has_method("add_trauma"):
+		camera.add_trauma(amount)
+
+
+## Slows the whole game down for a moment ("scale" 0.3 = 30 % speed) for
+## "real_seconds" of real time, then goes back to normal speed.
+static func slow_motion(tree: SceneTree, scale: float, real_seconds: float) -> void:
+	if Engine.time_scale < base_time_scale * 0.5:
+		return  # Already in a hit-stop or slow motion.
+	Engine.time_scale = base_time_scale * scale
+	await tree.create_timer(real_seconds / maxf(base_time_scale, 0.01), true, false, true).timeout
+	Engine.time_scale = base_time_scale
+
+
+## Zooms the game camera in for a moment (0.15 = 15 % closer), then back out.
+static func punch_zoom(viewport: Viewport, amount: float) -> void:
+	var camera := viewport.get_camera_3d()
+	if camera and camera.has_method("punch_zoom"):
+		camera.punch_zoom(amount)
 
 
 ## White flash on every mesh inside a model (works for placeholders AND imported .glb models).
@@ -257,9 +294,10 @@ static func spawn_puff(parent: Node, pos: Vector3, color: Color = Color(0.45, 0.
 	particles.finished.connect(particles.queue_free)
 
 
-## Splats left on the floor where troops died. Old ones fade away so there
-## are never more than MAX_SPLATS at once.
-const MAX_SPLATS := 70
+## Splats left on the floor where troops died. They stay for the whole round,
+## so the arena shows how hard the fight was (clear_splats() at a new round).
+## If there are more than MAX_SPLATS, the oldest fade away.
+const MAX_SPLATS := 160
 static var _splats: Array[Node3D] = []
 
 static func spawn_splat(parent: Node, pos: Vector3, color: Color, radius: float = 0.6) -> void:
@@ -283,14 +321,28 @@ static func spawn_splat(parent: Node, pos: Vector3, color: Color, radius: float 
 	var stretch := randf_range(0.7, 1.3)
 	var tween := splat.create_tween()
 	tween.tween_property(splat, "scale", Vector3(stretch, 1, 1.0 / stretch), 0.12).set_ease(Tween.EASE_OUT)
-	tween.tween_interval(6.0)
-	tween.tween_property(mat, "albedo_color:a", 0.0, 2.0)
-	tween.tween_callback(splat.queue_free)
 	_splats = _splats.filter(func(n): return is_instance_valid(n))
 	_splats.append(splat)
 	if _splats.size() > MAX_SPLATS:
-		var oldest: Node3D = _splats.pop_front()
-		oldest.queue_free()
+		_fade_out(_splats.pop_front(), 1.0)
+
+
+## Removes all splats (a new round starts on a clean floor).
+static func clear_splats() -> void:
+	for splat in _splats:
+		if is_instance_valid(splat):
+			_fade_out(splat, 0.4)
+	_splats.clear()
+
+
+static func _fade_out(node: Node3D, duration: float) -> void:
+	if not is_instance_valid(node):
+		return
+	var mesh := node as MeshInstance3D
+	var tween := node.create_tween()
+	if mesh and mesh.material_override is StandardMaterial3D:
+		tween.tween_property(mesh.material_override, "albedo_color:a", 0.0, duration)
+	tween.tween_callback(node.queue_free)
 
 
 ## A full-screen flash of colour (hero slain, rage full, boss landing).

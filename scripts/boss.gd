@@ -23,6 +23,8 @@ signal landed
 signal rage_changed(current: float)
 ## Sent once when the rage meter becomes full (the boss may jump in now).
 signal rage_full
+## A demon died during the horde phase: its soul flies into the rage meter (HUD).
+signal troop_soul(world_position: Vector3, is_large: bool)
 
 @export_group("Movement")
 @export var move_speed: float = 4.0
@@ -311,7 +313,11 @@ func jump_in(target: Vector3) -> void:
 	_slam_cooldown_left = 0.5
 	Effects.spawn_ring(_units_parent, target, landing_radius, Color(1, 0.45, 0.1, 0.5), 0.5)
 	Effects.spawn_text(_units_parent, target + Vector3(0, 6, 0), "THE BOSS ARRIVES", Color(1, 0.4, 0.2), 80)
-	Effects.shake_camera(get_viewport(), 0.5, 0.6)
+	# The biggest moment of the round: full shake, zoom punch, a longer freeze.
+	Effects.add_trauma(get_viewport(), 1.0)
+	Effects.punch_zoom(get_viewport(), 0.18)
+	Effects.spawn_debris(_units_parent, target, 26, 10.0)
+	Effects.spawn_ground_cracks(_units_parent, target, landing_radius * 1.1, 12)
 	Effects.spawn_sparks(_units_parent, target + Vector3(0, 0.2, 0), Color(1.0, 0.4, 0.1), 70, 10.0, 0.18)
 	Effects.spawn_shockwave(_units_parent, target, landing_radius * 2.2, Color(1, 0.5, 0.15, 0.8), 0.6)
 	Effects.spawn_shockwave(_units_parent, target, landing_radius * 1.3, Color(1, 0.85, 0.5, 0.9), 0.35)
@@ -319,7 +325,7 @@ func jump_in(target: Vector3) -> void:
 	Effects.spawn_splat(_units_parent, target, Color(0.1, 0.04, 0.02, 0.45), landing_radius * 0.4)
 	Effects.screen_flash(get_tree(), Color(1, 0.5, 0.2, 0.35), 0.3)
 	Effects.play_sound(self, "boss_land", 2.0, 0.05)
-	Effects.hit_stop(get_tree(), 0.1)
+	Effects.hit_stop(get_tree(), 0.15)
 	if model:
 		model.scale = Vector3(1.25, 0.7, 1.25)
 		model.create_tween().tween_property(model, "scale", Vector3.ONE, 0.3)
@@ -439,7 +445,7 @@ func try_slam() -> void:
 	# The slam lands in front of the boss right now, so turning during the windup moves it.
 	center = get_slam_center()
 	Effects.spawn_ring(_units_parent, center, radius, Color(1, 0.5, 0.1, 0.8), 0.35)
-	Effects.shake_camera(get_viewport(), 0.45, 0.35)
+	Effects.add_trauma(get_viewport(), 0.6)
 	Effects.spawn_sparks(_units_parent, center + Vector3(0, 0.2, 0), Color(1.0, 0.5, 0.15), 40, 9.0, 0.15)
 	Effects.spawn_shockwave(_units_parent, center, radius * 1.5, Color(1, 0.5, 0.15, 0.85), 0.45)
 	Effects.spawn_shockwave(_units_parent, center, radius * 0.9, Color(1, 0.85, 0.5, 0.9), 0.25)
@@ -594,6 +600,8 @@ func spawn_troops(minion_type: String, center: Vector3) -> Array[Minion]:
 func _on_troop_died(unit: Unit) -> void:
 	# Troops dying during the hordes make the boss angrier.
 	add_rage(rage_per_troop_death + (rage_per_brute_death if unit.is_large else 0.0))
+	if not in_arena:
+		troop_soul.emit(unit.global_position, unit.is_large)
 	# Soul Harvest upgrade: dying troops give mana.
 	if bonus("mana_per_death") > 0.0:
 		mana = minf(mana + bonus("mana_per_death"), max_mana)
@@ -604,6 +612,9 @@ func _on_troop_died(unit: Unit) -> void:
 
 func take_damage(amount: float, source: String, is_poison: bool = false) -> void:
 	super(amount, source, is_poison)
+	# The hero's sword on the boss: a small jolt, so his hits feel dangerous.
+	if source == "hero" and not is_poison and in_arena:
+		Effects.add_trauma(get_viewport(), clampf(amount / max_health * 6.0, 0.1, 0.2))
 	# Second Wind upgrade: once per round, heal when health gets low.
 	if not is_dead and not _second_wind_used and bonus("second_wind") > 0.0 and health < max_health * 0.25:
 		_second_wind_used = true
