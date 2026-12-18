@@ -46,33 +46,37 @@ grows around the screen edge with your rage, and throbs like a heartbeat when th
 **Sounds:** the game already calls a sound at every important moment, but plays nothing until you
 add files. Put a `.wav`, `.ogg` or `.mp3` with the right name in `assets/sounds/` and it plays:
 `hit`, `hero_hurt`, `troop_die`, `brute_die`, `troop_spawn`, `slam`, `boss_land`, `rage_full`,
-`hero_slain`, `ui_hover`, `ui_click`, `upgrade_pick`, `buy`, `sell`, `card_deal`, `no_mana`. The list is also in
+`hero_slain`, `ui_hover`, `ui_click`, `upgrade_pick`, `buy`, `sell`, `card_deal`, `no_mana`, `swing`, `roar`. The list is also in
 `play_sound()` in `scripts/effects.gd`.
 
 ## How to play
 
 Every round has three phases:
 
-1. **Raise your army** (the game is paused). You see the hero's health, damage and what he has
-   learned. Buy packs of troops with **+** (and sell them back with **-**), then press
-   **Release the hordes!** Unspent mana is kept for when you jump in yourself.
-2. **Hordes (Brotato-style).** Your army streams in from the four gates, pack after pack, spread
-   over about 22 seconds, with a trickle of free dungeon imps. A red circle on the floor warns
-   where the next pack appears. When your army is used up, the dungeon sends many more
-   **free imps** until your rage is full. You wait on the
-   sideline: the big **rage meter** at the bottom fills while you wait, when your troops hurt the
-   hero, when they die and when they surround him. Press **Space** to send the next pack now.
-   When the meter is **FULL**, "RAGE FULL! CLICK TO JUMP IN" pulses: **left click** on the arena
-   to jump in there. The camera follows the hero and the horde around him.
-3. **The boss jumps in** enraged and lands with a big slam. The camera now follows the boss. Packs you
-   had not sent yet charge in with you, and the troops still alive **rally** (+25% damage, faster).
-   You fight yourself:
+1. **The War Table** (the game is paused). You don't pick how many troops come: the hordes never
+   stop. Instead you spend mana on 4 random offers that shape the endless stream: more of one
+   demon type (Imp Den, Barracks, Brute Pit, Roost), faster packs (Blood Drums), more elites,
+   stronger demons, faster rage. **Reroll** for new offers. The bar on the right shows the demon
+   mix you will get. Prices grow each time you buy the same thing. Press **Unleash the horde!**
+   All offers are in one easy table: `scripts/war_table_list.gd`.
+2. **Hordes (Brotato-style chaos).** Packs of mixed demons pour in non-stop from the four gates
+   and right around the hero, faster and faster (about one pack a second at the start, three a
+   second after a minute). Now and then an **ELITE** demon comes (bigger, gold ring, much
+   tougher). A red ring on the floor warns where the next pack appears. You wait on the
+   sideline: the big **rage meter** at the bottom fills while you wait, when your demons hurt the
+   hero, when they die and when they surround him. Press **Space** to send an extra pack now.
+   When the meter is **FULL** (after roughly 40-60 seconds), "RAGE FULL! CLICK TO JUMP IN"
+   pulses: **left click** on the arena to jump in there. The camera follows the hero and the horde.
+   The hero is VERY strong (2400 health in round 1): the horde wears him down, you finish him.
+3. **The boss jumps in** enraged and lands with a big slam. The camera now follows the boss. The
+   demons still alive **rally** (+25% damage, faster). You fight yourself:
 
 | Input | Action |
 |---|---|
 | **W A S D** (or arrow keys) | Move the boss |
 | **Mouse** | Aim (the boss turns towards the cursor) |
-| **Left click** | Ground slam: area damage in front of the boss (has a cooldown) |
+| **Left click** | Claw swipe: the boss's normal attack. Fast, hits everything in a wide cone in front. Left and right claw take turns |
+| **Right click** | Ground slam: the big second attack. The boss rears up, hops and crashes down: huge damage in a circle, cracks the floor, long cooldown. The hero can dodge or parry it |
 | **1 - 4** | Summon troops with leftover mana (Imp, Minion, Brute, Gargoyle) |
 | **Q / E** | Spells, once unlocked: Fire Rain and Fear Roar |
 | **Esc** | Pause |
@@ -88,13 +92,13 @@ Your troops, from weak to strong:
 
 **Rage.** The red bar under your mana fills while the hordes fight: when your troops hurt the hero, when
 troops die (brutes count extra), and while the hero is surrounded. When you jump in, rage makes the landing
-hit harder (up to double) and makes you **ENRAGED** for up to 12 seconds (harder, faster slams). So the
+hit harder (up to double) and makes you **ENRAGED** for up to 12 seconds (harder, faster claws and slams). So the
 better your hordes do, the stronger your own entrance.
 
 **War spoils.** After a round, you get bonus mana for the next round for how much of the hero's health your
 troops (not the boss) took away: up to +30 mana.
 
-A round throws 30-40 troops at the hero in round 1 and 100+ in later rounds. The arena is big
+A round throws about 150-250 demons at the hero before you jump in. The arena is big
 (about 51 x 35 m, Brotato-sized), so the camera follows the action instead of showing everything.
 The hero swings his sword in a wide arc (cleave), so he can fight whole swarms. He is meant to be
 hard: the hordes wear him down, and then he is a real fight for the boss.
@@ -160,7 +164,8 @@ scenes/
   debug/model_preview.tscn Shows all models side by side (press F6 with it open)
 models/
   trellis/*.tscn           The figures in the game, made from your Trellis models (boss, hero, imp, ...)
-  trellis/trellis_model.gd Code animation for the Trellis figures (walk bob, sway, breathing, attack lunge)
+  trellis/trellis_model.gd Plays the figures' animations (idle, walk, attack; the boss also has
+                           attack_left, slam and roar), or code animation for figures without a skeleton
   props/*.tscn             All your Trellis props, scaled to a real size, ready to drag into a scene
   demons/, *_model.tscn    The older Blender and placeholder models. Not used any more, kept as backup.
   creature_animator.gd     Code animation for the old placeholders
@@ -174,15 +179,16 @@ tools/
                            assets. WARNING: running it again OVERWRITES scenes/arena.tscn.
 scripts/
   main.gd                  The game manager: the three phases, hero spawning, learning, game over
-  wave_manager.gd          The horde stream: sends your army pack by pack, then free imps
-                           until the rage is full (pacing numbers are in the Inspector)
-  planning_screen.gd       The planning menu / army shop (troop cards with live 3D pictures)
+  wave_manager.gd          The endless horde stream: mixed packs, faster and faster, elites
+                           (pacing numbers are in the Inspector on the WaveManager node)
+  planning_screen.gd       The War Table before each round (offers, reroll, demon mix bar)
+  war_table_list.gd        ALL WAR TABLE OFFERS (one easy table) - edit this to change them
   troop_portrait.gd        A live 3D picture of a figure for the menus
   ui_juice.gd              Autoload: hover/click animation on every button, pop-in and deal-in
   unit.gd                  Shared base for boss, hero and troops: health, damage, poison, death
-  boss.gd                  Player control: jump in, movement, aiming, ground slam, mana, summoning
+  boss.gd                  Player control: jump in, movement, aiming, claw swipe, ground slam, mana, summoning
   minion.gd                Shared troop AI: chase the hero, attack, don't stack on each other
-  minion_data.gd           Troop names, mana costs, how many appear per pack
+  minion_data.gd           Troop names, mana costs, how many appear per pack, how often each type comes
   hero.gd                  Hero AI: target choice, attacks, dodging, scaling, and all counter effects
   hero_counters.gd         "The hero learns" rules: which counter beats which source, names, messages
   damage_tracker.gd        Counts damage to the hero per source during a round
@@ -195,7 +201,8 @@ scripts/
   arena.gd                 Walkable arena size, where the hero enters and where the hordes come in
   camera_rig.gd            The camera: follows hero + horde, then the boss
   effects.gd               Effects made in code: ground circles, floating text, damage numbers, hit
-                           flash, sparks, fireballs, screen shake, hit-stop
+                           flash, sparks, fireballs, screen shake, hit-stop, claw slashes,
+                           floor cracks, flying rocks
   arrow.gd                 The hero's bow arrow
   fx/                      Brazier fire flicker and flowing lava
   hud.gd, round_screen.gd, game_over_screen.gd   The UI screens

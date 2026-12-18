@@ -1,5 +1,5 @@
 extends CanvasLayer
-## The in-game HUD: boss health, mana, slam cooldown, hero health, round number,
+## The in-game HUD: boss health, mana, claw and slam cooldowns, hero health, round number,
 ## the hero's learned counters, and the four minion buttons (with costs).
 ## You can click the buttons or press 1-4.
 ## During the horde phase a big rage meter sits at the bottom of the screen;
@@ -14,6 +14,7 @@ var _buttons: Array[Button] = []
 @onready var mana_bar: ProgressBar = %ManaBar
 @onready var mana_label: Label = %ManaLabel
 @onready var slam_bar: ProgressBar = %SlamBar
+@onready var claw_bar: ProgressBar = %ClawBar
 @onready var round_label: Label = %RoundLabel
 @onready var hero_health_bar: ProgressBar = %HeroHealthBar
 @onready var hero_health_label: Label = %HeroHealthLabel
@@ -77,6 +78,7 @@ func _process(delta: float) -> void:
 	_update_horde_rage(delta)
 	_update_vignette(delta)
 	slam_bar.value = 1.0 - _boss.get_slam_cooldown_ratio()
+	claw_bar.value = 1.0 - _boss.get_claw_cooldown_ratio()
 	spell_label.text = _spell_text()
 	# Grey out the buttons you can't afford, and keep the costs up to date
 	# (upgrades can make minions cheaper).
@@ -158,12 +160,9 @@ func _update_horde_rage(delta: float) -> void:
 	big_rage_label.text = "RAGE FULL!" if _boss.is_rage_full() else "RAGE  %d%%" % floori(_shown_rage)
 	var wm: WaveManager = _game.wave_manager
 	var alive := get_tree().get_nodes_in_group("minions").size()
-	var info := "Troops fighting: %d    Your army: %d / %d packs sent" % [alive, wm.packs_sent, wm.total_packs]
-	if wm.has_more_packs():
-		info += "    [Space] send the next pack now"
-	elif not _boss.is_rage_full():
-		info += "    The dungeon sends free imps until your rage is full"
-	horde_info_label.text = info
+	var seconds := int(wm.time_running)
+	horde_info_label.text = "Demons fighting: %d     Horde time %d:%02d     [Space] send a pack now" % [
+		alive, seconds / 60, seconds % 60]
 
 
 ## Shows the pulsing "RAGE FULL! CLICK TO JUMP IN" text while you may jump in.

@@ -5,7 +5,9 @@ extends Unit
 ## troops (the hordes) wear the hero down, then jumps in (jump_in()).
 ## Once in the arena:
 ## - WASD moves, the mouse aims.
-## - Left click = ground slam (area damage in front of the boss, with a cooldown).
+## - Left click = claw swipe: his normal, fast attack (left and right claw in turn).
+## - Right click = ground slam: his big, slow second attack (huge area damage,
+##   long cooldown, the hero can parry or dodge it).
 ## - Keys 1-4 = summon troops with leftover mana (mana refills slowly).
 ## - Q / E = spells, once unlocked by upgrades (Fire Rain, Fear Roar).
 ##
@@ -25,14 +27,26 @@ signal rage_full
 @export_group("Movement")
 @export var move_speed: float = 4.0
 
-@export_group("Ground slam")
-@export var slam_damage: float = 40.0
-@export var slam_radius: float = 3.3
+@export_group("Claw swipe (left click)")
+@export var claw_damage: float = 24.0
+## How far the claws reach, measured from the middle of the boss (meters).
+@export var claw_range: float = 3.6
+## How wide the swipe is (degrees). 120 = everything in a wide cone in front.
+@export var claw_arc_degrees: float = 120.0
+@export var claw_cooldown: float = 0.5
+## Time from the click until the claws hit.
+@export var claw_windup: float = 0.16
+## How hard the claws push the hero away.
+@export var claw_knockback: float = 4.0
+
+@export_group("Ground slam (right click)")
+@export var slam_damage: float = 85.0
+@export var slam_radius: float = 4.2
 ## How far in front of the boss the slam lands.
-@export var slam_reach: float = 2.2
-@export var slam_cooldown: float = 1.6
-## Short delay before the slam hits (gives the hero a chance to dodge).
-@export var slam_windup: float = 0.35
+@export var slam_reach: float = 2.6
+@export var slam_cooldown: float = 4.0
+## Delay before the slam hits: the boss rears up (gives the hero a chance to dodge).
+@export var slam_windup: float = 0.55
 
 @export_group("Jump in")
 ## Damage and radius of the big landing slam when the boss jumps into the arena.
@@ -48,23 +62,23 @@ signal rage_full
 ## The rage meter (0 - 100) fills while the hordes fight. The boss can only
 ## jump in when it is FULL, and lands enraged. It fills from:
 ## Rage every second while you wait on the sideline (so it always fills up).
-@export var rage_per_second_waiting: float = 1.2
+@export var rage_per_second_waiting: float = 1.0
 ## Rage for every 1 % of the hero's health the troops take away.
-@export var rage_per_hero_damage_percent: float = 0.6
+@export var rage_per_hero_damage_percent: float = 0.35
 ## Rage for every troop that dies (they die for you...).
-@export var rage_per_troop_death: float = 0.3
+@export var rage_per_troop_death: float = 0.05
 ## Rage for every brute that dies (on top of rage_per_troop_death).
-@export var rage_per_brute_death: float = 3.0
+@export var rage_per_brute_death: float = 1.0
 ## Rage per second while the hero is surrounded (surround_count troops close to him).
-@export var rage_surrounded_per_second: float = 3.0
+@export var rage_surrounded_per_second: float = 1.0
 @export var surround_count: int = 6
 ## With FULL rage: the landing does this much extra damage (1.0 = double).
 @export var rage_landing_bonus: float = 1.0
 ## With FULL rage: the boss is enraged this many seconds after landing.
 @export var enrage_max_seconds: float = 12.0
-## While enraged (at full rage): slam damage bonus (0.5 = +50 %).
+## While enraged (at full rage): claw and slam damage bonus (0.5 = +50 %).
 @export var enrage_slam_bonus: float = 0.5
-## While enraged (at full rage): slam cooldown is this much shorter (0.3 = 30 % faster).
+## While enraged (at full rage): claw and slam cooldowns are this much shorter (0.3 = 30 % faster).
 @export var enrage_cooldown_cut: float = 0.3
 ## While enraged (at full rage): move speed bonus.
 @export var enrage_speed_bonus: float = 0.2
@@ -107,6 +121,10 @@ var enrage_left: float = 0.0
 var enrage_power: float = 0.0
 var _enrage_spark_timer: float = 0.0
 var _slam_cooldown_left: float = 0.0
+var _claw_cooldown_left: float = 0.0
+var _is_clawing: bool = false
+## 1 = the next swipe is the right claw, -1 = the left claw.
+var _claw_side: float = 1.0
 var _stun_left: float = 0.0
 var _is_slamming: bool = false
 var _second_wind_used: bool = false
@@ -157,6 +175,8 @@ func add_upgrade(upgrade: Dictionary) -> void:
 
 
 # Effective values (base value + upgrades).
+func get_claw_damage() -> float: return claw_damage * mult("claw_damage") * (1.0 + enrage_slam_bonus * enrage_factor())
+func get_claw_cooldown() -> float: return claw_cooldown * maxf(1.0 - bonus("claw_speed") / 100.0, 0.4) * (1.0 - enrage_cooldown_cut * enrage_factor())
 func get_slam_damage() -> float: return slam_damage * mult("slam_damage") * (1.0 + enrage_slam_bonus * enrage_factor())
 func get_slam_radius() -> float: return slam_radius * mult("slam_radius")
 func get_slam_cooldown() -> float: return slam_cooldown * maxf(1.0 - bonus("slam_cooldown") / 100.0, 0.3) * (1.0 - enrage_cooldown_cut * enrage_factor())
@@ -214,6 +234,7 @@ func _physics_process(delta: float) -> void:
 		mana = minf(mana + mana_regen * mult("mana_regen") * delta, max_mana)
 		mana_changed.emit(mana, max_mana)
 	_slam_cooldown_left = maxf(_slam_cooldown_left - delta, 0.0)
+	_claw_cooldown_left = maxf(_claw_cooldown_left - delta, 0.0)
 	for spell in spell_cooldowns:
 		spell_cooldowns[spell] = maxf(spell_cooldowns[spell] - delta, 0.0)
 
@@ -233,7 +254,9 @@ func _physics_process(delta: float) -> void:
 		input = Input.get_vector("move_left", "move_right", "move_up", "move_down")
 	var speed := get_move_speed()
 	if _is_slamming:
-		speed *= 0.3  # The boss slows down while slamming.
+		speed *= 0.2  # The boss almost stops while slamming.
+	elif _is_clawing:
+		speed *= 0.6
 	velocity = Vector3(input.x, 0.0, input.y) * speed
 	move_and_slide()
 	global_position = Arena.clamp_position(global_position, body_radius)
@@ -243,6 +266,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	if is_dead or controlled_by_ai or not in_arena:
 		return
 	if event.is_action_pressed("attack"):
+		try_claw()
+	elif event.is_action_pressed("slam"):
 		try_slam()
 	elif event.is_action_pressed("spell_1"):
 		try_fire_rain()
@@ -291,7 +316,7 @@ func jump_in(target: Vector3) -> void:
 	Effects.spawn_shockwave(_units_parent, target, landing_radius * 2.2, Color(1, 0.5, 0.15, 0.8), 0.6)
 	Effects.spawn_shockwave(_units_parent, target, landing_radius * 1.3, Color(1, 0.85, 0.5, 0.9), 0.35)
 	Effects.spawn_puff(_units_parent, target, Color(0.4, 0.33, 0.3, 0.7), 26, 2.0)
-	Effects.spawn_splat(_units_parent, target, Color(0.08, 0.03, 0.02, 0.8), landing_radius * 0.6)
+	Effects.spawn_splat(_units_parent, target, Color(0.1, 0.04, 0.02, 0.45), landing_radius * 0.4)
 	Effects.screen_flash(get_tree(), Color(1, 0.5, 0.2, 0.35), 0.3)
 	Effects.play_sound(self, "boss_land", 2.0, 0.05)
 	Effects.hit_stop(get_tree(), 0.1)
@@ -309,10 +334,69 @@ func jump_in(target: Vector3) -> void:
 	landed.emit()
 
 
+# ---------------------------------------------------------------- Claw swipe
+
+func can_claw() -> bool:
+	return _claw_cooldown_left <= 0.0 and not _is_slamming and not _is_clawing and _stun_left <= 0.0 and not is_dead and in_arena
+
+
+## Which claw swiped last: 1 = right, -1 = left (used by the automatic test).
+func claw_side_used() -> float:
+	return -_claw_side
+
+
+## 0 = ready, 1 = just used. Used by the HUD.
+func get_claw_cooldown_ratio() -> float:
+	return _claw_cooldown_left / get_claw_cooldown()
+
+
+## Left click: a fast swipe with one claw. The claws take turns (right, left,
+## right ...) and every swipe hits everything in a wide cone in front.
+func try_claw() -> void:
+	if not can_claw():
+		return
+	_is_clawing = true
+	_claw_cooldown_left = get_claw_cooldown()
+	var side := _claw_side
+	_claw_side = -_claw_side
+	play_action_animation("attack" if side > 0.0 else "attack_left", claw_windup)
+	Effects.play_sound(self, "swing", -4.0, 0.15)
+	await get_tree().create_timer(claw_windup, false).timeout
+	_is_clawing = false
+	if is_dead or not in_arena:
+		return
+	var forward := Vector3(sin(rotation.y), 0.0, cos(rotation.y))
+	Effects.spawn_claw_slash(_units_parent, global_position + Vector3(0, 1.6, 0) + forward * 0.4,
+		rotation.y, claw_range, Color(1.0, 0.55, 0.2, 1.0), side, claw_arc_degrees)
+	var hits := 0
+	var damage := get_claw_damage()
+	for hero in get_tree().get_nodes_in_group("hero"):
+		var unit := hero as Unit
+		if unit.is_dead:
+			continue
+		var to_unit := unit.global_position - global_position
+		to_unit.y = 0.0
+		if to_unit.length() > claw_range + unit.body_radius:
+			continue
+		# Inside the cone in front of the boss? (Very close counts too.)
+		if to_unit.length() > body_radius and rad_to_deg(forward.angle_to(to_unit)) > claw_arc_degrees / 2.0:
+			continue
+		unit.take_damage(damage, "boss")
+		unit.apply_knockback(to_unit.normalized() * claw_knockback)
+		Effects.spawn_sparks(_units_parent, unit.global_position + Vector3(0, 1.1, 0), Color(1.0, 0.3, 0.15), 12, 5.0, 0.1)
+		hits += 1
+	if hits > 0:
+		Effects.hit_stop(get_tree(), 0.04)
+		Effects.shake_camera(get_viewport(), 0.12, 0.12)
+		Effects.play_sound(self, "hit", 0.0, 0.1)
+		if bonus("slam_lifesteal") > 0.0:
+			heal(damage * hits * bonus("slam_lifesteal") / 200.0)
+
+
 # ---------------------------------------------------------------- Ground slam
 
 func can_slam() -> bool:
-	return _slam_cooldown_left <= 0.0 and not _is_slamming and _stun_left <= 0.0 and not is_dead and in_arena
+	return _slam_cooldown_left <= 0.0 and not _is_slamming and not _is_clawing and _stun_left <= 0.0 and not is_dead and in_arena
 
 
 ## 0 = ready, 1 = just used. Used by the HUD.
@@ -325,6 +409,8 @@ func get_slam_center() -> Vector3:
 	return global_position + forward * slam_reach
 
 
+## Right click: the boss rears up with both fists and wings high, hops, and
+## crashes down. Big damage in a wide circle, but slow and with a long cooldown.
 func try_slam() -> void:
 	if not can_slam():
 		return
@@ -334,25 +420,46 @@ func try_slam() -> void:
 	var center := get_slam_center()
 	slam_started.emit(center, radius)
 	# Warning circle on the ground while winding up.
-	Effects.spawn_ring(_units_parent, center, radius, Color(1, 0.3, 0.1, 0.25), slam_windup)
-	play_attack_animation(slam_windup)
+	Effects.spawn_ring(_units_parent, center, radius, Color(1, 0.3, 0.1, 0.3), slam_windup)
+	play_action_animation("slam", slam_windup)
+	Effects.play_sound(self, "roar", -6.0, 0.1)
+	# A small hop: up while rearing, then a fast fall into the impact.
+	if model:
+		var hop := model.create_tween()
+		hop.tween_property(model, "position:y", 0.7, slam_windup * 0.65).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		hop.tween_property(model, "position:y", 0.0, slam_windup * 0.35).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	await get_tree().create_timer(slam_windup, false).timeout
 	_is_slamming = false
 	if is_dead:
 		return
+	if model:
+		model.position.y = 0.0
+		model.scale = Vector3(1.18, 0.82, 1.18) * base_model_scale
+		model.create_tween().tween_property(model, "scale", Vector3.ONE * base_model_scale, 0.25)
 	# The slam lands in front of the boss right now, so turning during the windup moves it.
 	center = get_slam_center()
 	Effects.spawn_ring(_units_parent, center, radius, Color(1, 0.5, 0.1, 0.8), 0.35)
-	Effects.shake_camera(get_viewport(), 0.18, 0.2)
-	Effects.spawn_sparks(_units_parent, center + Vector3(0, 0.2, 0), Color(1.0, 0.5, 0.15), 28, 7.0, 0.14)
-	Effects.spawn_shockwave(_units_parent, center, radius * 1.15, Color(1, 0.6, 0.2, 0.8), 0.3)
-	Effects.spawn_puff(_units_parent, center, Color(0.4, 0.33, 0.3, 0.55), 10, 1.2)
-	Effects.play_sound(self, "slam", 0.0, 0.08)
+	Effects.shake_camera(get_viewport(), 0.45, 0.35)
+	Effects.spawn_sparks(_units_parent, center + Vector3(0, 0.2, 0), Color(1.0, 0.5, 0.15), 40, 9.0, 0.15)
+	Effects.spawn_shockwave(_units_parent, center, radius * 1.5, Color(1, 0.5, 0.15, 0.85), 0.45)
+	Effects.spawn_shockwave(_units_parent, center, radius * 0.9, Color(1, 0.85, 0.5, 0.9), 0.25)
+	Effects.spawn_puff(_units_parent, center, Color(0.4, 0.33, 0.3, 0.65), 18, 1.6)
+	Effects.spawn_debris(_units_parent, center, 20, 8.0)
+	Effects.spawn_ground_cracks(_units_parent, center, radius * 0.9)
+	Effects.screen_flash(get_tree(), Color(1, 0.55, 0.2, 0.2), 0.2)
+	Effects.play_sound(self, "slam", 2.0, 0.08)
 	var damage := get_slam_damage()
 	var hits := _damage_heroes_in_circle(center, radius, damage)
+	# Demons in the slam are knocked over too, but not hurt (the slam is for the hero).
+	for troop in get_tree().get_nodes_in_group("minions"):
+		var unit := troop as Unit
+		if unit and not unit.is_dead and unit.global_position.distance_to(center) <= radius:
+			var away := unit.global_position - center
+			away.y = 0.0
+			unit.apply_knockback(away.normalized() * 3.0 if away.length() > 0.1 else Vector3.ZERO)
 	if hits > 0:
-		Effects.hit_stop(get_tree(), 0.07)
-		Effects.shake_camera(get_viewport(), 0.15, 0.1)
+		Effects.hit_stop(get_tree(), 0.1)
+		Effects.shake_camera(get_viewport(), 0.25, 0.15)
 		if bonus("slam_lifesteal") > 0.0:
 			heal(damage * hits * bonus("slam_lifesteal") / 100.0)
 
@@ -418,6 +525,8 @@ func try_fear_roar() -> void:
 	spell_cooldowns["fear_roar"] = fear_roar_cooldown
 	Effects.spawn_ring(_units_parent, global_position, fear_roar_range, Color(0.6, 0.2, 1.0, 0.35), 0.6)
 	Effects.spawn_text(_units_parent, global_position + Vector3(0, 4.5, 0), "ROAAAR!", Color(0.8, 0.5, 1.0), 80)
+	play_action_animation("roar", 0.3)
+	Effects.play_sound(self, "roar", 0.0, 0.05)
 	Effects.shake_camera(get_viewport(), 0.3, 0.5)
 	for hero in get_tree().get_nodes_in_group("hero"):
 		var h := hero as Hero

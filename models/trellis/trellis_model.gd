@@ -35,6 +35,9 @@ extends Node3D
 ## Seconds into the "attack" animation where the blow lands (skeleton models).
 ## The animation is sped up or slowed down so this moment matches the wind-up.
 @export var attack_impact_time: float = 0.4
+## Seconds into other one-shot animations (boss "attack_left", "slam", "roar")
+## where the blow lands. Animations missing here use attack_impact_time.
+@export var impact_times: Dictionary = {"slam": 0.95, "roar": 0.3}
 ## How fast a skeleton model blends between animations (seconds).
 @export var blend_time: float = 0.2
 
@@ -116,9 +119,30 @@ func _process_skeleton(speed: float) -> void:
 
 
 func _on_animation_finished(anim_name: StringName) -> void:
-	if anim_name == &"attack":
+	# Any one-shot animation (attack, slam, roar ...) ends: back to idle/walk.
+	if anim_name != &"idle" and anim_name != &"walk":
 		_anim_attacking = false
 		_anim.speed_scale = 1.0
+
+
+## True when the model has a skeleton animation with this name.
+func has_action(anim_name: String) -> bool:
+	return _anim != null and _anim.has_animation(anim_name)
+
+
+## Plays any one-shot animation ("attack", "attack_left", "slam", "roar" ...).
+## "windup" is the time until the blow lands: the animation is sped up or
+## slowed down so its impact_times moment matches it.
+## Models without that animation do the normal attack instead.
+func play_action(anim_name: String, windup: float = 0.25) -> void:
+	if not has_action(anim_name):
+		play_attack(windup)
+		return
+	var impact: float = impact_times.get(anim_name, attack_impact_time)
+	_anim_attacking = true
+	_anim.speed_scale = clampf(impact / maxf(windup, 0.05), 0.5, 4.0)
+	_anim.play(anim_name, 0.08)
+	_anim.seek(0.0, true)
 
 
 ## Called by the unit when it attacks. "windup" is the time until the hit lands.

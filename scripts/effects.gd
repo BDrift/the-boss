@@ -18,14 +18,30 @@ static func spawn_ring(parent: Node, pos: Vector3, radius: float, color: Color, 
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mat.albedo_color = color
+	# The inside is see-through; a bright edge shows exactly where it reaches.
+	mat.albedo_color = Color(color, color.a * 0.45)
 	var ring := MeshInstance3D.new()
 	ring.mesh = mesh
 	ring.material_override = mat
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(ring)
 	ring.global_position = pos + Vector3(0, 0.05, 0)
-	var tween := ring.create_tween()
+	var edge_mesh := TorusMesh.new()
+	edge_mesh.inner_radius = radius * 0.93
+	edge_mesh.outer_radius = radius
+	edge_mesh.rings = 48
+	var edge_mat := mat.duplicate() as StandardMaterial3D
+	edge_mat.albedo_color = Color(color.lightened(0.25), minf(color.a * 2.2, 1.0))
+	var edge := MeshInstance3D.new()
+	edge.mesh = edge_mesh
+	edge.material_override = edge_mat
+	edge.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	edge.scale = Vector3(1, 0.05, 1)
+	ring.add_child(edge)
+	var tween := ring.create_tween().set_parallel(true)
 	tween.tween_property(mat, "albedo_color:a", 0.0, duration)
-	tween.tween_callback(ring.queue_free)
+	tween.tween_property(edge_mat, "albedo_color:a", 0.0, duration)
+	tween.chain().tween_callback(ring.queue_free)
 
 
 ## A floating text (like "PARRY!" or a damage number) that rises and fades.
@@ -325,3 +341,141 @@ static func play_sound(parent: Node, sound_name: String, volume_db: float = 0.0,
 	parent.add_child(player)
 	player.play()
 	player.finished.connect(player.queue_free)
+
+
+# ---------------------------------------------------------------- Boss attacks
+
+## Three glowing claw marks that sweep through the air in front of a unit.
+## "yaw" is the direction the unit faces (its rotation.y), "reach" how far the
+## claws go, "side" 1 = a swipe from the right, -1 = from the left.
+static func spawn_claw_slash(parent: Node, pos: Vector3, yaw: float, reach: float, color: Color, side: float = 1.0, arc_degrees: float = 120.0) -> void:
+	var holder := Node3D.new()
+	parent.add_child(holder)
+	holder.global_position = pos
+	# Tilt the swipe a little so it looks like a diagonal slash, not a flat disc.
+	holder.rotation = Vector3(0.0, yaw - side * deg_to_rad(18.0), side * deg_to_rad(16.0))
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.vertex_color_use_as_albedo = true
+	mat.albedo_color = color
+	for claw in 3:
+		var radius := reach * (0.72 + 0.13 * claw)
+		var mesh_instance := MeshInstance3D.new()
+		mesh_instance.mesh = _arc_mesh(radius, 0.2 + 0.05 * (2 - claw), arc_degrees)
+		mesh_instance.material_override = mat
+		mesh_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mesh_instance.position.y = 0.22 * (claw - 1)
+		holder.add_child(mesh_instance)
+	holder.scale = Vector3(0.75, 1.0, 0.75)
+	var tween := holder.create_tween().set_parallel(true)
+	tween.tween_property(holder, "rotation:y", holder.rotation.y + side * deg_to_rad(36.0), 0.16).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	tween.tween_property(holder, "scale", Vector3(1.08, 1.0, 1.08), 0.16).set_ease(Tween.EASE_OUT)
+	tween.tween_property(mat, "albedo_color:a", 0.0, 0.26).set_delay(0.06)
+	tween.chain().tween_callback(holder.queue_free)
+
+
+## A thin flat band shaped like part of a circle (used by spawn_claw_slash).
+## It is thickest in the middle and pointy at both ends, like a claw mark.
+static func _arc_mesh(radius: float, width: float, arc_degrees: float) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var steps := 18
+	var half := deg_to_rad(arc_degrees) / 2.0
+	var points: Array[Vector3] = []
+	var colors: Array[Color] = []
+	for i in steps + 1:
+		var f := i / float(steps)
+		var angle := lerpf(-half, half, f)
+		var thick := sin(f * PI) * width
+		var dir := Vector3(sin(angle), 0.0, cos(angle))
+		points.append(dir * (radius - thick))
+		points.append(dir * (radius + thick))
+		# Brighter in the middle and at the leading edge.
+		var glow := sin(f * PI) * (0.5 + 0.5 * f)
+		colors.append(Color(1, 1, 1, glow))
+		colors.append(Color(1, 1, 1, glow))
+	for i in steps:
+		var a := i * 2
+		for index in [a, a + 1, a + 2, a + 1, a + 3, a + 2]:
+			st.set_color(colors[index])
+			st.add_vertex(points[index])
+	return st.commit()
+
+
+## Glowing cracks that shoot out over the floor from a heavy impact, then fade.
+static func spawn_ground_cracks(parent: Node, pos: Vector3, radius: float, count: int = 9) -> void:
+	var holder := Node3D.new()
+	parent.add_child(holder)
+	holder.global_position = pos + Vector3(0, 0.04, 0)
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color = Color(1.0, 0.45, 0.1, 0.95)
+	var dark := StandardMaterial3D.new()
+	dark.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	dark.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	dark.albedo_color = Color(0.03, 0.01, 0.01, 0.85)
+	for i in count:
+		var angle := TAU * i / count + randf_range(-0.25, 0.25)
+		var length := radius * randf_range(0.55, 1.05)
+		# Each crack is two pieces with a small bend, so it doesn't look like a ruler.
+		var start := Vector3.ZERO
+		var bend := randf_range(-0.35, 0.35)
+		for piece in 2:
+			var a := angle + bend * piece
+			var piece_length := length * (0.55 if piece == 0 else 0.45)
+			var dir := Vector3(sin(a), 0.0, cos(a))
+			for layer in 2:
+				var box := BoxMesh.new()
+				box.size = Vector3(0.26 if layer == 0 else 0.1, 0.02, piece_length)
+				var crack := MeshInstance3D.new()
+				crack.mesh = box
+				crack.material_override = dark if layer == 0 else mat
+				crack.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				holder.add_child(crack)
+				crack.position = start + dir * piece_length * 0.5 + Vector3(0, 0.01 * layer, 0)
+				crack.rotation.y = a
+			start += dir * piece_length
+	holder.scale = Vector3(0.2, 1.0, 0.2)
+	var tween := holder.create_tween()
+	tween.tween_property(holder, "scale", Vector3.ONE, 0.12).set_ease(Tween.EASE_OUT)
+	tween.tween_interval(0.5)
+	tween.tween_property(mat, "albedo_color", Color(0.5, 0.1, 0.03, 0.0), 1.6)
+	tween.parallel().tween_property(dark, "albedo_color:a", 0.0, 2.2)
+	tween.tween_callback(holder.queue_free)
+
+
+## Chunks of rock that fly up from a heavy impact and fall back down.
+static func spawn_debris(parent: Node, pos: Vector3, amount: int = 18, speed: float = 7.0) -> void:
+	var particles := CPUParticles3D.new()
+	particles.one_shot = true
+	particles.emitting = false
+	particles.amount = amount
+	particles.lifetime = 1.1
+	particles.explosiveness = 0.95
+	particles.direction = Vector3.UP
+	particles.spread = 55.0
+	particles.initial_velocity_min = speed * 0.5
+	particles.initial_velocity_max = speed
+	particles.gravity = Vector3(0, -22, 0)
+	particles.angular_velocity_min = -400.0
+	particles.angular_velocity_max = 400.0
+	particles.scale_amount_min = 0.5
+	particles.scale_amount_max = 1.3
+	particles.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	particles.emission_sphere_radius = 0.8
+	particles.color = Color(0.32, 0.27, 0.25)
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.roughness = 1.0
+	var box := BoxMesh.new()
+	box.size = Vector3(0.22, 0.16, 0.2)
+	box.material = mat
+	particles.mesh = box
+	parent.add_child(particles)
+	particles.global_position = pos + Vector3(0, 0.3, 0)
+	particles.emitting = true
+	particles.finished.connect(particles.queue_free)

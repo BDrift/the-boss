@@ -9,7 +9,6 @@ extends Node
 ## Options:
 ##   --rounds=N     stop after N rounds have been won
 ##   --passive      the boss does nothing after jumping in (to test game over)
-##   --favor=TYPE   buy mostly this troop type (imp/minion/brute/gargoyle)
 ##   --speed=X      run the game X times faster
 ##   --shots=DIR    folder (inside the project) for screenshots
 ##   --quit_after=S quit after S seconds
@@ -26,6 +25,10 @@ var _planned_round := -1
 var _hordes_round := -1
 var _hordes_start := 0.0
 var _jump_round := -1
+var _last_log := 0
+## Screenshots of the boss's attacks, taken once per run just after they land.
+var _claw_shot_taken := false
+var _slam_shot_taken := false
 var _rng := RandomNumberGenerator.new()
 
 
@@ -80,18 +83,12 @@ func _on_planning_visibility() -> void:
 	_planned_round = _game.round_number
 	await get_tree().create_timer(0.3, true, false, true).timeout
 	var plan = _game.planning_screen
-	var favor: String = _args.get("favor", "")
-	# Buy troops until about 20% of the mana is left for the boss fight.
+	# Buy War Table items until about 20% of the mana is left for the boss fight.
 	var keep: float = _game.boss.max_mana * 0.2
-	var tries := 0
-	while _game.boss.mana > keep and tries < 50:
-		tries += 1
-		var type: String = MinionData.ORDER[_rng.randi_range(0, 3)]
-		if favor != "" and _rng.randf() < 0.75:
-			type = favor
-		if _game.boss.mana - _game.boss.get_minion_cost(type) < keep * 0.5:
-			continue
-		plan.buy(type)
+	for i in plan.offers.size():
+		if _game.boss.mana - plan.price_of(plan.offers[i]) >= keep:
+			plan.buy(i)
+	print("[autotest] bought: ", plan.bought_this_round)
 	# Let the menu animations finish before the screenshot.
 	await get_tree().create_timer(0.9, true, false, true).timeout
 	await take_screenshot("round%d_planning" % _game.round_number)
@@ -104,9 +101,17 @@ func _watch_hordes() -> void:
 	if _hordes_round != _game.round_number:
 		_hordes_round = _game.round_number
 		_hordes_start = _time
+		_last_log = 0
 	var hero: Hero = _game.hero
 	if not is_instance_valid(hero) or hero.is_dead:
 		return
+	# Balance log every 10 seconds of horde.
+	var wm_log: WaveManager = _game.wave_manager
+	if int(wm_log.time_running / 10.0) > _last_log:
+		_last_log = int(wm_log.time_running / 10.0)
+		print("[autotest]   %ds: hero %d / %d, demons alive %d, rage %d" % [
+			int(wm_log.time_running), hero.health, hero.max_health,
+			get_tree().get_nodes_in_group("minions").size(), _game.boss.rage])
 	# Screenshot when the horde has reached the hero (8+ troops close to him).
 	if _hordes_shot_taken != _game.round_number:
 		var close := 0
@@ -122,15 +127,15 @@ func _watch_hordes() -> void:
 	if _game.boss.is_rage_full() and _jump_round != _game.round_number:
 		_jump_round = _game.round_number
 		var wm: WaveManager = _game.wave_manager
-		print("[autotest] rage full after %.1f s. Hero health %d / %d. Army packs sent %d / %d, free packs %d" % [
-			_time - _hordes_start, hero.health, hero.max_health, wm.packs_sent, wm.total_packs, wm.reinforcements_sent])
+		print("[autotest] rage full after %.1f s. Hero health %d / %d. %d packs, %d demons" % [
+			wm.time_running, hero.health, hero.max_health, wm.packs_sent, wm.troops_sent])
 		await take_screenshot("round%d_rage_full" % _game.round_number)
 		_game.jump_in(hero.global_position + Vector3(0, 0, 2.5))
 
 
 # ---------------------------------------------------------------- Boss fight
 
-## Very simple boss bot: walk towards the hero, slam when he is in range,
+## Very simple boss bot: walk towards the hero, claw and slam when he is in range,
 ## summon troops with leftover mana.
 func _play_boss(delta: float) -> void:
 	var boss: Boss = _game.boss
@@ -141,9 +146,18 @@ func _play_boss(delta: float) -> void:
 	boss.aim_point = hero.global_position
 	var to_hero := hero.global_position - boss.global_position
 	var dist := Vector2(to_hero.x, to_hero.z).length()
-	boss.ai_move_input = Vector2(to_hero.x, to_hero.z).normalized() if dist > boss.slam_reach + 1.0 else Vector2.ZERO
-	if dist < boss.slam_reach + boss.get_slam_radius():
+	boss.ai_move_input = Vector2(to_hero.x, to_hero.z).normalized() if dist > boss.claw_range - 0.8 else Vector2.ZERO
+	# The slam (big, slow) when it is ready, otherwise the fast claws.
+	if dist < boss.slam_reach + boss.get_slam_radius() * 0.8 and boss.can_slam():
 		boss.try_slam()
+		if not _slam_shot_taken:
+			_slam_shot_taken = true
+			_shot_later("boss_slam", boss.slam_windup + 0.08)
+	elif dist < boss.claw_range and boss.can_claw():
+		boss.try_claw()
+		if not _claw_shot_taken and boss.claw_side_used() < 0.0:
+			_claw_shot_taken = true
+			_shot_later("boss_claw", boss.claw_windup + 0.05)
 	if dist < 8.0:
 		boss.try_fear_roar()
 		boss.try_fire_rain()
@@ -185,6 +199,12 @@ func _on_game_over_visibility() -> void:
 	await take_screenshot("game_over")
 	print("[autotest] GAME OVER after round %d. Label: %s" % [_game.round_number, _game.game_over_screen.rounds_label.text])
 	get_tree().quit()
+
+
+## Takes a screenshot after "seconds" of game time.
+func _shot_later(shot_name: String, seconds: float) -> void:
+	await get_tree().create_timer(seconds, false).timeout
+	take_screenshot(shot_name)
 
 
 func take_screenshot(shot_name: String) -> void:

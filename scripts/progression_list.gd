@@ -31,5 +31,5 @@ const ALL := [
 	{"id": "dread_lord", "title": "Dread Lord", "text": "Start every run with the Fear Roar spell (E).", "stat": "spell_fear_roar", "value": 1, "costs": [60]},
 	{"id": "fate_weaver", "title": "Fate Weaver", "text": "+{v} reroll of the upgrade cards per run.", "stat": "rerolls", "value": 1, "costs": [20, 45, 80]},
 	{"id": "wide_choice", "title": "Wide Choice", "text": "Choose between +{v} more upgrade card.", "stat": "upgrade_choices", "value": 1, "costs": [75]},
-	{"id": "extra_wave", "title": "Horde Master", "text": "+{v} free imp pack joins your army every round.", "stat": "free_packs", "value": 1, "costs": [40, 90]},
+	{"id": "extra_wave", "title": "Horde Master", "text": "The horde pours in {v}% faster.", "stat": "spawn_rate", "value": 8, "costs": [40, 90]},
 ]

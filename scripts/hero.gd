@@ -8,27 +8,32 @@ extends Unit
 ## - Uses the counters he has learned (see hero_counters.gd for the list).
 
 @export_group("Base stats (round 1)")
-@export var base_health: float = 650.0
-@export var base_damage: float = 16.0
+## The hero is VERY strong: a whole minute of demons only wears him down,
+## and the boss has to finish him off himself.
+@export var base_health: float = 2400.0
+@export var base_damage: float = 26.0
 @export var move_speed: float = 5.5
 ## Reach of his sword, measured from his edge to the target's edge.
 @export var attack_range: float = 0.9
-@export var attack_cooldown: float = 0.6
+@export var attack_cooldown: float = 0.5
+## His hits on the BOSS do only this much of his damage (0.45 = 45 %), so the
+## boss fight lasts a while even though he shreds demons.
+@export var damage_vs_boss: float = 0.45
 
 @export_group("Cleave (his sword hits everything in front of him)")
 ## Half the angle of the swing, in degrees (75 = a 150 degree arc in front of him).
 @export var cleave_half_angle: float = 75.0
 ## How far the swing reaches, from his edge to the enemy's edge.
-@export var cleave_reach: float = 1.6
+@export var cleave_reach: float = 2.0
 ## Damage to the other enemies in the swing (0.75 = 75 % of a normal hit).
-@export var cleave_damage_fraction: float = 0.75
+@export var cleave_damage_fraction: float = 1.0
 
 @export_group("Scaling per round")
 ## Extra health for every round after the first (a fixed amount, not %,
 ## so late rounds don't explode). Round 5 = base_health + 4 * health_per_round.
-@export var health_per_round: float = 145.0
+@export var health_per_round: float = 450.0
 ## Extra damage for every round after the first.
-@export var damage_per_round: float = 2.5
+@export var damage_per_round: float = 3.5
 
 @export_group("Dodging")
 @export var dodge_speed: float = 13.0
@@ -238,6 +243,8 @@ func _sword_damage_against(target: Unit) -> float:
 	# Flying enemies are hard to reach with a sword.
 	if target.is_flying and not has_counter("bow"):
 		dmg *= 0.5
+	if target is Boss:
+		dmg *= damage_vs_boss
 	return dmg
 
 
@@ -262,7 +269,7 @@ func _try_spin_attack() -> void:
 		return
 	_spin_cooldown_left = 4.0 / (1.0 + 0.25 * (level - 1))
 	for unit in victims:
-		unit.take_damage(damage * (0.8 + 0.3 * (level - 1)), "hero")
+		unit.take_damage(damage * (0.8 + 0.3 * (level - 1)) * (damage_vs_boss if unit is Boss else 1.0), "hero")
 		if unit is Minion and not unit.is_large:
 			unit.apply_knockback((unit.global_position - global_position).normalized() * 9.0)
 	Effects.spawn_ring(get_parent(), global_position, radius, Color(1, 0.95, 0.4, 0.6), 0.35)

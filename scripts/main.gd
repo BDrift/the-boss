@@ -1,12 +1,12 @@
 extends Node3D
 ## THE GAME MANAGER (attached to the root of main.tscn).
 ## Every round has three phases:
-##   1. PLANNING  - the game is paused. You spend mana on troops for your army.
-##   2. HORDES    - your army streams in from the gates, pack after pack
-##                  (wave_manager.gd), and the dungeon adds free imps after that.
-##                  You wait on the sideline while your RAGE fills up.
-##                  Space = send the next pack now.
-##                  When rage is FULL: left click = jump in.
+##   1. PLANNING  - the game is paused. The War Table: spend mana to shape the
+##                  horde (planning_screen.gd, items in war_table_list.gd).
+##   2. HORDES    - mixed demons pour in non-stop, faster and faster
+##                  (wave_manager.gd). You wait on the sideline while they wear
+##                  the hero down and your RAGE fills up (about a minute).
+##                  Space = send a pack now. When rage is FULL: left click = jump in.
 ##   3. BOSS      - the boss jumps into the arena and you fight with WASD/mouse.
 ##                  Leftover mana can still summon troops with 1-4.
 ## Hero dies -> the hero "learns" (counter to your biggest damage source),
@@ -111,20 +111,12 @@ func start_round(number: int) -> void:
 
 # ---------------------------------------------------------------- 2. Hordes
 
-## army = troop type -> number of packs, e.g. {"imp": 4, "brute": 1}.
-func _on_plan_confirmed(army: Dictionary) -> void:
+func _on_plan_confirmed() -> void:
 	get_tree().paused = false
-	# Free imp packs from upgrades ("Endless Hordes", "Horde Master").
-	var free_packs := int(boss.bonus("free_packs"))
-	if free_packs > 0:
-		army["imp"] = army.get("imp", 0) + free_packs
-	var troop_count := 0
-	for troop_type in army:
-		troop_count += army[troop_type] * boss.get_pack_size(troop_type)
-	print("Army: %s = %d troops (mana left %d)" % [army, troop_count, boss.mana])
+	print("The horde is unleashed (mana left %d)" % boss.mana)
 	_set_phase(Phase.HORDES)
 	hero.active = true
-	wave_manager.start(army, boss)
+	wave_manager.start(boss)
 
 
 func _process(delta: float) -> void:
@@ -175,13 +167,11 @@ func jump_in(target: Vector3) -> void:
 	if phase != Phase.HORDES or not boss.is_rage_full():
 		return
 	landing_marker.visible = false
-	# Packs that were not sent yet all charge in with the boss.
-	var charged := wave_manager.send_all_remaining()
+	# The stream stops: from now on it's you (and the survivors) against him.
 	wave_manager.stop()
-	if charged > 0:
-		Effects.spawn_text(units, hero.global_position + Vector3(0, 4, 0), "THE WHOLE HORDE CHARGES!", Color(1, 0.5, 0.2), 64)
-	print("Jumping in with %d rage after %d army packs and %d free packs (%d waiting packs charge in)" % [
-		boss.rage, wave_manager.packs_sent - charged, wave_manager.reinforcements_sent, charged])
+	print("Jumping in after %.1f s of horde: %d packs, %d demons. Hero health %d / %d" % [
+		wave_manager.time_running, wave_manager.packs_sent, wave_manager.troops_sent,
+		hero.health if is_instance_valid(hero) else 0, hero.max_health if is_instance_valid(hero) else 0])
 	_set_phase(Phase.BOSS)
 	boss.jump_in(target)
 

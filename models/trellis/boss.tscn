@@ -18,7 +18,7 @@ rings = 1
 [node name="BossModel" type="Node3D"]
 editor_description = "Kasper's Trellis model. The .glb is scaled to 4.5 m and its feet are put on the ground in Body/Mesh."
 script = ExtResource("1_script")
-attack_impact_time = 0.5
+attack_impact_time = 0.42
 walk_reference_speed = 4.0
 bob_height = 0.12
 sway_degrees = 4.0

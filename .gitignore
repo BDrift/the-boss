@@ -3,3 +3,4 @@
 # Test screenshots
 /test_output*/
 /tmp_prev/
+__pycache__/

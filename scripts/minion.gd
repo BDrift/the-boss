@@ -58,6 +58,8 @@ extends Unit
 
 ## True after the boss has jumped in: surviving troops fight harder (see rally()).
 var rallied: bool = false
+## Elite demons are bigger and tougher, with a golden glow (see make_elite()).
+var is_elite: bool = false
 
 var _attack_cooldown_left: float = 0.0
 var _dive_cooldown_left: float = 0.0
@@ -92,8 +94,44 @@ func rally(damage_bonus: float, speed_bonus: float) -> void:
 	move_speed *= 1.0 + speed_bonus
 	if model:
 		var tween := model.create_tween()
-		tween.tween_property(model, "scale", Vector3(1.2, 1.2, 1.2), 0.12)
-		tween.tween_property(model, "scale", Vector3.ONE, 0.2)
+		tween.tween_property(model, "scale", Vector3(1.2, 1.2, 1.2) * base_model_scale, 0.12)
+		tween.tween_property(model, "scale", Vector3.ONE * base_model_scale, 0.2)
+
+
+## Turns this demon into an ELITE: more health and damage, bigger, golden glow.
+func make_elite(health_mult: float, damage_mult: float, size: float) -> void:
+	if is_elite or is_dead:
+		return
+	is_elite = true
+	max_health *= health_mult
+	health = max_health
+	damage *= damage_mult
+	body_radius *= size
+	base_model_scale = size
+	damage_number_color = Color(1, 0.85, 0.3)
+	if model:
+		model.scale = Vector3.ONE * size
+	# Golden ring at the feet and a warm glow.
+	var ring := MeshInstance3D.new()
+	var torus := TorusMesh.new()
+	torus.inner_radius = 0.75
+	torus.outer_radius = 0.9
+	ring.mesh = torus
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = Color(1.0, 0.78, 0.25)
+	ring.material_override = mat
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	ring.scale = Vector3(body_radius * 1.4, 0.05, body_radius * 1.4)
+	ring.position.y = 0.05
+	add_child(ring)
+	var glow := OmniLight3D.new()
+	glow.light_color = Color(1.0, 0.7, 0.25)
+	glow.light_energy = 1.5
+	glow.omni_range = 2.5 + body_radius
+	glow.position.y = 1.2
+	add_child(glow)
+	Effects.spawn_text(get_parent(), global_position + Vector3(0, 2.5 + body_radius, 0), "ELITE", Color(1, 0.8, 0.3), 40)
 
 
 func _physics_process(delta: float) -> void:

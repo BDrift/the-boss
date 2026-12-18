@@ -33,6 +33,8 @@ var _poison_source: String = ""
 
 ## Colour of the damage numbers shown when this unit is hurt.
 var damage_number_color: Color = Color(1, 0.95, 0.8)
+## Size of the model (elites are bigger). Hit squash animations return to this.
+var base_model_scale: float = 1.0
 ## Colour of the splat left on the floor when this unit dies.
 var splat_color: Color = Color(0.16, 0.01, 0.02, 0.55)
 
@@ -186,13 +188,22 @@ func play_attack_animation(windup: float = 0.2) -> void:
 		tween.tween_property(model, "position:z", 0.0, 0.12)
 
 
+## Plays a named one-shot animation (e.g. the boss's "slam" or "roar").
+## Models that don't have it do their normal attack instead.
+func play_action_animation(anim_name: String, windup: float = 0.2) -> void:
+	if model != null and model.has_method("play_action"):
+		model.play_action(anim_name, windup)
+	else:
+		play_attack_animation(windup)
+
+
 ## Small "squash" so you can see that the unit got hit.
 func _hit_pop() -> void:
 	if model == null:
 		return
-	model.scale = Vector3(1.15, 0.85, 1.15)
+	model.scale = Vector3(1.15, 0.85, 1.15) * base_model_scale
 	var tween := model.create_tween()
-	tween.tween_property(model, "scale", Vector3.ONE, 0.15)
+	tween.tween_property(model, "scale", Vector3.ONE * base_model_scale, 0.15)
 
 
 ## Distance between the edges of two units (not their centers).

@@ -109,13 +109,34 @@ text = "Rage"
 horizontal_alignment = 1
 vertical_alignment = 1
 
+[node name="ClawRow" type="HBoxContainer" parent="BossPanel"]
+layout_mode = 2
+
+[node name="ClawText" type="Label" parent="BossPanel/ClawRow"]
+custom_minimum_size = Vector2(140, 0)
+layout_mode = 2
+theme_override_font_sizes/font_size = 14
+text = "Claws (left click)"
+
+[node name="ClawBar" type="ProgressBar" parent="BossPanel/ClawRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(150, 12)
+layout_mode = 2
+size_flags_vertical = 4
+theme_override_styles/background = SubResource("bg")
+theme_override_styles/fill = SubResource("orange")
+max_value = 1.0
+value = 1.0
+show_percentage = false
+
 [node name="SlamRow" type="HBoxContainer" parent="BossPanel"]
 layout_mode = 2
 
 [node name="SlamText" type="Label" parent="BossPanel/SlamRow"]
+custom_minimum_size = Vector2(140, 0)
 layout_mode = 2
 theme_override_font_sizes/font_size = 14
-text = "Slam (left click)"
+text = "Slam (right click)"
 
 [node name="SlamBar" type="ProgressBar" parent="BossPanel/SlamRow"]
 unique_name_in_owner = true

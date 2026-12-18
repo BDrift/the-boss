@@ -19,7 +19,7 @@ SPEC["boss"] = dict(
     wing=[(0.08,-0.05,0.25),(0.28,-0.05,0.42),(0.47,-0.05,0.05)]),
   tail_fn=lambda P: (P[:,1] > 0.0) & (P[:,2] < -0.12) & ~((np.abs(P[:,0])>0.07)&(np.abs(P[:,0])<0.2)&(P[:,1]<0.08)),
   wing_fn=lambda P: (((np.abs(P[:,0]) > 0.17) & (P[:,1] > -0.12) & (P[:,2] > -0.1)) | (np.abs(P[:,0]) > 0.39)) & (P[:,2] > -0.12),
-  style=dict(tails=4, wings=True, impact=0.5, attack="claw", stride=24, lean=6))
+  style=dict(tails=4, wings=True, impact=0.4, attack="claw", stride=24, lean=6, extra=True))
 SPEC["gargoyle"] = dict(
   joints=dict(pelvis=(0,-0.08,-0.15), spine0=(0,-0.1,0.0), chest0=(0,-0.12,0.12), neck0=(0,-0.15,0.22), head0=(0,-0.2,0.28), head1=(0,-0.32,0.35),
     clav=(0.05,-0.13,0.18), shoulder=(0.17,-0.13,0.15), elbow=(0.27,-0.18,0.0), wrist=(0.3,-0.25,-0.12), handtip=(0.3,-0.3,-0.22),
@@ -30,7 +30,8 @@ SPEC["gargoyle"] = dict(
   wing_fn=lambda P: (((np.abs(P[:,0]) > 0.17) & (P[:,1] > -0.12) & (P[:,2] > -0.15)) | (np.abs(P[:,0]) > 0.4)) & (P[:,2] > -0.2),
   style=dict(tails=4, wings=True, fly=True, impact=0.27, attack="claw", walk_frames=20))
 sp = SPEC[name]
-me = load_mesh(f"/home/user/the-boss/assets/trellis/figures/{name}.glb")
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+me = load_mesh(f"{ROOT}/assets/trellis/figures/{name}.glb")
 bones = biped(sp["joints"])
 arm = build_armature(bones)
 names = [b[0] for b in bones]

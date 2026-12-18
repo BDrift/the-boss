@@ -29,6 +29,8 @@ const RARITY_COLOR := {
 const ALL := [
 	# ---------------------------------------------------------------- Boss (common)
 	{"id": "thick_hide", "title": "Thick Hide", "text": "Boss max health +{v}%.", "rarity": "common", "stat": "boss_health", "value": 15, "max": 5},
+	{"id": "razor_claws", "title": "Razor Claws", "text": "Claw swipe damage +{v}%.", "rarity": "common", "stat": "claw_damage", "value": 15, "max": 5},
+	{"id": "frenzy", "title": "Frenzy", "text": "Claw swipes {v}% faster.", "rarity": "common", "stat": "claw_speed", "value": 10, "max": 4},
 	{"id": "heavy_fists", "title": "Heavy Fists", "text": "Ground slam damage +{v}%.", "rarity": "common", "stat": "slam_damage", "value": 15, "max": 5},
 	{"id": "earthquake", "title": "Earthquake", "text": "Ground slam area +{v}%.", "rarity": "common", "stat": "slam_radius", "value": 10, "max": 4},
 	{"id": "fury", "title": "Fury", "text": "Ground slam cooldown -{v}%.", "rarity": "common", "stat": "slam_cooldown", "value": 8, "max": 4},
@@ -55,10 +57,10 @@ const ALL := [
 	{"id": "unholy_vigor", "title": "Unholy Vigor", "text": "ALL troops get +{v}% health.", "rarity": "rare", "stat": "troop_health", "value": 15, "max": 3},
 	{"id": "bloodlust", "title": "Bloodlust", "text": "ALL troops deal +{v}% damage.", "rarity": "rare", "stat": "troop_damage", "value": 15, "max": 3},
 	{"id": "war_drums", "title": "War Drums", "text": "ALL troops move {v}% faster.", "rarity": "rare", "stat": "troop_speed", "value": 15, "max": 2},
-	{"id": "extra_wave", "title": "Endless Hordes", "text": "+{v} free imp packs join your army every round.", "rarity": "rare", "stat": "free_packs", "value": 2, "max": 2},
+	{"id": "extra_wave", "title": "Endless Hordes", "text": "The horde pours in {v}% faster.", "rarity": "rare", "stat": "spawn_rate", "value": 15, "max": 2},
 	{"id": "imp_swarm", "title": "Imp Swarm", "text": "Each imp pack brings +{v} imps.", "rarity": "rare", "stat": "imp_count", "value": 4, "max": 1},
 	{"id": "brute_lord", "title": "Brute Lord", "text": "Brutes cost {v}% less mana.", "rarity": "rare", "stat": "brute_cost", "value": 25, "max": 1},
-	{"id": "vampiric_slam", "title": "Vampiric Slam", "text": "Your slam heals you for {v}% of its damage.", "rarity": "rare", "stat": "slam_lifesteal", "value": 25, "max": 2},
+	{"id": "vampiric_slam", "title": "Vampiric Slam", "text": "Your slam heals you for {v}% of its damage (claws: half that).", "rarity": "rare", "stat": "slam_lifesteal", "value": 25, "max": 2},
 	{"id": "exploding_imps", "title": "Exploding Imps", "text": "Imps explode when they die ({v} damage).", "rarity": "rare", "stat": "imp_explode", "value": 15, "max": 2},
 	{"id": "crippling_blows", "title": "Crippling Blows", "text": "Brute hits slow the hero by {v}% for 2 seconds.", "rarity": "rare", "stat": "brute_slow", "value": 40, "max": 1},
 	{"id": "soul_harvest", "title": "Soul Harvest", "text": "+{v} mana every time one of your troops dies.", "rarity": "rare", "stat": "mana_per_death", "value": 3, "max": 2},
@@ -68,12 +70,14 @@ const ALL := [
 	{"id": "inferno", "title": "Inferno", "text": "Fire Rain deals +{v}% damage.", "rarity": "epic", "stat": "fire_rain_power", "value": 50, "max": 2, "requires": "fire_rain"},
 	{"id": "terror", "title": "Terror", "text": "Fear Roar lasts +{v} second longer.", "rarity": "epic", "stat": "fear_duration", "value": 1, "max": 2, "requires": "fear_roar"},
 	{"id": "second_wind", "title": "Second Wind", "text": "Once per round, heal {v}% when you drop below 25% health.", "rarity": "epic", "stat": "second_wind", "value": 40, "max": 1},
-	{"id": "demon_lord", "title": "Demon Lord", "text": "Boss max health +{v}% and slam damage +{v}%.", "rarity": "epic", "stat": "boss_health,slam_damage", "value": 25, "max": 1},
+	{"id": "demon_lord", "title": "Demon Lord", "text": "Boss max health, claw and slam damage +{v}%.", "rarity": "epic", "stat": "boss_health,slam_damage,claw_damage", "value": 25, "max": 1},
 ]
 
 ## ------------------------------------------------------------------
 ## THE "stat" NAMES (what each one does). Percent = adds up.
 ##   boss_health      % more boss max health
+##   claw_damage      % more claw swipe damage (left click)
+##   claw_speed       % shorter claw swipe cooldown
 ##   slam_damage      % more ground slam damage
 ##   slam_radius      % bigger ground slam area
 ##   slam_cooldown    % shorter ground slam cooldown
@@ -89,7 +93,9 @@ const ALL := [
 ##   <troop>_damage   % more damage for one troop type
 ##   troop_health / troop_damage / troop_speed   % for ALL troops
 ##   minion_poison    % stronger minion poison
-##   free_packs       free imp packs added to your army every round
+##   spawn_rate       % faster stream of demons in the horde
+##   <troop>_weight   % more often this demon comes in the horde
+##   elite_chance     extra % chance that a demon is an elite
 ##   rage_gain        % faster rage meter
 ##   slam_lifesteal   % of slam damage healed
 ##   imp_explode      damage when an imp dies (explosion)
