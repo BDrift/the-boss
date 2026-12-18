@@ -11,6 +11,7 @@
 [ext_resource type="PackedScene" path="res://scenes/ui/pause_menu.tscn" id="9_pause"]
 [ext_resource type="Script" path="res://scripts/camera.gd" id="10_camera"]
 [ext_resource type="Script" path="res://scripts/ground_circle.gd" id="11_circle"]
+[ext_resource type="Script" path="res://scripts/arena_props.gd" id="12_props"]
 
 [node name="Main2D" type="Node2D"]
 script = ExtResource("1_main")
@@ -23,6 +24,10 @@ script = ExtResource("2_arena")
 
 [node name="Units" type="Node2D" parent="."]
 y_sort_enabled = true
+
+[node name="Props" type="Node2D" parent="Units"]
+y_sort_enabled = true
+script = ExtResource("12_props")
 
 [node name="Boss" parent="Units" instance=ExtResource("3_boss")]
 position = Vector2(0, 144)

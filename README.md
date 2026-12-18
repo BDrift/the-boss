@@ -8,7 +8,8 @@ counter to whatever hurt him the most. Your best tactic keeps becoming your wors
 ## 2D version
 
 The folder **`2d/`** holds the 2D version of the game as its own, separate Godot project.
-Open it by importing `2d/project.godot` in Godot. See `2d/README.md`. The 3D project here ignores it.
+Open it by importing `2d/project.godot` in Godot. See `2d/README.md`. Its figures and props are sprites rendered
+from this project's 3D models: double-click `tools/sprites/render_sprites.bat` to make them again after a model changes. The 3D project here ignores it.
 
 ## How to run
 

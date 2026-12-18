@@ -1,7 +1,7 @@
 # The Boss 2D
 
 The **2D version** of The Boss, as its own Godot project (the 3D version is the project in the folder above this one).
-Same game, seen from above, with simple placeholder figures drawn in code.
+Same game, seen from above. The figures and props are sprites rendered from the 3D models (see "Sprites from the 3D figures" below).
 
 A first playable prototype made in **Godot 4.8**: a reverse "arena survivor" where **you are the final
 boss** of a dungeon. A hero walks in to kill you. You fight him yourself and summon minions.
@@ -137,7 +137,9 @@ scripts/
   arena.gd                 Arena size, where the hero enters, where the hordes come in, and PX
   arena_look.gd            The LOOK of the arena (floor, walls, gates, braziers), drawn in code
   camera.gd                The camera: follows hero + horde, then the boss
-  placeholder_sprite.gd    The placeholder figures (boss, hero, troops), drawn in code
+  sprite_model.gd          The LOOK of the figures: animated sprites (8 directions, idle/walk/attack)
+  arena_props.gd           The props of the arena (same places as in the 3D arena)
+  placeholder_sprite.gd    The old figures drawn in code (only used if the sprites are missing)
   effects.gd               Effects made in code: rings, floating text, damage numbers, hit flash,
                            sparks, fireballs, screen shake, hit-stop
   ground_circle.gd         A circle on the ground (slam rings, landing marker)
@@ -150,24 +152,30 @@ scripts/
 `Arena.PX` (48) says how many pixels one meter is, and the scripts multiply by it when they draw or
 move things. So `slam_radius = 3.3` means 3.3 meters, like in the 3D version.
 
-## Swapping the placeholder figures for real sprites
+## Sprites from the 3D figures
 
-Every unit scene has the same layout:
+The figures (boss, hero, imp, minion, brute, gargoyle) and the arena props are **rendered from the 3D
+game's models** by a Blender script, so each figure is only made once:
 
-```
-Boss (CharacterBody2D, has the script)
-└── Model                 <- ONLY the look. Replace this.
-```
+- **Make new sprites:** double-click `tools/sprites/render_sprites.bat` (in the folder above this one).
+  It finds Blender by itself and takes about 3 minutes. Then open this project in Godot: the new
+  pictures are imported by themselves.
+- It uses the **same files and numbers as the 3D game**: `models/trellis/<name>.tscn` says which `.glb`
+  each figure is, how big it is and where its feet are, the camera angle comes from the 3D camera
+  in `scenes/main.tscn`, and the props stand where they stand in the 3D `scenes/arena.tscn`.
+  So when a figure gets a new `.glb` in the 3D game, run the script again and the 2D game follows.
+- If the `.glb` has a skeleton with `idle`, `walk` and `attack` animations, every animation is rendered,
+  in **8 directions**. A model without animations gets one picture per direction.
+- The pictures go to `sprites/figures/<name>/` (one `.webp` per animation: one row per direction, one
+  column per frame, plus `sprite.json` with the frame size, where the feet are and the speeds) and
+  `sprites/props/` (`props.json` says where each prop stands).
+- Settings (sharpness, frames per animation, light, quality) are at the top of
+  `tools/sprites/render_sprites.py`. To render just some figures: `render_sprites.bat --only hero,imp`.
 
-1. Open e.g. `scenes/boss.tscn` and delete the `Model` node.
-2. Add a `Sprite2D` (one picture) or `AnimatedSprite2D` (animation frames) as a child of the root,
-   and **rename it to `Model`**. Put the figure's **feet at (0, 0)** (move the sprite up with `offset`).
-3. Optional: give the Model a script with any of these functions, and the game calls them:
-   `set_facing(dir)` (turn left/right), `play_attack(windup)` (attack animation) and, on the hero,
-   `set_gear(counters)` (show sword, shield, bow... once he has learned them).
-4. If your figure is a different size, change `body_radius` on the root (in meters).
-
-Sprites can be rendered from the Blender models of the 3D version (`../blender/`), so each figure is only made once.
+In the game, every unit scene has a `Model` node with `scripts/sprite_model.gd`. Pick the figure with
+`kind`, and make it bigger or smaller with `figure_scale` (in the Inspector). If a figure's sprites are
+missing, the old figure drawn in code is shown instead. The props are visual only (units walk through
+them, like in the 3D game).
 
 ## Tweaking the balance
 

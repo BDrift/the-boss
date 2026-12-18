@@ -1,0 +1,1609 @@
+{
+  "ppm": 80,
+  "sprites": {
+    "door_and_gate_0.webp": {
+      "anchor": [
+        247.99,
+        311.68
+      ]
+    },
+    "portal_0.webp": {
+      "anchor": [
+        179.5,
+        207.3
+      ]
+    },
+    "portal_1.webp": {
+      "anchor": [
+        118.0,
+        284.74
+      ]
+    },
+    "portal_2.webp": {
+      "anchor": [
+        118.0,
+        284.74
+      ]
+    },
+    "big_pillar_0.webp": {
+      "anchor": [
+        123.0,
+        405.03
+      ]
+    },
+    "dragon_pillar_0.webp": {
+      "anchor": [
+        120.0,
+        335.5
+      ]
+    },
+    "wall_torch_0.webp": {
+      "anchor": [
+        16.5,
+        61.3
+      ]
+    },
+    "wall_torch_1.webp": {
+      "anchor": [
+        22.0,
+        66.76
+      ]
+    },
+    "wall_torch_2.webp": {
+      "anchor": [
+        22.0,
+        65.77
+      ]
+    },
+    "fire_pit_0.webp": {
+      "anchor": [
+        62.0,
+        88.96
+      ]
+    },
+    "fire_pit_1.webp": {
+      "anchor": [
+        58.5,
+        85.42
+      ]
+    },
+    "fire_pit_2.webp": {
+      "anchor": [
+        61.5,
+        88.51
+      ]
+    },
+    "fire_pit_3.webp": {
+      "anchor": [
+        61.0,
+        87.94
+      ]
+    },
+    "standing_torch_0.webp": {
+      "anchor": [
+        36.5,
+        123.93
+      ]
+    },
+    "throne_0.webp": {
+      "anchor": [
+        110.0,
+        217.83
+      ]
+    },
+    "altar_with_book_0.webp": {
+      "anchor": [
+        84.0,
+        83.54
+      ]
+    },
+    "candles_0.webp": {
+      "anchor": [
+        28.0,
+        67.35
+      ]
+    },
+    "skull_lamp_0.webp": {
+      "anchor": [
+        39.5,
+        57.26
+      ]
+    },
+    "open_treasure_0.webp": {
+      "anchor": [
+        64.0,
+        85.69
+      ]
+    },
+    "spike_tree_0.webp": {
+      "anchor": [
+        81.0,
+        95.85
+      ]
+    },
+    "rune_stone_0.webp": {
+      "anchor": [
+        54.5,
+        121.72
+      ]
+    },
+    "rune_stone_1.webp": {
+      "anchor": [
+        54.5,
+        123.72
+      ]
+    },
+    "weapon_rack_0.webp": {
+      "anchor": [
+        79.0,
+        97.68
+      ]
+    },
+    "cage_0.webp": {
+      "anchor": [
+        45.5,
+        123.39
+      ]
+    },
+    "standing_coffin_0.webp": {
+      "anchor": [
+        55.5,
+        128.29
+      ]
+    },
+    "barrels_0.webp": {
+      "anchor": [
+        60.5,
+        120.45
+      ]
+    },
+    "crates_0.webp": {
+      "anchor": [
+        54.0,
+        113.98
+      ]
+    },
+    "jars_0.webp": {
+      "anchor": [
+        53.0,
+        92.32
+      ]
+    },
+    "big_skeleton_pile_0.webp": {
+      "anchor": [
+        97.5,
+        84.28
+      ]
+    },
+    "skeleton_pile_0.webp": {
+      "anchor": [
+        60.5,
+        55.02
+      ]
+    },
+    "well_0.webp": {
+      "anchor": [
+        106.0,
+        129.04
+      ]
+    },
+    "broken_pillar_0.webp": {
+      "anchor": [
+        54.0,
+        179.63
+      ]
+    },
+    "shackles_0.webp": {
+      "anchor": [
+        50.5,
+        23.96
+      ]
+    },
+    "standing_coffin_1.webp": {
+      "anchor": [
+        43.5,
+        135.48
+      ]
+    },
+    "standing_coffin_2.webp": {
+      "anchor": [
+        43.5,
+        134.47
+      ]
+    },
+    "big_skeleton_pile_1.webp": {
+      "anchor": [
+        99.5,
+        90.2
+      ]
+    },
+    "shackles_1.webp": {
+      "anchor": [
+        27.5,
+        47.96
+      ]
+    },
+    "rock_pile_0.webp": {
+      "anchor": [
+        77.5,
+        66.62
+      ]
+    },
+    "shackles_2.webp": {
+      "anchor": [
+        42.0,
+        28.46
+      ]
+    },
+    "skeleton_pile_1.webp": {
+      "anchor": [
+        59.5,
+        55.04
+      ]
+    },
+    "rock_pile_1.webp": {
+      "anchor": [
+        83.5,
+        68.65
+      ]
+    },
+    "big_skeleton_pile_2.webp": {
+      "anchor": [
+        98.0,
+        82.72
+      ]
+    },
+    "rock_pile_2.webp": {
+      "anchor": [
+        77.0,
+        65.15
+      ]
+    },
+    "shackles_3.webp": {
+      "anchor": [
+        24.5,
+        46.98
+      ]
+    },
+    "big_skeleton_pile_3.webp": {
+      "anchor": [
+        97.5,
+        85.23
+      ]
+    },
+    "skeleton_pile_2.webp": {
+      "anchor": [
+        62.0,
+        54.52
+      ]
+    },
+    "shackles_4.webp": {
+      "anchor": [
+        50.5,
+        24.96
+      ]
+    },
+    "rock_pile_3.webp": {
+      "anchor": [
+        78.5,
+        68.65
+      ]
+    },
+    "rock_pile_4.webp": {
+      "anchor": [
+        76.0,
+        66.13
+      ]
+    },
+    "big_skeleton_pile_4.webp": {
+      "anchor": [
+        97.5,
+        83.27
+      ]
+    },
+    "shackles_5.webp": {
+      "anchor": [
+        47.0,
+        31.45
+      ]
+    },
+    "skeleton_pile_3.webp": {
+      "anchor": [
+        63.0,
+        51.54
+      ]
+    },
+    "rock_pile_5.webp": {
+      "anchor": [
+        76.0,
+        71.12
+      ]
+    },
+    "rock_pile_6.webp": {
+      "anchor": [
+        78.5,
+        64.68
+      ]
+    },
+    "skeleton_pile_4.webp": {
+      "anchor": [
+        63.5,
+        53.05
+      ]
+    },
+    "rock_pile_7.webp": {
+      "anchor": [
+        76.5,
+        67.61
+      ]
+    },
+    "big_skeleton_pile_5.webp": {
+      "anchor": [
+        100.5,
+        85.22
+      ]
+    },
+    "big_pillar_1.webp": {
+      "anchor": [
+        314.0,
+        920.39
+      ]
+    },
+    "big_pillar_2.webp": {
+      "anchor": [
+        270.5,
+        891.71
+      ]
+    },
+    "broken_pillar_1.webp": {
+      "anchor": [
+        186.5,
+        489.87
+      ]
+    },
+    "big_pillar_3.webp": {
+      "anchor": [
+        295.0,
+        902.19
+      ]
+    },
+    "big_pillar_4.webp": {
+      "anchor": [
+        304.0,
+        915.16
+      ]
+    },
+    "big_pillar_5.webp": {
+      "anchor": [
+        319.0,
+        921.39
+      ]
+    },
+    "big_pillar_6.webp": {
+      "anchor": [
+        318.0,
+        918.31
+      ]
+    },
+    "broken_pillar_2.webp": {
+      "anchor": [
+        184.99,
+        455.34
+      ]
+    },
+    "big_pillar_7.webp": {
+      "anchor": [
+        288.0,
+        905.27
+      ]
+    },
+    "big_pillar_8.webp": {
+      "anchor": [
+        310.5,
+        919.9
+      ]
+    },
+    "big_pillar_9.webp": {
+      "anchor": [
+        314.0,
+        913.21
+      ]
+    },
+    "big_pillar_10.webp": {
+      "anchor": [
+        285.5,
+        902.83
+      ]
+    },
+    "doorway_0.webp": {
+      "anchor": [
+        106.51,
+        628.92
+      ]
+    },
+    "stairs_0.webp": {
+      "anchor": [
+        178.01,
+        327.64
+      ]
+    },
+    "dragon_pillar_1.webp": {
+      "anchor": [
+        190.0,
+        534.4
+      ]
+    },
+    "fire_pit_4.webp": {
+      "anchor": [
+        77.49,
+        112.47
+      ]
+    },
+    "fire_pit_5.webp": {
+      "anchor": [
+        76.01,
+        111.0
+      ]
+    },
+    "fire_pit_6.webp": {
+      "anchor": [
+        78.5,
+        113.46
+      ]
+    },
+    "fire_pit_7.webp": {
+      "anchor": [
+        79.49,
+        114.52
+      ]
+    },
+    "fire_pit_8.webp": {
+      "anchor": [
+        78.51,
+        113.39
+      ]
+    },
+    "fire_pit_9.webp": {
+      "anchor": [
+        79.99,
+        114.99
+      ]
+    },
+    "fire_pit_10.webp": {
+      "anchor": [
+        75.0,
+        111.0
+      ]
+    },
+    "fire_pit_11.webp": {
+      "anchor": [
+        76.0,
+        112.01
+      ]
+    },
+    "broken_wall_0.webp": {
+      "anchor": [
+        150.0,
+        379.26
+      ]
+    },
+    "broken_wall_1.webp": {
+      "anchor": [
+        142.99,
+        237.26
+      ]
+    },
+    "half_lava_wall_0.webp": {
+      "anchor": [
+        116.5,
+        239.82
+      ]
+    },
+    "lava_wall_0.webp": {
+      "anchor": [
+        195.5,
+        330.83
+      ]
+    },
+    "half_wall_0.webp": {
+      "anchor": [
+        65.5,
+        231.05
+      ]
+    },
+    "thick_wall_0.webp": {
+      "anchor": [
+        204.01,
+        368.57
+      ]
+    },
+    "big_skeleton_pile_6.webp": {
+      "anchor": [
+        144.0,
+        125.13
+      ]
+    },
+    "big_skeleton_pile_7.webp": {
+      "anchor": [
+        149.5,
+        127.6
+      ]
+    },
+    "skeleton_pile_5.webp": {
+      "anchor": [
+        92.0,
+        80.29
+      ]
+    },
+    "rock_pile_8.webp": {
+      "anchor": [
+        115.0,
+        95.23
+      ]
+    },
+    "rock_pile_9.webp": {
+      "anchor": [
+        114.0,
+        100.19
+      ]
+    },
+    "standing_coffin_3.webp": {
+      "anchor": [
+        63.5,
+        201.35
+      ]
+    },
+    "standing_coffin_4.webp": {
+      "anchor": [
+        63.5,
+        200.34
+      ]
+    },
+    "wall_grate_0.webp": {
+      "anchor": [
+        186.0,
+        215.32
+      ]
+    },
+    "cage_1.webp": {
+      "anchor": [
+        55.5,
+        148.48
+      ]
+    },
+    "cage_2.webp": {
+      "anchor": [
+        56.5,
+        148.36
+      ]
+    },
+    "cage_3.webp": {
+      "anchor": [
+        56.0,
+        146.81
+      ]
+    },
+    "cage_4.webp": {
+      "anchor": [
+        53.5,
+        147.34
+      ]
+    },
+    "cage_5.webp": {
+      "anchor": [
+        55.5,
+        149.42
+      ]
+    }
+  },
+  "layout": [
+    {
+      "name": "HeroDoor",
+      "sprite": "door_and_gate_0.webp",
+      "position": [
+        0.0,
+        -18.3
+      ]
+    },
+    {
+      "name": "PortalSouth1",
+      "sprite": "portal_0.webp",
+      "position": [
+        -10.5,
+        18.2
+      ]
+    },
+    {
+      "name": "PortalSouth2",
+      "sprite": "portal_0.webp",
+      "position": [
+        10.5,
+        18.2
+      ]
+    },
+    {
+      "name": "PortalWest",
+      "sprite": "portal_1.webp",
+      "position": [
+        -27.2,
+        1.5
+      ]
+    },
+    {
+      "name": "PortalEast",
+      "sprite": "portal_2.webp",
+      "position": [
+        27.2,
+        1.5
+      ]
+    },
+    {
+      "name": "CornerPillar1",
+      "sprite": "big_pillar_0.webp",
+      "position": [
+        -27.3,
+        -18.3
+      ]
+    },
+    {
+      "name": "CornerPillar2",
+      "sprite": "big_pillar_0.webp",
+      "position": [
+        27.3,
+        -18.3
+      ]
+    },
+    {
+      "name": "CornerPillar3",
+      "sprite": "big_pillar_0.webp",
+      "position": [
+        -27.3,
+        18.3
+      ]
+    },
+    {
+      "name": "CornerPillar4",
+      "sprite": "big_pillar_0.webp",
+      "position": [
+        27.3,
+        18.3
+      ]
+    },
+    {
+      "name": "DoorPillarL",
+      "sprite": "dragon_pillar_0.webp",
+      "position": [
+        -4.0,
+        -17.4
+      ]
+    },
+    {
+      "name": "DoorPillarR",
+      "sprite": "dragon_pillar_0.webp",
+      "position": [
+        4.0,
+        -17.4
+      ]
+    },
+    {
+      "name": "TorchN0",
+      "sprite": "wall_torch_0.webp",
+      "position": [
+        -23.5,
+        -17.75
+      ]
+    },
+    {
+      "name": "TorchN1",
+      "sprite": "wall_torch_0.webp",
+      "position": [
+        -17.5,
+        -17.75
+      ]
+    },
+    {
+      "name": "TorchN2",
+      "sprite": "wall_torch_0.webp",
+      "position": [
+        17.5,
+        -17.75
+      ]
+    },
+    {
+      "name": "TorchN3",
+      "sprite": "wall_torch_0.webp",
+      "position": [
+        23.5,
+        -17.75
+      ]
+    },
+    {
+      "name": "TorchW4",
+      "sprite": "wall_torch_1.webp",
+      "position": [
+        -26.75,
+        -12.0
+      ]
+    },
+    {
+      "name": "TorchE5",
+      "sprite": "wall_torch_2.webp",
+      "position": [
+        26.75,
+        -12.0
+      ]
+    },
+    {
+      "name": "TorchW6",
+      "sprite": "wall_torch_1.webp",
+      "position": [
+        -26.75,
+        10.5
+      ]
+    },
+    {
+      "name": "TorchE7",
+      "sprite": "wall_torch_2.webp",
+      "position": [
+        26.75,
+        10.5
+      ]
+    },
+    {
+      "name": "FirePit8",
+      "sprite": "fire_pit_0.webp",
+      "position": [
+        -24.5,
+        -15.5
+      ]
+    },
+    {
+      "name": "FirePit9",
+      "sprite": "fire_pit_1.webp",
+      "position": [
+        24.5,
+        -15.5
+      ]
+    },
+    {
+      "name": "FirePit10",
+      "sprite": "fire_pit_2.webp",
+      "position": [
+        -24.5,
+        15.5
+      ]
+    },
+    {
+      "name": "FirePit11",
+      "sprite": "fire_pit_3.webp",
+      "position": [
+        24.5,
+        15.5
+      ]
+    },
+    {
+      "name": "StandingTorch12",
+      "sprite": "standing_torch_0.webp",
+      "position": [
+        -8.0,
+        -15.8
+      ]
+    },
+    {
+      "name": "StandingTorch13",
+      "sprite": "standing_torch_0.webp",
+      "position": [
+        8.0,
+        -15.8
+      ]
+    },
+    {
+      "name": "StandingTorch14",
+      "sprite": "standing_torch_0.webp",
+      "position": [
+        -14.0,
+        15.8
+      ]
+    },
+    {
+      "name": "StandingTorch15",
+      "sprite": "standing_torch_0.webp",
+      "position": [
+        14.0,
+        15.8
+      ]
+    },
+    {
+      "name": "StandingTorch16",
+      "sprite": "standing_torch_0.webp",
+      "position": [
+        -25.0,
+        -5.0
+      ]
+    },
+    {
+      "name": "StandingTorch17",
+      "sprite": "standing_torch_0.webp",
+      "position": [
+        25.0,
+        -5.0
+      ]
+    },
+    {
+      "name": "StandingTorch18",
+      "sprite": "standing_torch_0.webp",
+      "position": [
+        -25.0,
+        8.5
+      ]
+    },
+    {
+      "name": "StandingTorch19",
+      "sprite": "standing_torch_0.webp",
+      "position": [
+        25.0,
+        8.5
+      ]
+    },
+    {
+      "name": "Throne0",
+      "sprite": "throne_0.webp",
+      "position": [
+        -13.0,
+        -16.4
+      ]
+    },
+    {
+      "name": "AltarWithBook1",
+      "sprite": "altar_with_book_0.webp",
+      "position": [
+        13.0,
+        -16.6
+      ]
+    },
+    {
+      "name": "Candles2",
+      "sprite": "candles_0.webp",
+      "position": [
+        -15.8,
+        -17.0
+      ]
+    },
+    {
+      "name": "Candles3",
+      "sprite": "candles_0.webp",
+      "position": [
+        -10.2,
+        -17.0
+      ]
+    },
+    {
+      "name": "Candles4",
+      "sprite": "candles_0.webp",
+      "position": [
+        15.4,
+        -17.0
+      ]
+    },
+    {
+      "name": "SkullLamp5",
+      "sprite": "skull_lamp_0.webp",
+      "position": [
+        10.5,
+        -17.1
+      ]
+    },
+    {
+      "name": "OpenTreasure6",
+      "sprite": "open_treasure_0.webp",
+      "position": [
+        17.6,
+        -16.7
+      ]
+    },
+    {
+      "name": "SpikeTree7",
+      "sprite": "spike_tree_0.webp",
+      "position": [
+        -6.5,
+        -16.7
+      ]
+    },
+    {
+      "name": "SpikeTree8",
+      "sprite": "spike_tree_0.webp",
+      "position": [
+        6.5,
+        -16.7
+      ]
+    },
+    {
+      "name": "RuneStone9",
+      "sprite": "rune_stone_0.webp",
+      "position": [
+        -20.0,
+        -16.8
+      ]
+    },
+    {
+      "name": "RuneStone10",
+      "sprite": "rune_stone_1.webp",
+      "position": [
+        20.0,
+        -16.8
+      ]
+    },
+    {
+      "name": "WeaponRack11",
+      "sprite": "weapon_rack_0.webp",
+      "position": [
+        -4.0,
+        17.2
+      ]
+    },
+    {
+      "name": "WeaponRack12",
+      "sprite": "weapon_rack_0.webp",
+      "position": [
+        4.0,
+        17.2
+      ]
+    },
+    {
+      "name": "Cage13",
+      "sprite": "cage_0.webp",
+      "position": [
+        -17.0,
+        17.0
+      ]
+    },
+    {
+      "name": "StandingCoffin14",
+      "sprite": "standing_coffin_0.webp",
+      "position": [
+        17.0,
+        17.3
+      ]
+    },
+    {
+      "name": "Barrels15",
+      "sprite": "barrels_0.webp",
+      "position": [
+        -25.3,
+        -10.0
+      ]
+    },
+    {
+      "name": "Crates16",
+      "sprite": "crates_0.webp",
+      "position": [
+        -25.2,
+        12.5
+      ]
+    },
+    {
+      "name": "Jars17",
+      "sprite": "jars_0.webp",
+      "position": [
+        25.3,
+        12.0
+      ]
+    },
+    {
+      "name": "Barrels18",
+      "sprite": "barrels_0.webp",
+      "position": [
+        25.3,
+        -9.5
+      ]
+    },
+    {
+      "name": "BigSkeletonPile19",
+      "sprite": "big_skeleton_pile_0.webp",
+      "position": [
+        -22.0,
+        16.7
+      ]
+    },
+    {
+      "name": "SkeletonPile20",
+      "sprite": "skeleton_pile_0.webp",
+      "position": [
+        22.0,
+        16.8
+      ]
+    },
+    {
+      "name": "Well21",
+      "sprite": "well_0.webp",
+      "position": [
+        -25.0,
+        -1.5
+      ]
+    },
+    {
+      "name": "BrokenPillar22",
+      "sprite": "broken_pillar_0.webp",
+      "position": [
+        25.0,
+        -1.8
+      ]
+    },
+    {
+      "name": "Shackles23",
+      "sprite": "shackles_0.webp",
+      "position": [
+        -7.0,
+        17.5
+      ]
+    },
+    {
+      "name": "Shackles24",
+      "sprite": "shackles_0.webp",
+      "position": [
+        7.0,
+        17.5
+      ]
+    },
+    {
+      "name": "StandingCoffin25",
+      "sprite": "standing_coffin_1.webp",
+      "position": [
+        -25.6,
+        4.6
+      ]
+    },
+    {
+      "name": "StandingCoffin26",
+      "sprite": "standing_coffin_2.webp",
+      "position": [
+        25.6,
+        4.6
+      ]
+    },
+    {
+      "name": "BigSkeletonPile27",
+      "sprite": "big_skeleton_pile_1.webp",
+      "position": [
+        14.29,
+        7.448
+      ]
+    },
+    {
+      "name": "Shackles28",
+      "sprite": "shackles_1.webp",
+      "position": [
+        -19.587,
+        0.78
+      ]
+    },
+    {
+      "name": "RockPile29",
+      "sprite": "rock_pile_0.webp",
+      "position": [
+        -20.426,
+        -7.033
+      ]
+    },
+    {
+      "name": "Shackles30",
+      "sprite": "shackles_2.webp",
+      "position": [
+        7.197,
+        -1.19
+      ]
+    },
+    {
+      "name": "SkeletonPile31",
+      "sprite": "skeleton_pile_1.webp",
+      "position": [
+        19.702,
+        -6.38
+      ]
+    },
+    {
+      "name": "RockPile32",
+      "sprite": "rock_pile_1.webp",
+      "position": [
+        6.853,
+        -12.676
+      ]
+    },
+    {
+      "name": "BigSkeletonPile33",
+      "sprite": "big_skeleton_pile_2.webp",
+      "position": [
+        7.274,
+        5.787
+      ]
+    },
+    {
+      "name": "RockPile34",
+      "sprite": "rock_pile_2.webp",
+      "position": [
+        -23.402,
+        -13.18
+      ]
+    },
+    {
+      "name": "Shackles35",
+      "sprite": "shackles_3.webp",
+      "position": [
+        -19.223,
+        -8.469
+      ]
+    },
+    {
+      "name": "BigSkeletonPile36",
+      "sprite": "big_skeleton_pile_3.webp",
+      "position": [
+        -1.616,
+        -11.445
+      ]
+    },
+    {
+      "name": "SkeletonPile37",
+      "sprite": "skeleton_pile_2.webp",
+      "position": [
+        22.95,
+        13.088
+      ]
+    },
+    {
+      "name": "Shackles38",
+      "sprite": "shackles_4.webp",
+      "position": [
+        -20.33,
+        0.199
+      ]
+    },
+    {
+      "name": "RockPile39",
+      "sprite": "rock_pile_3.webp",
+      "position": [
+        -5.431,
+        12.497
+      ]
+    },
+    {
+      "name": "RockPile40",
+      "sprite": "rock_pile_4.webp",
+      "position": [
+        -19.666,
+        7.425
+      ]
+    },
+    {
+      "name": "BigSkeletonPile41",
+      "sprite": "big_skeleton_pile_4.webp",
+      "position": [
+        -17.635,
+        9.606
+      ]
+    },
+    {
+      "name": "Shackles42",
+      "sprite": "shackles_5.webp",
+      "position": [
+        -18.591,
+        -4.044
+      ]
+    },
+    {
+      "name": "SkeletonPile43",
+      "sprite": "skeleton_pile_3.webp",
+      "position": [
+        -0.665,
+        -14.255
+      ]
+    },
+    {
+      "name": "RockPile44",
+      "sprite": "rock_pile_5.webp",
+      "position": [
+        8.716,
+        -2.837
+      ]
+    },
+    {
+      "name": "RockPile45",
+      "sprite": "rock_pile_6.webp",
+      "position": [
+        -5.947,
+        -11.373
+      ]
+    },
+    {
+      "name": "SkeletonPile46",
+      "sprite": "skeleton_pile_4.webp",
+      "position": [
+        12.035,
+        10.173
+      ]
+    },
+    {
+      "name": "RockPile47",
+      "sprite": "rock_pile_7.webp",
+      "position": [
+        -14.604,
+        -14.648
+      ]
+    },
+    {
+      "name": "BigSkeletonPile48",
+      "sprite": "big_skeleton_pile_5.webp",
+      "position": [
+        -20.881,
+        -3.295
+      ]
+    },
+    {
+      "name": "GiantPillar0",
+      "sprite": "big_pillar_1.webp",
+      "position": [
+        -36.0,
+        -30.0
+      ]
+    },
+    {
+      "name": "GiantPillar1",
+      "sprite": "big_pillar_2.webp",
+      "position": [
+        -22.0,
+        -30.0
+      ]
+    },
+    {
+      "name": "GiantPillar2",
+      "sprite": "broken_pillar_1.webp",
+      "position": [
+        22.0,
+        -30.0
+      ]
+    },
+    {
+      "name": "GiantPillar3",
+      "sprite": "big_pillar_3.webp",
+      "position": [
+        36.0,
+        -30.0
+      ]
+    },
+    {
+      "name": "GiantPillar4",
+      "sprite": "big_pillar_4.webp",
+      "position": [
+        -40.0,
+        -16.0
+      ]
+    },
+    {
+      "name": "GiantPillar5",
+      "sprite": "big_pillar_5.webp",
+      "position": [
+        -40.0,
+        -2.0
+      ]
+    },
+    {
+      "name": "GiantPillar6",
+      "sprite": "big_pillar_6.webp",
+      "position": [
+        -40.0,
+        12.0
+      ]
+    },
+    {
+      "name": "GiantPillar7",
+      "sprite": "broken_pillar_2.webp",
+      "position": [
+        -40.0,
+        26.0
+      ]
+    },
+    {
+      "name": "GiantPillar8",
+      "sprite": "big_pillar_7.webp",
+      "position": [
+        40.0,
+        -16.0
+      ]
+    },
+    {
+      "name": "GiantPillar9",
+      "sprite": "big_pillar_8.webp",
+      "position": [
+        40.0,
+        -2.0
+      ]
+    },
+    {
+      "name": "GiantPillar10",
+      "sprite": "big_pillar_9.webp",
+      "position": [
+        40.0,
+        12.0
+      ]
+    },
+    {
+      "name": "GiantPillar11",
+      "sprite": "big_pillar_10.webp",
+      "position": [
+        40.0,
+        26.0
+      ]
+    },
+    {
+      "name": "DeepDoorway",
+      "sprite": "doorway_0.webp",
+      "position": [
+        0.0,
+        -35.2
+      ]
+    },
+    {
+      "name": "DeepStairs",
+      "sprite": "stairs_0.webp",
+      "position": [
+        0.0,
+        -31.0
+      ]
+    },
+    {
+      "name": "DeepDragonL",
+      "sprite": "dragon_pillar_1.webp",
+      "position": [
+        -7.5,
+        -34.0
+      ]
+    },
+    {
+      "name": "DeepDragonR",
+      "sprite": "dragon_pillar_1.webp",
+      "position": [
+        7.5,
+        -34.0
+      ]
+    },
+    {
+      "name": "FarFire0",
+      "sprite": "fire_pit_4.webp",
+      "position": [
+        -30.0,
+        -33.0
+      ]
+    },
+    {
+      "name": "FarFire1",
+      "sprite": "fire_pit_5.webp",
+      "position": [
+        30.0,
+        -33.0
+      ]
+    },
+    {
+      "name": "FarFire2",
+      "sprite": "fire_pit_6.webp",
+      "position": [
+        -43.0,
+        -9.0
+      ]
+    },
+    {
+      "name": "FarFire3",
+      "sprite": "fire_pit_7.webp",
+      "position": [
+        43.0,
+        -9.0
+      ]
+    },
+    {
+      "name": "FarFire4",
+      "sprite": "fire_pit_8.webp",
+      "position": [
+        -43.0,
+        19.0
+      ]
+    },
+    {
+      "name": "FarFire5",
+      "sprite": "fire_pit_9.webp",
+      "position": [
+        43.0,
+        19.0
+      ]
+    },
+    {
+      "name": "FarFire6",
+      "sprite": "fire_pit_10.webp",
+      "position": [
+        -12.0,
+        -33.0
+      ]
+    },
+    {
+      "name": "FarFire7",
+      "sprite": "fire_pit_11.webp",
+      "position": [
+        12.0,
+        -33.0
+      ]
+    },
+    {
+      "name": "Ruin0",
+      "sprite": "broken_wall_0.webp",
+      "position": [
+        -17.0,
+        -25.5
+      ]
+    },
+    {
+      "name": "Ruin1",
+      "sprite": "broken_wall_1.webp",
+      "position": [
+        19.0,
+        -27.0
+      ]
+    },
+    {
+      "name": "Ruin2",
+      "sprite": "half_lava_wall_0.webp",
+      "position": [
+        -33.0,
+        -12.0
+      ]
+    },
+    {
+      "name": "Ruin3",
+      "sprite": "lava_wall_0.webp",
+      "position": [
+        34.0,
+        6.0
+      ]
+    },
+    {
+      "name": "Ruin4",
+      "sprite": "half_wall_0.webp",
+      "position": [
+        -34.0,
+        18.0
+      ]
+    },
+    {
+      "name": "Ruin5",
+      "sprite": "thick_wall_0.webp",
+      "position": [
+        33.0,
+        -20.0
+      ]
+    },
+    {
+      "name": "Ruin6",
+      "sprite": "big_skeleton_pile_6.webp",
+      "position": [
+        -8.0,
+        -27.5
+      ]
+    },
+    {
+      "name": "Ruin7",
+      "sprite": "big_skeleton_pile_7.webp",
+      "position": [
+        31.0,
+        14.0
+      ]
+    },
+    {
+      "name": "Ruin8",
+      "sprite": "skeleton_pile_5.webp",
+      "position": [
+        -31.5,
+        4.0
+      ]
+    },
+    {
+      "name": "Ruin9",
+      "sprite": "rock_pile_8.webp",
+      "position": [
+        -26.0,
+        -22.0
+      ]
+    },
+    {
+      "name": "Ruin10",
+      "sprite": "rock_pile_9.webp",
+      "position": [
+        8.0,
+        -29.0
+      ]
+    },
+    {
+      "name": "Ruin11",
+      "sprite": "rock_pile_8.webp",
+      "position": [
+        36.0,
+        -4.0
+      ]
+    },
+    {
+      "name": "Ruin12",
+      "sprite": "standing_coffin_3.webp",
+      "position": [
+        -40.0,
+        -20.0
+      ]
+    },
+    {
+      "name": "Ruin13",
+      "sprite": "standing_coffin_3.webp",
+      "position": [
+        -40.0,
+        -15.0
+      ]
+    },
+    {
+      "name": "Ruin14",
+      "sprite": "standing_coffin_4.webp",
+      "position": [
+        40.0,
+        2.0
+      ]
+    },
+    {
+      "name": "Ruin15",
+      "sprite": "wall_grate_0.webp",
+      "position": [
+        -25.0,
+        -35.4
+      ]
+    },
+    {
+      "name": "Ruin16",
+      "sprite": "wall_grate_0.webp",
+      "position": [
+        25.0,
+        -35.4
+      ]
+    },
+    {
+      "name": "HangingCage0",
+      "sprite": "cage_1.webp",
+      "position": [
+        -15.0,
+        -23.0
+      ]
+    },
+    {
+      "name": "HangingCage1",
+      "sprite": "cage_2.webp",
+      "position": [
+        -9.0,
+        -29.0
+      ]
+    },
+    {
+      "name": "HangingCage2",
+      "sprite": "cage_3.webp",
+      "position": [
+        16.0,
+        -24.0
+      ]
+    },
+    {
+      "name": "HangingCage3",
+      "sprite": "cage_4.webp",
+      "position": [
+        -33.0,
+        0.0
+      ]
+    },
+    {
+      "name": "HangingCage4",
+      "sprite": "cage_5.webp",
+      "position": [
+        33.0,
+        10.0
+      ]
+    }
+  ]
+}

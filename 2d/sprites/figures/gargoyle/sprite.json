@@ -1,0 +1,37 @@
+{
+  "source": "res://assets/trellis/animated/gargoyle.glb",
+  "ppm": 80,
+  "directions": 8,
+  "frame_size": [
+    162,
+    187
+  ],
+  "anchor": [
+    81.0,
+    129.69
+  ],
+  "walk_reference_speed": 6.5,
+  "attack_impact_time": 0.27,
+  "hover_height": 1.4,
+  "up_scale": 0.5749,
+  "animations": {
+    "attack": {
+      "file": "attack.webp",
+      "frames": 10,
+      "length": 1.0,
+      "loop": false
+    },
+    "idle": {
+      "file": "idle.webp",
+      "frames": 8,
+      "length": 2.0,
+      "loop": true
+    },
+    "walk": {
+      "file": "walk.webp",
+      "frames": 10,
+      "length": 0.6667,
+      "loop": true
+    }
+  }
+}
