@@ -33,29 +33,34 @@ func _ready() -> void:
 func open(round_number: int, hero: Hero, boss: Boss) -> void:
 	_boss = boss
 	title_label.text = "Round %d / %d - A new hero arrives" % [round_number, ChampionList.FINAL_ROUND]
-	hero_label.text = _hero_text(hero) + "\n" + _horde_text()
+	hero_label.text = _hero_text(hero) + "\n" + _horde_text(round_number)
 	waves.clear()
 	waves_box.hide()
 	mana_label.hide()
 	var hint := get_node_or_null("Center/Panel/VBox/Hint") as Label
 	if hint:
-		hint.text = "The horde attacks him for about a minute. Then you jump in and finish him (or click to jump in earlier)."
+		hint.text = "The horde attacks him (short in the first rounds, up to a minute later on). Then you jump in and finish him - or click to jump in earlier."
 	start_button.text = "Unleash the horde!"
 	show()
 
 
-## Which demons the horde will bring, from your build.
-func _horde_text() -> String:
+## Which demons the horde will bring, from your build (and any NEW demon this round).
+func _horde_text(round_number: int) -> String:
 	var wm: WaveManager = get_parent().wave_manager
 	wm._boss = _boss
+	wm.round_number = round_number
 	var weights := wm.get_weights()
 	var total := 0.0
 	for t in weights:
 		total += weights[t]
 	var parts: Array[String] = []
-	for t in MinionData.ORDER:
+	for t in weights:
 		parts.append("[color=#%s]%s %d%%[/color]" % [MinionData.INFO[t]["color"].to_html(false), MinionData.INFO[t]["plural"], roundi(weights[t] / total * 100.0)])
-	return "[b]Your horde:[/b] " + "   ".join(parts)
+	var text := "[b]Your horde:[/b] " + "   ".join(parts)
+	for t in weights:
+		if MinionData.unlock_round(t) == round_number and round_number > 1:
+			text += "\n[color=#%s][b]NEW DEMON: %s![/b][/color] %s" % [MinionData.INFO[t]["color"].to_html(false), MinionData.INFO[t]["name"], MinionData.INFO[t]["text"]]
+	return text
 
 
 ## Adds one pack of a troop type to a wave, if there is enough mana.
@@ -153,14 +158,18 @@ func _refresh() -> void:
 
 
 func _hero_text(hero: Hero) -> String:
-	var text := ""
+	var game = get_parent()
+	var text := "[font_size=22][b]%s[/b][/font_size]  %s\n" % [game.hero_full_name(), "enters your dungeon." if hero.round_number <= 1 else "returns, stronger than before!"]
+	if not game.hero_scars.is_empty():
+		text += "[color=#c08080]He remembers: %s[/color]\n" % "; ".join(game.hero_scars.slice(-3))
 	if not hero.traits.is_empty():
 		text += "[color=#ffd24a][b]%s[/b][/color]\n" % ChampionList.hero_title(hero.round_number, hero.traits)
 		for t in hero.traits:
 			var info: Dictionary = ChampionList.TRAITS[t]
 			text += "[color=#ffd24a]  %s[/color] - %s\n" % [info["name"], info["text"]]
-	text += "[b]The hero[/b]   Health: %d   Damage: %.0f   Dodge: %d%%" % [hero.max_health, hero.damage, hero.dodge_chance * 100]
-	var game = get_parent()
+	var class_info: Dictionary = ChampionList.CLASSES[hero.hero_class]
+	text += "[b]The %s[/b] - %s\n" % [class_info["name"], class_info["text"]]
+	text += "Health: %d   Damage: %.0f   Dodge: %d%%" % [hero.max_health, hero.damage, hero.dodge_chance * 100]
 	if game.hero_veteran > 0:
 		text += "   [color=#ff9966]Veteran %d (+%d%%)[/color]" % [game.hero_veteran, roundi(Hero.VETERAN_BONUS * 100 * game.hero_veteran)]
 	text += "\n"
@@ -170,8 +179,9 @@ func _hero_text(hero: Hero) -> String:
 		text += "He carries (max %d):\n" % HeroCounters.MAX_CARRIED
 		for counter in hero.counters:
 			var info: Dictionary = HeroCounters.INFO[counter]
-			text += "[color=#%s]  %s[/color] - %s\n" % [info["color"].to_html(false),
-				HeroCounters.level_name(counter, hero.counters[counter]), info["effect"]]
+			var new_tag := "  [color=#ffee55][b]NEW![/b][/color]" if counter == game.last_learned else ""
+			text += "[color=#%s]  %s[/color]%s - %s\n" % [info["color"].to_html(false),
+				HeroCounters.level_name(counter, hero.counters[counter]), new_tag, info["effect"]]
 	text += _build_text(_boss)
 	return text
 

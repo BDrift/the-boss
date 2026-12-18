@@ -42,3 +42,24 @@ static func pick_traits(round_number: int, used: Array) -> Array:
 		pool = TRAITS.keys()
 	pool.shuffle()
 	return pool.slice(0, count)
+
+
+## ------------------------------------------------------------------
+## HERO CLASSES. Round 1 is always a Knight; after that every hero is a random class.
+##   "health"     extra health (0.1 = +10 %)
+##   "speed"      extra move speed
+##   "innate"     counters he is born with (they don't take one of his 3 slots)
+##   the special attacks are in hero.gd (look for hero_class)
+const CLASSES := {
+	"knight": {"name": "Knight", "text": "Sword and armor. LUNGE: dashes through the horde, cutting everything in his way."},
+	"ranger": {"name": "Ranger", "text": "Born with a bow: shoots flyers and anything else at range. Fast, but less health.", "health": -0.15, "speed": 0.15, "innate": {"bow": 1}},
+	"cleric": {"name": "Cleric", "text": "HOLY NOVA: every few seconds a burst of light heals him and blasts the demons around him away."},
+	"berserker": {"name": "Berserker", "text": "+10% health. Below half health he goes BERSERK: +50% damage and much faster swings.", "health": 0.1},
+}
+
+
+static func pick_class(round_number: int) -> String:
+	if round_number <= 1:
+		return "knight"
+	var keys := CLASSES.keys()
+	return keys[randi() % keys.size()]

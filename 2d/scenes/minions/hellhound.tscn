@@ -1,0 +1,24 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/minion.gd" id="1_script"]
+[ext_resource type="Script" path="res://scripts/sprite_model.gd" id="2_model"]
+
+[node name="Hellhound" type="CharacterBody2D"]
+motion_mode = 1
+script = ExtResource("1_script")
+move_speed = 6.2
+damage = 4.0
+attack_cooldown = 0.8
+charge_cooldown = 2.8
+charge_range = 7.0
+charge_speed = 17.0
+charge_damage_mult = 2.2
+tint = Color(1, 0.55, 0.3, 1)
+max_health = 30.0
+body_radius = 0.45
+minion_type = "hellhound"
+
+[node name="Model" type="Node2D" parent="."]
+script = ExtResource("2_model")
+kind = "imp"
+figure_scale = 1.25

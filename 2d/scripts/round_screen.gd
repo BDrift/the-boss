@@ -134,6 +134,8 @@ func _build_breakdown(totals: Dictionary, top_source: String) -> String:
 	var text := "[b]Damage dealt to the hero this round:[/b]\n[table=4]"
 	for source in sources:
 		var amount: float = totals[source]
+		if amount <= 0.0 and source != "boss" and not MinionData.ORDER.has(source):
+			continue
 		var share := amount / total if total > 0.0 else 0.0
 		var bar := "█".repeat(maxi(int(round(share * 30.0)), 1 if amount > 0.0 else 0))
 		var color := "#dddddd"

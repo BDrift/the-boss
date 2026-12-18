@@ -1,0 +1,21 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/minion.gd" id="1_script"]
+[ext_resource type="Script" path="res://scripts/sprite_model.gd" id="2_model"]
+
+[node name="Bloater" type="CharacterBody2D"]
+motion_mode = 1
+script = ExtResource("1_script")
+move_speed = 2.6
+damage = 2.0
+explode_damage = 45.0
+explode_radius = 2.6
+tint = Color(0.65, 1, 0.45, 1)
+max_health = 70.0
+body_radius = 0.8
+minion_type = "bloater"
+
+[node name="Model" type="Node2D" parent="."]
+script = ExtResource("2_model")
+kind = "brute"
+figure_scale = 0.7

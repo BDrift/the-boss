@@ -45,6 +45,7 @@ func _ready() -> void:
 			Upgrades.apply(id, _game.boss)
 	if _args.has("autotest"):
 		_game.boss.controlled_by_ai = true
+		_game.horde_control.controlled_by_ai = true
 		_game.planning_screen.visibility_changed.connect(_on_planning_visibility)
 		_game.round_screen.visibility_changed.connect(_on_round_screen_visibility)
 		_game.game_over_screen.visibility_changed.connect(_on_game_over_visibility)
@@ -86,6 +87,7 @@ func _watch_hordes() -> void:
 	var hero = _game.hero
 	if not is_instance_valid(hero) or hero.is_dead:
 		return
+	_order_horde(hero)
 	# Screenshot when the horde has reached the hero (8+ troops close to him).
 	if _hordes_shot_taken != _game.round_number:
 		var close := 0
@@ -122,6 +124,9 @@ func _play_boss(delta: float) -> void:
 	if dist < 8.0:
 		boss.try_fear_roar()
 		boss.try_fire_rain()
+		boss.try_breath()
+	if dist > 4.0 and dist < 7.0:
+		boss.try_dash()
 	_summon_timer -= delta
 	if _summon_timer <= 0.0:
 		_summon_timer = 1.5
@@ -178,3 +183,35 @@ func take_screenshot(shot_name: String) -> void:
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png(path)
 	print("[autotest] screenshot ", path)
+
+
+## Horde bot: walk the sideline towards the gate nearest the hero, and give
+## an order when a type has several demons close to him.
+var _order_timer := 0.0
+
+func _order_horde(hero) -> void:
+	var hc: HordeControl = _game.horde_control
+	var best_gate := 0
+	var best := INF
+	for i in Arena.GATES.size():
+		var d: float = hero.global_position.distance_to(Arena.to_px(Arena.GATES[i]))
+		if d < best:
+			best = d
+			best_gate = i
+	var to_gate: Vector2 = Arena.to_px(Arena.GATES[best_gate]) - _game.boss.global_position
+	hc.ai_move_input = to_gate.normalized() if to_gate.length() > 2.0 * Arena.PX else Vector2.ZERO
+	_order_timer -= get_process_delta_time()
+	if _order_timer > 0.0:
+		return
+	_order_timer = 1.0
+	var close := {}
+	for node in get_tree().get_nodes_in_group("minions"):
+		var m := node as Minion
+		if not m.is_dead and _flat(hero.global_position - m.global_position).length() < 8.0:
+			close[m.minion_type] = close.get(m.minion_type, 0) + 1
+	for t in MinionData.ORDER:
+		if close.get(t, 0) >= (1 if t == "brute" else 3) and hc.can_order(t):
+			var n := hc.give_order(t)
+			if n > 0:
+				print("[autotest] order %s -> %d demons (mana left %d)" % [HordeControl.ORDERS[t]["name"], n, _game.boss.mana])
+			return

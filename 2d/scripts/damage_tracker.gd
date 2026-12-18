@@ -9,7 +9,7 @@ var totals: Dictionary = {}
 
 func reset() -> void:
 	totals.clear()
-	for source in ["boss", "imp", "minion", "brute", "gargoyle"]:
+	for source in ["boss"] + MinionData.all_types():
 		totals[source] = 0.0
 
 

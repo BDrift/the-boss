@@ -41,6 +41,12 @@ var hero_veteran: int = 0
 var used_traits: Array = []
 ## True once the hero of the final round is beaten.
 var run_won: bool = false
+## THE HERO REMEMBERS: his name, his titles and his scars (shown before each round).
+var hero_name: String = ""
+var hero_titles: Array = []
+var hero_scars: Array = []
+## The counter he learned last round (shown as NEW before the round).
+var last_learned: String = ""
 
 @onready var units: Node2D = $Units
 @onready var boss: Boss = $Units/Boss
@@ -53,6 +59,8 @@ var run_won: bool = false
 @onready var camera: Camera2D = $Camera2D
 
 var _base_max_mana: float = 0.0
+## The boss on the sideline giving orders during the horde (horde_control.gd).
+var horde_control: HordeControl
 
 
 func _ready() -> void:
@@ -64,6 +72,11 @@ func _ready() -> void:
 	_base_max_mana = boss.max_mana
 	Progress.apply_perks(boss)
 	rerolls_left = int(boss.bonus("rerolls"))
+	hero_name = HeroCounters.NAMES[randi() % HeroCounters.NAMES.size()]
+	horde_control = HordeControl.new()
+	horde_control.name = "HordeControl"
+	add_child(horde_control)
+	horde_control.setup(self, boss)
 	hud.setup(self, boss)
 	landing_marker.radius = boss.landing_radius * Arena.PX
 	if "--autotest" in OS.get_cmdline_user_args():
@@ -81,6 +94,7 @@ func _set_phase(new_phase: Phase) -> void:
 
 func start_round(number: int) -> void:
 	round_number = number
+	boss.current_round = number
 	damage_tracker.reset()
 	boss.leave_arena()
 	# The mana budget grows every round. Upgrades ("War Chest") and war spoils add to it.
@@ -93,14 +107,15 @@ func start_round(number: int) -> void:
 	hero.global_position = Arena.hero_door()
 	hero.face_towards(Vector2.ZERO)
 	var traits := ChampionList.pick_traits(round_number, used_traits)
+	hero.hero_class = ChampionList.pick_class(round_number)
 	used_traits.append_array(traits)
 	hero.setup(round_number, hero_counters, hero_veteran, traits)
 	camera.snap()
 	hero.damaged.connect(_on_hero_damaged)
 	hero.died.connect(_on_hero_died)
 	round_started.emit(round_number, hero)
-	print("Round %d: %s has %d health, %.1f damage, veteran %d, traits %s, counters %s" % [
-		round_number, ChampionList.hero_title(round_number, traits), hero.max_health, hero.damage, hero_veteran, traits, hero_counters])
+	print("Round %d: %s (%s) has %d health, %.1f damage, veteran %d, traits %s, counters %s" % [
+		round_number, ChampionList.hero_title(round_number, traits), hero.hero_class, hero.max_health, hero.damage, hero_veteran, traits, hero_counters])
 
 	_set_phase(Phase.PLANNING)
 	get_tree().paused = true
@@ -114,6 +129,7 @@ func _on_plan_confirmed(_waves: Array) -> void:
 	_set_phase(Phase.HORDES)
 	hero.active = true
 	wave_manager.start(boss, round_number)
+	horde_control.start()
 	print("The horde is unleashed (weights %s, intensity %.2f)" % [wave_manager.get_weights(), wave_manager.get_intensity()])
 
 
@@ -155,8 +171,9 @@ func jump_in(target: Vector2) -> void:
 	if phase != Phase.HORDES:
 		return
 	wave_manager.enter_boss_phase()
+	horde_control.stop()
 	if is_instance_valid(hero):
-		print("Jumping in with %d rage after %d troops. Hero health %d / %d (%d fps, %d alive)" % [boss.rage, wave_manager.spawned_total, hero.health, hero.max_health, Engine.get_frames_per_second(), get_tree().get_nodes_in_group("minions").size()])
+		print("Jumping in with %d rage after %d troops. Hero health %d / %d (%d fps, %d alive, %d demon nodes made, %d reused)" % [boss.rage, wave_manager.spawned_total, hero.health, hero.max_health, Engine.get_frames_per_second(), get_tree().get_nodes_in_group("minions").size(), boss.pool_made, boss.pool_reused])
 	_set_phase(Phase.BOSS)
 	boss.jump_in(target)
 
@@ -184,6 +201,7 @@ func _on_hero_died(_unit: Unit) -> void:
 		return
 	var hero_max_health := hero.max_health
 	wave_manager.stop()
+	horde_control.stop()
 	_set_phase(Phase.ROUND_END)
 	Engine.time_scale = Effects.base_time_scale * 0.3
 	Effects.spawn_text(units, hero.global_position + Vector2(0, -3.0 * Arena.PX), "HERO SLAIN", Color(1, 0.3, 0.2), 90)
@@ -207,8 +225,11 @@ func _on_hero_died(_unit: Unit) -> void:
 
 	var top_source := damage_tracker.get_top_source()
 	var learn := learn_from_round(top_source)
+	if top_source != "":
+		_remember(top_source)
 	var counter: String = learn["counter"]
 	var learn_message: String = learn["message"]
+	last_learned = counter
 	print("Round %d won. Damage to hero: %s -> %s" % [round_number, damage_tracker.totals, learn_message])
 
 	# War spoils: bonus mana next round for what your troops did.
@@ -247,6 +268,7 @@ func _on_upgrade_chosen(upgrade_id: String) -> void:
 
 func _on_boss_died(_unit: Unit) -> void:
 	wave_manager.stop()
+	horde_control.stop()
 	is_game_over = true
 	_set_phase(Phase.GAME_OVER)
 	var rounds_survived := round_number - 1
@@ -259,7 +281,23 @@ func _on_boss_died(_unit: Unit) -> void:
 
 func _clear_minions() -> void:
 	for minion in get_tree().get_nodes_in_group("minions"):
-		minion.queue_free()
+		minion.put_away()
+
+
+## The hero survived... in memory: he gets a title and a scar from what hurt him most.
+func _remember(top_source: String) -> void:
+	var title: String = HeroCounters.TITLE_FOR_SOURCE.get(top_source, "")
+	if title != "" and not hero_titles.has(title):
+		hero_titles.append(title)
+		if hero_titles.size() > 3:
+			hero_titles.pop_front()
+	var place: String = HeroCounters.SCAR_PLACES[randi() % HeroCounters.SCAR_PLACES.size()]
+	hero_scars.append("a scar %s from %s (round %d)" % [place, HeroCounters.SOURCE_PHRASE.get(top_source, top_source), round_number])
+
+
+## "Sir Aldric, Imp-Slayer, Sky-Hunter"
+func hero_full_name() -> String:
+	return ", ".join([hero_name] + hero_titles)
 
 
 ## THE HERO LEARNS (see hero_counters.gd for the rules).

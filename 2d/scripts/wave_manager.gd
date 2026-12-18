@@ -14,8 +14,11 @@ extends Node
 ## Sent when the horde phase is over and the boss should jump in.
 signal horde_time_up
 
-## How long the horde phase lasts before the boss jumps in (seconds).
+## How long the horde phase lasts before the boss jumps in (seconds), at most.
+## The first rounds are short (first_round_duration) and every round adds duration_per_round.
 @export var horde_duration: float = 60.0
+@export var first_round_duration: float = 25.0
+@export var duration_per_round: float = 5.0
 ## Packs per second at the start and at the end of the horde phase (round 1).
 @export var packs_per_second_start: float = 0.7
 @export var packs_per_second_end: float = 2.2
@@ -29,11 +32,18 @@ signal horde_time_up
 @export var max_alive: int = 130
 
 ## Base share of each demon in the horde (bigger = more often).
-const BASE_WEIGHT := {"imp": 40.0, "minion": 25.0, "gargoyle": 20.0, "brute": 15.0}
+const BASE_WEIGHT := {"imp": 40.0, "minion": 25.0, "gargoyle": 20.0, "brute": 15.0,
+	"hellhound": 22.0, "spitter": 18.0, "bloater": 10.0, "shade": 16.0}
+## New demons join the horde in later rounds (see "unlock_round" in minion_data.gd).
+## In the round a demon is new, it comes this many times more often (so you notice it).
+const NEW_DEMON_BOOST := 1.6
 ## Which upgrade family (tag) makes which demon come more often.
-const FAMILY_FOR_TROOP := {"imp": "swarm", "minion": "poison", "gargoyle": "flyer", "brute": "brute"}
+const FAMILY_FOR_TROOP := {"imp": "swarm", "minion": "poison", "gargoyle": "flyer", "brute": "brute",
+	"hellhound": "beast", "shade": "beast", "spitter": "fire", "bloater": "fire"}
 ## Each card of a demon's family: +35 % share for that demon.
 const WEIGHT_PER_CARD := 0.35
+## Seconds the red warning mark shows before a pack comes out.
+const SPAWN_WARNING := 0.6
 
 var running: bool = false
 var boss_phase: bool = false
@@ -41,6 +51,9 @@ var boss_phase: bool = false
 var time_left: float = 0.0
 var round_number: int = 1
 var spawned_total: int = 0
+## The gate the boss chose, and the share of packs that use it (-1 = all random).
+var favored_gate: int = -1
+var favored_share: float = 0.0
 
 var _boss: Boss
 var _elapsed: float = 0.0
@@ -69,7 +82,8 @@ func enter_boss_phase() -> void:
 
 
 func get_duration() -> float:
-	return horde_duration + (_boss.bonus("horde_duration") if _boss else 0.0)
+	var base := minf(first_round_duration + duration_per_round * (round_number - 1), horde_duration)
+	return base + (_boss.bonus("horde_duration") if _boss else 0.0)
 
 
 ## How hard the horde comes, from upgrades (Endless Hordes, Cheap Labor, War Chest...).
@@ -89,10 +103,15 @@ func get_rate() -> float:
 func get_weights() -> Dictionary:
 	var weights := {}
 	for troop_type in BASE_WEIGHT:
+		var unlock := MinionData.unlock_round(troop_type)
+		if round_number < unlock:
+			continue
 		var w: float = BASE_WEIGHT[troop_type]
 		w *= 1.0 + WEIGHT_PER_CARD * _boss.tag_count(FAMILY_FOR_TROOP[troop_type])
 		# "Cheaper" demons come more often, "more expensive" ones (pact drawbacks) less.
 		w *= maxf(1.0 + _boss.bonus(troop_type + "_cost") / 100.0, 0.15)
+		if round_number == unlock and unlock > 1:
+			w *= NEW_DEMON_BOOST
 		weights[troop_type] = w
 	return weights
 
@@ -128,11 +147,23 @@ func _pick_type() -> String:
 
 
 func _spawn_pack(troop_type: String) -> void:
-	var gate: Vector2 = Arena.GATES[randi() % Arena.GATES.size()]
+	# Most packs come out of the gate the boss chose (see horde_control.gd).
+	var gate_index := randi() % Arena.GATES.size()
+	if favored_gate >= 0 and randf() < favored_share:
+		gate_index = favored_gate
+	var gate: Vector2 = Arena.GATES[gate_index]
 	# Move the pack a little into the arena so it doesn't start inside the wall (meters).
 	var inward := -gate.normalized() * 1.5
-	var spot := gate + inward + Vector2(randf_range(-1.5, 1.5), randf_range(-1.5, 1.5))
-	var spawned := _boss.spawn_troops(troop_type, Arena.to_px(spot))
+	var spot := Arena.to_px(gate + inward + Vector2(randf_range(-1.5, 1.5), randf_range(-1.5, 1.5)))
+	# A red warning mark shows where the demons will come out, a moment before they do.
+	var color: Color = MinionData.INFO[troop_type]["color"]
+	Effects.spawn_ring(_boss.get_parent(), spot, 1.6, Color(1, 0.1, 0.05, 0.55), SPAWN_WARNING)
+	Effects.spawn_ring(_boss.get_parent(), spot, 0.8, color * Color(1, 1, 1, 0.7), SPAWN_WARNING)
+	await get_tree().create_timer(SPAWN_WARNING, false).timeout
+	if not running:
+		return
+	Effects.spawn_sparks(_boss.get_parent(), spot, color, 14, 5.0, 0.12)
+	var spawned := _boss.spawn_troops(troop_type, spot)
 	spawned_total += spawned.size()
 	var power := 1.0 + troop_power_per_round * (round_number - 1)
 	for minion in spawned:

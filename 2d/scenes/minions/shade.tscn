@@ -1,0 +1,21 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/minion.gd" id="1_script"]
+[ext_resource type="Script" path="res://scripts/sprite_model.gd" id="2_model"]
+
+[node name="Shade" type="CharacterBody2D"]
+motion_mode = 1
+script = ExtResource("1_script")
+move_speed = 4.0
+damage = 6.0
+attack_cooldown = 0.9
+blink_cooldown = 3.5
+tint = Color(0.6, 0.45, 1, 0.75)
+max_health = 34.0
+body_radius = 0.45
+minion_type = "shade"
+
+[node name="Model" type="Node2D" parent="."]
+script = ExtResource("2_model")
+kind = "gargoyle"
+figure_scale = 0.95

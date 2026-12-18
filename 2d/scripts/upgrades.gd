@@ -38,6 +38,8 @@ static func is_available(upgrade: Dictionary, boss: Boss) -> bool:
 	if upgrade.has("requires") and boss.upgrade_level(upgrade["requires"]) == 0:
 		return false
 	# Only one pact per run.
+	if upgrade.get("unlock_round", 1) > boss.current_round + 1:
+		return false
 	if upgrade["rarity"] == "pact" and boss.has_pact():
 		return false
 	return true

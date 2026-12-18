@@ -37,6 +37,16 @@ const ALL := {
 		3: {"title": "Murder of Gargoyles", "text": "Gargoyles dive 35% more often.", "stats": {"dive_haste": 35}},
 		5: {"title": "Petrifying Dive", "text": "Every dive staggers the hero for 0.6 seconds.", "stats": {"dive_stun": 0.6}},
 	},
+	"beast": {
+		"name": "Beast", "color": Color(1.0, 0.55, 0.3),
+		3: {"title": "Pack Hunters", "text": "Hounds charge and shades blink 40% more often.", "stats": {"charge_haste": 40, "blink_haste": 40}},
+		5: {"title": "Night Terror", "text": "Every hound charge and shade blink staggers the hero for 0.4 seconds.", "stats": {"beast_stun": 0.4}},
+	},
+	"fire": {
+		"name": "Fire", "color": Color(1.0, 0.7, 0.3),
+		3: {"title": "Burning", "text": "Fireballs and explosions set the hero on fire (6 damage per second).", "stats": {"fire_burn": 6}},
+		5: {"title": "Inferno Horde", "text": "EVERY demon bursts into flames when it dies (12 damage).", "stats": {"death_burst": 12}},
+	},
 	"horde": {
 		"name": "Horde", "color": Color(0.95, 0.85, 0.4),
 		3: {"title": "Warband", "text": "The rally when you land is twice as strong.", "stats": {"rally_bonus": 100}},

@@ -10,7 +10,7 @@ class_name UpgradeList
 ##   "title"    Name shown on the card.
 ##   "text"     Description on the card. {v} is replaced by "value".
 ##   "rarity"   "common", "rare", "epic" or "pact" (rarer = shows up less often).
-##   "tag"      The card's family (swarm, poison, brute, flyer, horde, boss, mana, spell).
+##   "tag"      The card's family (swarm, poison, brute, flyer, beast, fire, horde, boss, mana, spell).
 ##              Every card you pick counts towards its family. 3 and 5 cards of the
 ##              same family unlock a SYNERGY (see synergy_list.gd).
 ##   "stat"     Which bonus it adds to (see the list at the bottom of this file).
@@ -21,6 +21,7 @@ class_name UpgradeList
 ##   "max"      How many times you can pick it in one game.
 ##   "requires" (optional) The id of an upgrade you must already have.
 ##   "counts"   (optional) How many cards of its family it counts as (pacts count as 2).
+##   "unlock_round" (optional) Only offered from this round on (for the newer demons).
 ##
 ## PACTS are big "choose your style" cards with a drawback. You can only ever
 ## have ONE pact per run, so picking one decides your build.
@@ -76,6 +77,13 @@ const ALL := [
 	{"id": "soul_harvest", "title": "Soul Harvest", "text": "+{v} mana every time one of your troops dies.", "rarity": "rare", "tag": "mana", "stat": "mana_per_death", "value": 3, "max": 2},
 	{"id": "fire_rain", "title": "Spell: Fire Rain", "text": "Press Q: fire rains down where you aim.", "rarity": "rare", "tag": "spell", "stat": "spell_fire_rain", "value": 1, "max": 1},
 	{"id": "fear_roar", "title": "Spell: Fear Roar", "text": "Press E: the hero flees in terror for a moment.", "rarity": "rare", "tag": "spell", "stat": "spell_fear_roar", "value": 1, "max": 1},
+	# ---------------------------------------------------------------- New demons (only offered once the demon has shown up)
+	{"id": "hound_pack", "title": "Hound Pack", "text": "Each hellhound pack brings +{v} hounds.", "rarity": "common", "tag": "beast", "stat": "hellhound_count", "value": 2, "max": 3, "unlock_round": 3},
+	{"id": "rabid_bite", "title": "Rabid Bite", "text": "Hellhounds and shades deal +{v}% damage.", "rarity": "common", "tag": "beast", "stat": "hellhound_damage,shade_damage", "value": 25, "max": 4, "unlock_round": 3},
+	{"id": "shadow_step", "title": "Shadow Step", "text": "Shades blink {v}% more often, and hounds charge {v}% more often.", "rarity": "rare", "tag": "beast", "stat": "blink_haste,charge_haste", "value": 20, "max": 2, "unlock_round": 3},
+	{"id": "hot_coals", "title": "Hot Coals", "text": "Fire Spitters and Bloaters deal +{v}% damage.", "rarity": "common", "tag": "fire", "stat": "spitter_damage,explode_power", "value": 25, "max": 4, "unlock_round": 5},
+	{"id": "rapid_fire", "title": "Rapid Fire", "text": "Fire Spitters throw {v}% faster.", "rarity": "common", "tag": "fire", "stat": "shoot_haste", "value": 15, "max": 3, "unlock_round": 5},
+	{"id": "gas_bags", "title": "Gas Bags", "text": "Bloaters get +{v}% health, and +1 bloater per pack.", "rarity": "rare", "tag": "fire", "stat": "bloater_health,bloater_count", "values": [40, 1], "value": 40, "max": 1, "unlock_round": 7},
 	# ---------------------------------------------------------------- Epic
 	{"id": "inferno", "title": "Inferno", "text": "Fire Rain deals +{v}% damage.", "rarity": "epic", "tag": "spell", "stat": "fire_rain_power", "value": 50, "max": 2, "requires": "fire_rain"},
 	{"id": "terror", "title": "Terror", "text": "Fear Roar lasts +{v} second longer.", "rarity": "epic", "tag": "spell", "stat": "fear_duration", "value": 1, "max": 2, "requires": "fear_roar"},
@@ -142,5 +150,12 @@ const ALL := [
 ##   fear_duration    extra seconds of fear
 ##   fear_damage      damage dealt by Fear Roar
 ##   second_wind      % healed once per round below 25% health
+##   charge_haste     % more often hellhound charges
+##   blink_haste      % more often shade blinks
+##   shoot_haste      % faster fire spitter throws
+##   explode_power    % more bloater explosion damage
+##   fire_burn        fireballs and explosions burn the hero (damage per second)
+##   death_burst      every demon bursts into flames when it dies (damage)
+##   beast_stun       seconds a hound charge or shade blink staggers the hero
 ## Several stats at once: write them with a comma, e.g. "boss_health,slam_damage".
 ## ------------------------------------------------------------------

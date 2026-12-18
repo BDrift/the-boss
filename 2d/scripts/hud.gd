@@ -46,11 +46,19 @@ func _process(_delta: float) -> void:
 	if _boss == null:
 		return
 	slam_bar.value = 1.0 - _boss.get_slam_cooldown_ratio()
-	spell_label.text = _spell_text()
+	spell_label.text = "" if _game and _game.phase == _game.Phase.HORDES else _spell_text()
 	# Grey out the buttons you can't afford, and keep the costs up to date
 	# (upgrades can make minions cheaper).
+	var ordering: bool = _game.phase == _game.Phase.HORDES
 	for i in _buttons.size():
 		var type: String = MinionData.ORDER[i]
+		if ordering:
+			var hc: HordeControl = _game.horde_control
+			var left: float = hc.cooldowns[type]
+			_buttons[i].disabled = not hc.can_order(type)
+			_buttons[i].text = "%d  %s: %s\n%s" % [i + 1, MinionData.INFO[type]["name"], HordeControl.ORDERS[type]["name"],
+				("%d mana" % hc.get_cost(type)) if left <= 0.0 else "%ds" % ceili(left)]
+			continue
 		var cost: float = _boss.get_minion_cost(type)
 		_buttons[i].disabled = _boss.mana < cost or _boss.is_dead
 		_buttons[i].text = "%d  %s\n%d mana" % [i + 1, MinionData.INFO[type]["name"], cost]
@@ -64,7 +72,11 @@ func _build_minion_buttons() -> void:
 		button.focus_mode = Control.FOCUS_NONE  # So keys 1-4 never "press" a focused button.
 		button.add_theme_font_size_override("font_size", 18)
 		button.add_theme_color_override("font_color", MinionData.INFO[type]["color"])
-		button.pressed.connect(func(): _boss.try_summon(type))
+		button.pressed.connect(func():
+			if _game.phase == _game.Phase.HORDES:
+				_game.horde_control.give_order(type)
+			else:
+				_boss.try_summon(type))
 		minion_buttons.add_child(button)
 		_buttons.append(button)
 
@@ -74,6 +86,7 @@ func _on_round_started(round_number: int, hero: Hero) -> void:
 	round_label.text = "Round %d / %d" % [round_number, ChampionList.FINAL_ROUND]
 	if not hero.traits.is_empty():
 		round_label.text += "   " + ChampionList.hero_title(round_number, hero.traits)
+	hero_gear_label.text = ""
 	hero.health_changed.connect(_on_hero_health_changed)
 	_on_hero_health_changed(hero.health, hero.max_health)
 	var gear: Array[String] = []
@@ -111,8 +124,8 @@ func _on_hero_health_changed(current: float, maximum: float) -> void:
 
 
 func _on_phase_changed(_phase) -> void:
-	# The summon buttons are only useful while the boss is in the arena.
-	minion_buttons.visible = _game.phase == _game.Phase.BOSS
+	# Horde: the buttons give ORDERS. Boss fight: they summon troops.
+	minion_buttons.visible = _game.phase == _game.Phase.BOSS or _game.phase == _game.Phase.HORDES
 	_update_phase_text()
 
 
@@ -120,8 +133,8 @@ func _update_phase_text() -> void:
 	match _game.phase:
 		_game.Phase.HORDES:
 			var wm: WaveManager = _game.wave_manager
-			phase_label.text = "THE HORDE: %d demons so far    The boss jumps in in %d s    [Left click] jump in now!" % [
-				wm.spawned_total, ceili(wm.time_left)]
+			phase_label.text = "THE HORDE: %d demons    Boss jumps in: %d s    Horde comes from the %s\n[WASD] walk the sideline    [1-4] orders    [Left click] jump in now" % [
+				wm.spawned_total, ceili(wm.time_left), _game.horde_control.gate_name()]
 		_game.Phase.BOSS:
 			phase_label.text = ""
 		_:
@@ -130,8 +143,8 @@ func _update_phase_text() -> void:
 
 func _spell_text() -> String:
 	var parts: Array[String] = []
-	for spell in [["fire_rain", "Q  Fire Rain"], ["fear_roar", "E  Fear Roar"]]:
-		if _boss.has_spell(spell[0]):
+	for spell in [["dash", "Space  Dash"], ["breath", "Right click  Hellfire"], ["fire_rain", "Q  Fire Rain"], ["fear_roar", "E  Fear Roar"]]:
+		if spell[0] in ["dash", "breath"] or _boss.has_spell(spell[0]):
 			var left: float = _boss.spell_cooldowns[spell[0]]
 			parts.append("%s: %s" % [spell[1], "READY" if left <= 0.0 else "%ds" % ceili(left)])
 	return "    ".join(parts)

@@ -10,7 +10,7 @@ extends Unit
 ## Distances and speeds are in meters.
 
 @export_group("Base stats (round 1)")
-@export var base_health: float = 6500.0
+@export var base_health: float = 3000.0
 @export var base_damage: float = 16.0
 @export var move_speed: float = 5.5
 @export var attack_range: float = 0.9
@@ -22,7 +22,7 @@ extends Unit
 ## The hero mows down the horde: his hits do this many times more damage to demons (not to the boss).
 @export var damage_vs_troops: float = 2.5
 @export_group("Scaling per round")
-@export var health_per_round: float = 600.0
+@export var health_per_round: float = 800.0
 @export var damage_per_round: float = 2.5
 @export_group("Dodging")
 @export var dodge_speed: float = 13.0
@@ -30,6 +30,14 @@ extends Unit
 @export var dodge_cooldown: float = 2.0
 
 var counters: Dictionary = {}
+## The hero's class: knight, ranger, cleric or berserker (see champion_list.gd).
+var hero_class: String = "knight"
+## Counters he is born with (Ranger: bow). They don't take a slot.
+var innate: Dictionary = {}
+var _special_left: float = 3.0
+var _lunge_left: float = 0.0
+var _lunge_dir: Vector2 = Vector2.ZERO
+var _lunge_hit: Array = []
 ## Champion traits (see champion_list.gd).
 var traits: Array = []
 var regen_per_second: float = 0.0
@@ -80,6 +88,10 @@ func setup(round_num: int, learned_counters: Dictionary, veteran: int = 0, hero_
 		cleave_reach *= 1.0 + info.get("cleave", 0.0) * 0.5
 		regen_per_second += info.get("regen", 0.0)
 		unstoppable = unstoppable or info.get("unstoppable", false)
+	var class_info: Dictionary = ChampionList.CLASSES.get(hero_class, {})
+	health_mult += class_info.get("health", 0.0)
+	move_speed *= 1.0 + class_info.get("speed", 0.0)
+	innate = class_info.get("innate", {})
 	if round_num >= ChampionList.FINAL_ROUND:
 		health_mult += ChampionList.FINAL_HERO_HEALTH
 	max_health = (base_health + health_per_round * (round_num - 1)) * health_mult
@@ -90,7 +102,9 @@ func setup(round_num: int, learned_counters: Dictionary, veteran: int = 0, hero_
 		dodge_chance = minf(dodge_chance + ChampionList.TRAITS[t].get("dodge", 0.0), 0.7)
 	counters = learned_counters.duplicate()
 	if model and model.has_method("set_gear"):
-		model.set_gear(counters)
+		var gear := innate.duplicate()
+		gear.merge(counters, true)
+		model.set_gear(gear)
 	if not traits.is_empty():
 		scale = Vector2.ONE * (1.35 if round_num >= ChampionList.FINAL_ROUND else 1.2)
 		modulate = Color(1.15, 1.05, 0.8)
@@ -101,11 +115,11 @@ func setup(round_num: int, learned_counters: Dictionary, veteran: int = 0, hero_
 
 
 func has_counter(counter: String) -> bool:
-	return counters.get(counter, 0) > 0
+	return counters.get(counter, 0) > 0 or innate.has(counter)
 
 
 func counter_level(counter: String) -> int:
-	return counters.get(counter, 0)
+	return maxi(counters.get(counter, 0), innate.get(counter, 0))
 
 
 func _physics_process(delta: float) -> void:
@@ -140,6 +154,10 @@ func _physics_process(delta: float) -> void:
 		global_position = Arena.clamp_position(global_position, body_radius)
 		return
 
+	if _lunge_left > 0.0:
+		_update_lunge(delta)
+		return
+
 	# Staggered (a brute hit him hard): he is pushed back and can't attack for a moment.
 	if _stagger_left > 0.0:
 		_stagger_left -= delta
@@ -150,6 +168,9 @@ func _physics_process(delta: float) -> void:
 
 	if has_counter("bow"):
 		_try_shoot_bow()
+	_special_left -= delta
+	if _special_left <= 0.0:
+		_try_class_special()
 	if has_counter("holy_sword"):
 		_try_spin_attack()
 
@@ -204,9 +225,10 @@ func _choose_target() -> Unit:
 
 
 func _melee_attack(target: Unit) -> void:
-	_attack_cooldown_left = attack_cooldown
+	_attack_cooldown_left = attack_cooldown * (0.6 if is_berserk() else 1.0)
 	target.take_damage(_sword_damage_against(target), "hero")
 	play_attack_animation(0.12)
+	Effects.spawn_slash(get_parent(), global_position, (target.global_position - global_position).normalized(), cleave_reach + body_radius, cleave_half_angle)
 	Effects.spawn_sparks(get_parent(), target.global_position + Vector2(0, -0.8 * Arena.PX), Color(1.0, 0.85, 0.5))
 	var dir := (target.global_position - global_position).normalized()
 	var max_cos := cos(deg_to_rad(cleave_half_angle))
@@ -223,11 +245,16 @@ func _melee_attack(target: Unit) -> void:
 
 
 func _sword_damage_against(target: Unit) -> float:
-	var dmg := damage
+	var berserk := 1.5 if is_berserk() else 1.0
+	var dmg := damage * berserk
 	if target is Minion:
 		dmg *= damage_vs_troops
 	if target.is_large and target is Minion and has_counter("hammer"):
 		dmg *= 1.5 + 0.5 * counter_level("hammer")
+	if target is Minion and (target as Minion).minion_type == "hellhound" and has_counter("spear"):
+		dmg *= 1.5 + 0.5 * counter_level("spear")
+	if target is Minion and (target as Minion).minion_type == "shade" and has_counter("lantern"):
+		dmg *= 2.0
 	if target.is_flying and not has_counter("bow"):
 		dmg *= 0.5
 	return dmg
@@ -267,7 +294,7 @@ func _try_shoot_bow() -> void:
 	var best_dist := 11.0
 	for node in get_tree().get_nodes_in_group("minions"):
 		var minion := node as Minion
-		if minion.is_dead or not minion.is_flying:
+		if minion.is_dead or (not minion.is_flying and hero_class != "ranger"):
 			continue
 		var dist := Arena.meters(global_position, minion.global_position)
 		if dist < best_dist:
@@ -287,6 +314,12 @@ func _modify_incoming_damage(amount: float, source: String, is_poison: bool) -> 
 			amount *= the_boss.mult("poisoned_vuln")
 		if is_staggered():
 			amount *= the_boss.mult("stagger_vuln")
+	if source == "hellhound" and has_counter("spear"):
+		amount *= maxf(0.6 - 0.12 * (counter_level("spear") - 1), 0.35)
+	if source == "shade" and has_counter("lantern"):
+		amount *= maxf(0.6 - 0.12 * (counter_level("lantern") - 1), 0.35)
+	if (source == "spitter" or source == "bloater") and has_counter("fire_ward"):
+		amount *= maxf(0.5 - 0.1 * (counter_level("fire_ward") - 1), 0.3)
 	if is_poison and has_counter("antidote"):
 		amount *= 0.25 / counter_level("antidote")
 	if source == "boss" and has_counter("shield"):
@@ -357,3 +390,87 @@ func apply_knockback(push: Vector2) -> void:
 
 func is_staggered() -> bool:
 	return _stagger_left > 0.0
+
+
+## True right after he swung his sword (a Brute Charge now is a COUNTER).
+func is_swinging() -> bool:
+	return _attack_cooldown_left > attack_cooldown * 0.7
+
+
+# ---------------------------------------------------------------- Hero classes (see champion_list.gd)
+
+func is_berserk() -> bool:
+	return hero_class == "berserker" and health < max_health * 0.5
+
+
+## The special attack of his class, every few seconds.
+func _try_class_special() -> void:
+	match hero_class:
+		"knight":
+			_try_lunge()
+		"cleric":
+			_holy_nova()
+		"berserker":
+			_special_left = 0.5
+			if is_berserk() and modulate != Color(1.4, 0.6, 0.6):
+				modulate = Color(1.4, 0.6, 0.6)
+				Effects.spawn_text(get_parent(), global_position + Vector2(0, -2.8 * Arena.PX), "BERSERK!", Color(1, 0.2, 0.15), 64)
+		_:
+			_special_left = 999.0
+
+
+## KNIGHT: dashes 6 m through the horde, cutting everything he passes.
+func _try_lunge() -> void:
+	var crowd := 0
+	var center := Vector2.ZERO
+	for node in get_tree().get_nodes_in_group("minions"):
+		var m := node as Minion
+		if not m.is_dead and Arena.meters(m.global_position, global_position) < 7.0:
+			crowd += 1
+			center += m.global_position
+	if crowd < 6:
+		_special_left = 0.5
+		return
+	_special_left = 6.0
+	_lunge_dir = (center / crowd - global_position).normalized()
+	_lunge_left = 0.35
+	_lunge_hit.clear()
+	Effects.spawn_text(get_parent(), global_position + Vector2(0, -2.5 * Arena.PX), "LUNGE!", Color(1, 0.9, 0.6), 48)
+
+
+func _update_lunge(delta: float) -> void:
+	_lunge_left -= delta
+	velocity = _lunge_dir * 18.0 * Arena.PX
+	move_and_slide()
+	global_position = Arena.clamp_position(global_position, body_radius)
+	face_towards(global_position + _lunge_dir * Arena.PX)
+	Effects.spawn_ring(get_parent(), global_position, 0.7, Color(1, 0.95, 0.7, 0.35), 0.2)
+	for node in get_tree().get_nodes_in_group("minions"):
+		var m := node as Minion
+		if m.is_dead or _lunge_hit.has(m) or edge_distance_to(m) > 1.0:
+			continue
+		_lunge_hit.append(m)
+		m.take_damage(_sword_damage_against(m) * 1.5, "hero")
+		m.apply_knockback(_lunge_dir.orthogonal() * (8.0 if randf() < 0.5 else -8.0))
+
+
+## CLERIC: a burst of holy light that heals him and blasts demons away.
+func _holy_nova() -> void:
+	var near := 0
+	for node in get_tree().get_nodes_in_group("minions"):
+		if Arena.meters((node as Node2D).global_position, global_position) < 3.5:
+			near += 1
+	if near < 4:
+		_special_left = 0.5
+		return
+	_special_left = 7.0
+	heal(max_health * 0.03)
+	Effects.spawn_ring(get_parent(), global_position, 3.5, Color(1, 0.95, 0.6, 0.55), 0.5)
+	Effects.spawn_sparks(get_parent(), global_position, Color(1, 1, 0.7), 30, 7.0, 0.12)
+	Effects.spawn_text(get_parent(), global_position + Vector2(0, -2.8 * Arena.PX), "HOLY NOVA", Color(1, 0.95, 0.6), 52)
+	for node in get_tree().get_nodes_in_group("minions"):
+		var m := node as Minion
+		if m.is_dead or Arena.meters(m.global_position, global_position) > 3.5 + m.body_radius:
+			continue
+		m.take_damage(damage * damage_vs_troops * 1.2, "hero")
+		m.apply_knockback((m.global_position - global_position).normalized() * 12.0)
