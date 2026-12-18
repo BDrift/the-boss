@@ -10,6 +10,7 @@ move_speed = 2.4
 damage = 14.0
 attack_range = 0.6
 attack_cooldown = 1.6
+attack_windup = 0.45
 poison_dps = 0.0
 poison_duration = 0.0
 swarm_bonus_per_ally = 0.0

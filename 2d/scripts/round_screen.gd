@@ -49,7 +49,8 @@ func show_round_end(round_number: int, damage_totals: Dictionary, top_source: St
 		effect_label.text = HeroCounters.INFO[counter]["name"] + ": " + HeroCounters.INFO[counter]["effect"] \
 			+ "\nYour best tactic will work worse now. Try something else!"
 	else:
-		learned_label.text = "The hero learned nothing this time."
+		learned_label.text = learn_message
+		learned_label.add_theme_color_override("font_color", Color(1, 0.6, 0.4))
 		effect_label.text = ""
 
 	_boss = boss
@@ -133,6 +134,8 @@ func _build_breakdown(totals: Dictionary, top_source: String) -> String:
 	var text := "[b]Damage dealt to the hero this round:[/b]\n[table=4]"
 	for source in sources:
 		var amount: float = totals[source]
+		if amount <= 0.0 and source != "boss" and not MinionData.ORDER.has(source):
+			continue
 		var share := amount / total if total > 0.0 else 0.0
 		var bar := "█".repeat(maxi(int(round(share * 30.0)), 1 if amount > 0.0 else 0))
 		var color := "#dddddd"
@@ -148,3 +151,106 @@ func _build_breakdown(totals: Dictionary, top_source: String) -> String:
 		text += "[cell][color=%s]%s[/color][/cell]" % [color, note]
 	text += "[/table]"
 	return text
+
+
+# ---------------------------------------------------------------- Chest, blood shop, events
+# (numbers in round_extras.gd)
+
+var _game
+var _chest_label: RichTextLabel
+var _shop_title: Label
+var _shop_box: HBoxContainer
+var _shop_reroll: Button
+
+
+func show_extras(game) -> void:
+	_game = game
+	_build_extras_ui()
+	_spin_chest()
+	_refresh_shop()
+
+
+func _build_extras_ui() -> void:
+	if _chest_label:
+		return
+	var vbox := choices_box.get_parent()
+	_chest_label = RichTextLabel.new()
+	_chest_label.bbcode_enabled = true
+	_chest_label.fit_content = true
+	_chest_label.scroll_active = false
+	_chest_label.custom_minimum_size = Vector2(800, 0)
+	_chest_label.add_theme_font_size_override("normal_font_size", 18)
+	_chest_label.add_theme_font_size_override("bold_font_size", 22)
+	vbox.add_child(_chest_label)
+	vbox.move_child(_chest_label, effect_label.get_index() + 1)
+	_shop_title = Label.new()
+	_shop_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_shop_title.add_theme_font_size_override("font_size", 20)
+	_shop_title.add_theme_color_override("font_color", Color(1, 0.35, 0.3))
+	vbox.add_child(_shop_title)
+	_shop_box = HBoxContainer.new()
+	_shop_box.alignment = BoxContainer.ALIGNMENT_CENTER
+	_shop_box.add_theme_constant_override("separation", 12)
+	vbox.add_child(_shop_box)
+	_shop_reroll = Button.new()
+	_shop_reroll.focus_mode = Control.FOCUS_NONE
+	_shop_reroll.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_shop_reroll.custom_minimum_size = Vector2(240, 36)
+	_shop_reroll.pressed.connect(func():
+		if _game.reroll_shop():
+			_refresh_shop())
+	vbox.add_child(_shop_reroll)
+
+
+## The chest: a slot machine spins through 1-5, stops on the number of free cards, then shows them.
+func _spin_chest() -> void:
+	var cards: Array = _game.last_chest
+	var count := cards.size()
+	var spin := create_tween()
+	for i in 14:
+		var shown := (i % 5) + 1
+		spin.tween_callback(func(): _chest_label.text = "[center][b]CHEST[/b]   [ %d ]   ...[/center]" % shown)
+		spin.tween_interval(0.04 + 0.012 * i)
+	spin.tween_callback(func(): _chest_label.text = _chest_text(cards, count))
+
+
+func _chest_text(cards: Array, count: int) -> String:
+	var names: Array[String] = []
+	for card in cards:
+		names.append("[color=#%s]%s[/color]" % [UpgradeList.RARITY_COLOR[card["rarity"]].to_html(false), card["title"]])
+	var text := "[center][b][color=#ffcc44]CHEST:  %d FREE CARD%s![/color][/b]\n%s" % [count, "" if count == 1 else "S", ",  ".join(names)]
+	for troop_type in _game.evolved_now:
+		text += "\n[b][color=#ffd700]Your %ss EVOLVE! Bigger, golden and much stronger.[/color][/b]" % String(MinionData.INFO[troop_type]["name"]).to_lower()
+	if not _game.next_event.is_empty():
+		var ev: Dictionary = _game.next_event
+		text += "\n[b][color=#%s]Next round: %s[/color][/b]  %s" % [ev["color"].to_html(false), ev["title"], ev["text"]]
+	return text + "[/center]"
+
+
+func _refresh_shop() -> void:
+	for child in _shop_box.get_children():
+		child.queue_free()
+	var blood := int(_game.boss.blood)
+	_shop_title.text = "BLOOD SHOP   (you have %d blood, from every demon that died)" % blood
+	for i in _game.shop_items.size():
+		var card = _game.shop_items[i]
+		var button := Button.new()
+		button.focus_mode = Control.FOCUS_NONE
+		button.custom_minimum_size = Vector2(210, 70)
+		button.add_theme_font_size_override("font_size", 15)
+		if card == null:
+			button.text = "SOLD"
+			button.disabled = true
+		else:
+			var cost := RoundExtras.price(card)
+			button.text = "%s\n%d blood" % [card["title"], cost]
+			button.tooltip_text = Upgrades.describe(card)
+			button.add_theme_color_override("font_color", UpgradeList.RARITY_COLOR[card["rarity"]])
+			button.disabled = blood < cost
+			button.pressed.connect(func():
+				if _game.buy_shop_item(i):
+					_refresh_shop())
+		_shop_box.add_child(button)
+	var reroll_cost := RoundExtras.reroll_price(_game.shop_rerolls)
+	_shop_reroll.text = "Reroll shop (%d blood)" % reroll_cost
+	_shop_reroll.disabled = blood < reroll_cost

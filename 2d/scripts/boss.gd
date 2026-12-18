@@ -21,13 +21,13 @@ signal rage_changed(current: float)
 @export_group("Movement")
 @export var move_speed: float = 4.0
 @export_group("Ground slam")
-@export var slam_damage: float = 40.0
+@export var slam_damage: float = 90.0
 @export var slam_radius: float = 3.3
 @export var slam_reach: float = 2.2
 @export var slam_cooldown: float = 1.6
 @export var slam_windup: float = 0.35
 @export_group("Jump in")
-@export var landing_damage: float = 50.0
+@export var landing_damage: float = 120.0
 @export var landing_radius: float = 4.0
 @export_group("Mana")
 @export var max_mana: float = 150.0
@@ -68,9 +68,25 @@ signal rage_changed(current: float)
 @export var fear_roar_range: float = 9.0
 @export var fear_roar_duration: float = 2.0
 @export var fear_roar_cooldown: float = 15.0
+@export_group("Demon Dash (Space)")
+@export var dash_distance: float = 6.0
+@export var dash_damage: float = 60.0
+@export var dash_cooldown: float = 4.0
+@export_group("Hellfire Breath (right click)")
+## Damage per second to the hero inside the cone, and to... nobody else (demons are fireproof).
+@export var breath_damage_per_second: float = 70.0
+@export var breath_range: float = 6.0
+@export var breath_half_angle: float = 30.0
+@export var breath_duration: float = 1.5
+@export var breath_cooldown: float = 8.0
 
 var upgrade_levels: Dictionary = {}
 var bonuses: Dictionary = {}
+## Cards picked per family (tag), and the synergies unlocked (see synergy_list.gd).
+var tag_counts: Dictionary = {}
+## The round being played (cards for newer demons only show up once they have appeared).
+var current_round: int = 1
+var synergies: Array = []
 var base_max_health: float = 0.0
 var mana: float = 0.0
 var in_arena: bool = false
@@ -78,8 +94,12 @@ var in_arena: bool = false
 var aim_point: Vector2 = Vector2.ZERO
 var controlled_by_ai: bool = false
 var ai_move_input: Vector2 = Vector2.ZERO
+## True during the horde: the boss walks on the sideline and gives orders (horde_control.gd).
+var on_sideline: bool = false
+## BLOOD: the money of this run (round_extras.gd). Dying demons give it.
+var blood: float = 0.0
 
-var spell_cooldowns: Dictionary = {"fire_rain": 0.0, "fear_roar": 0.0}
+var spell_cooldowns: Dictionary = {"fire_rain": 0.0, "fear_roar": 0.0, "dash": 0.0, "breath": 0.0}
 ## The rage meter, 0 - 100 (see the "Rage" group above).
 var rage: float = 0.0
 ## Seconds of enrage left, and how strong it is (0 - 1, from the rage at landing).
@@ -97,6 +117,7 @@ var _second_wind_used: bool = false
 func _ready() -> void:
 	super()
 	add_to_group("boss")
+	_add_input_actions()
 	damage_number_color = Color(1, 0.6, 0.2)
 	base_max_health = max_health
 	mana = max_mana
@@ -123,16 +144,41 @@ func has_spell(spell: String) -> bool:
 
 func add_upgrade(upgrade: Dictionary) -> void:
 	upgrade_levels[upgrade["id"]] = upgrade_level(upgrade["id"]) + 1
-	for stat in String(upgrade["stat"]).split(","):
-		bonuses[stat.strip_edges()] = bonus(stat.strip_edges()) + float(upgrade["value"])
-	var new_max := base_max_health * mult("boss_health")
+	var stats := String(upgrade["stat"]).split(",")
+	var values: Array = upgrade.get("values", [])
+	var added := {}
+	for i in stats.size():
+		added[stats[i].strip_edges()] = float(values[i]) if i < values.size() else float(upgrade["value"])
+	add_stats(added)
+
+
+## Adds bonuses (stat -> value) and updates the max health.
+func add_stats(stats: Dictionary) -> void:
+	for stat in stats:
+		bonuses[stat] = bonus(stat) + float(stats[stat])
+	var new_max := base_max_health * maxf(mult("boss_health"), 0.3)
 	var gained := new_max - max_health
 	max_health = new_max
-	heal(gained)
+	if gained > 0.0:
+		heal(gained)
+	else:
+		health = minf(health, max_health)
+		health_changed.emit(health, max_health)
 
+
+## How many cards of a family (tag) the boss has picked (pacts count double).
+func tag_count(tag: String) -> int:
+	return tag_counts.get(tag, 0)
+
+
+func has_pact() -> bool:
+	for id in upgrade_levels:
+		if String(id).begins_with("pact_"):
+			return true
+	return false
 
 # Effective values (base value + upgrades + enrage).
-func get_slam_damage() -> float: return slam_damage * mult("slam_damage") * (1.0 + enrage_slam_bonus * enrage_factor())
+func get_slam_damage() -> float: return slam_damage * maxf(mult("slam_damage"), 0.2) * (1.0 + enrage_slam_bonus * enrage_factor())
 func get_slam_radius() -> float: return slam_radius * mult("slam_radius")
 func get_slam_cooldown() -> float: return slam_cooldown * maxf(1.0 - bonus("slam_cooldown") / 100.0, 0.3) * (1.0 - enrage_cooldown_cut * enrage_factor())
 func get_move_speed() -> float: return move_speed * mult("boss_speed") * (1.0 + enrage_speed_bonus * enrage_factor())
@@ -209,6 +255,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		try_slam()
 	elif event.is_action_pressed("spell_1"):
 		try_fire_rain()
+	elif event.is_action_pressed("boss_dash"):
+		try_dash()
+	elif event.is_action_pressed("boss_breath"):
+		try_breath()
 	elif event.is_action_pressed("spell_2"):
 		try_fear_roar()
 	for i in MinionData.ORDER.size():
@@ -219,6 +269,7 @@ func _unhandled_input(event: InputEvent) -> void:
 # ---------------------------------------------------------------- Entering / leaving
 
 func leave_arena() -> void:
+	on_sideline = false
 	in_arena = false
 	visible = false
 	collision_layer = 0
@@ -234,6 +285,7 @@ func leave_arena() -> void:
 
 ## The boss drops from the sky and lands at "target" (pixels) with a big slam.
 func jump_in(target: Vector2) -> void:
+	on_sideline = false
 	target = Arena.clamp_position(target, body_radius)
 	global_position = target
 	aim_point = target + Vector2(0, -Arena.PX)
@@ -252,7 +304,8 @@ func jump_in(target: Vector2) -> void:
 	Effects.spawn_text(_units_parent, target + Vector2(0, -3.5 * Arena.PX), "THE BOSS ARRIVES", Color(1, 0.4, 0.2), 80)
 	Effects.shake_camera(get_viewport(), 0.5, 0.6)
 	Effects.spawn_sparks(_units_parent, target, Color(1.0, 0.4, 0.1), 70, 10.0, 0.18)
-	Effects.hit_stop(get_tree(), 0.08)
+	Effects.slow_motion(get_tree(), 0.3, 0.45)
+	Effects.zoom_punch(get_viewport(), 0.18, 0.6)
 	if model:
 		model.scale = Vector2(1.25, 0.7)
 		model.create_tween().tween_property(model, "scale", Vector2.ONE, 0.3)
@@ -305,6 +358,14 @@ func try_slam() -> void:
 		Effects.hit_stop(get_tree(), 0.05)
 		if bonus("slam_lifesteal") > 0.0:
 			heal(damage * hits * bonus("slam_lifesteal") / 100.0)
+	# Aftershock synergy: a second, bigger ring hits a moment later.
+	if bonus("slam_aftershock") > 0.0:
+		await get_tree().create_timer(0.35, false).timeout
+		if is_dead or not in_arena:
+			return
+		Effects.spawn_ring(_units_parent, center, radius * 1.3, Color(1, 0.7, 0.2, 0.7), 0.35)
+		Effects.spawn_sparks(_units_parent, center, Color(1.0, 0.7, 0.2), 20, 9.0, 0.14)
+		_damage_heroes_in_circle(center, radius * 1.3, damage * bonus("slam_aftershock") / 100.0)
 
 
 ## "center" in pixels, "radius" in meters.
@@ -315,7 +376,10 @@ func _damage_heroes_in_circle(center: Vector2, radius: float, amount: float) -> 
 		if unit.is_dead:
 			continue
 		if Arena.meters(unit.global_position, center) <= radius + unit.body_radius:
-			unit.take_damage(amount, "boss")
+			var dealt := amount
+			if unit.health < unit.max_health * 0.5:
+				dealt *= mult("execute_bonus")
+			unit.take_damage(dealt, "boss")
 			var away := unit.global_position - center
 			unit.apply_knockback(away.normalized() * 10.0 if away.length() > 5.0 else Vector2.DOWN * 10.0)
 			hits += 1
@@ -337,19 +401,20 @@ func get_spell_cooldown_ratio(spell: String) -> float:
 func try_fire_rain() -> void:
 	if not has_spell("fire_rain") or spell_cooldowns["fire_rain"] > 0.0 or not in_arena or is_dead:
 		return
-	spell_cooldowns["fire_rain"] = fire_rain_cooldown
+	spell_cooldowns["fire_rain"] = fire_rain_cooldown * _spell_cooldown_mult()
+	var rain_radius := fire_rain_radius * mult("fire_rain_radius")
 	var center := aim_point
 	var dps := fire_rain_damage_per_second * mult("fire_rain_power")
 	Effects.spawn_text(_units_parent, global_position + Vector2(0, -4.0 * Arena.PX), "FIRE RAIN", Color(1, 0.5, 0.1), 64)
 	var ticks := int(fire_rain_duration / 0.25)
 	for i in ticks:
-		Effects.spawn_ring(_units_parent, center, fire_rain_radius, Color(1, 0.3, 0.05, 0.18), 0.25)
+		Effects.spawn_ring(_units_parent, center, rain_radius, Color(1, 0.3, 0.05, 0.18), 0.25)
 		for k in 2:
-			var offset := Vector2.from_angle(randf() * TAU) * randf() * fire_rain_radius * Arena.PX
+			var offset := Vector2.from_angle(randf() * TAU) * randf() * rain_radius * Arena.PX
 			Effects.spawn_fireball(_units_parent, center + offset)
 		for hero in get_tree().get_nodes_in_group("hero"):
 			var unit := hero as Unit
-			if not unit.is_dead and Arena.meters(unit.global_position, center) <= fire_rain_radius + unit.body_radius:
+			if not unit.is_dead and Arena.meters(unit.global_position, center) <= rain_radius + unit.body_radius:
 				unit.take_damage(dps * 0.25, "boss")
 		await get_tree().create_timer(0.25, false).timeout
 		if is_dead or not in_arena:
@@ -359,7 +424,7 @@ func try_fire_rain() -> void:
 func try_fear_roar() -> void:
 	if not has_spell("fear_roar") or spell_cooldowns["fear_roar"] > 0.0 or not in_arena or is_dead:
 		return
-	spell_cooldowns["fear_roar"] = fear_roar_cooldown
+	spell_cooldowns["fear_roar"] = fear_roar_cooldown * _spell_cooldown_mult()
 	Effects.spawn_ring(_units_parent, global_position, fear_roar_range, Color(0.6, 0.2, 1.0, 0.35), 0.6)
 	Effects.spawn_text(_units_parent, global_position + Vector2(0, -4.0 * Arena.PX), "ROAAAR!", Color(0.8, 0.5, 1.0), 80)
 	Effects.shake_camera(get_viewport(), 0.3, 0.5)
@@ -367,6 +432,8 @@ func try_fear_roar() -> void:
 		var h := hero as Hero
 		if h and not h.is_dead and Arena.meters(global_position, h.global_position) <= fear_roar_range:
 			h.fear(global_position, fear_roar_duration + bonus("fear_duration"))
+			if bonus("fear_damage") > 0.0:
+				h.take_damage(bonus("fear_damage"), "boss")
 
 
 # ---------------------------------------------------------------- Troops
@@ -403,12 +470,14 @@ func spawn_troops(minion_type: String, center: Vector2) -> Array:
 	var count := get_pack_size(minion_type)
 	var spread := (0.8 + 0.35 * sqrt(float(count))) * Arena.PX
 	for i in count:
-		var minion: Minion = scene.instantiate()
+		var minion: Minion = _take_from_pool(minion_type, scene)
 		var offset := Vector2(randf_range(-spread, spread), randf_range(-spread, spread))
-		_units_parent.add_child(minion)
+		if minion.get_parent() == null:
+			_units_parent.add_child(minion)
 		minion.global_position = Arena.clamp_position(center + offset)
 		minion.apply_boss_bonuses(self)
-		minion.died.connect(_on_troop_died)
+		if not minion.died.is_connected(_on_troop_died):
+			minion.died.connect(_on_troop_died)
 		Effects.spawn_ring(_units_parent, minion.global_position, 0.7, info["color"] * Color(1, 1, 1, 0.6), 0.4)
 		spawned.append(minion)
 	return spawned
@@ -417,6 +486,7 @@ func spawn_troops(minion_type: String, center: Vector2) -> Array:
 func _on_troop_died(unit: Unit) -> void:
 	# Troops dying during the hordes make the boss angrier.
 	add_rage(rage_per_troop_death + (rage_per_brute_death if unit.is_large else 0.0))
+	blood += (RoundExtras.BLOOD_PER_BIG_DEATH if unit.is_large else RoundExtras.BLOOD_PER_DEATH) * maxf(mult("blood_gain"), 0.0)
 	# Soul Harvest upgrade: dying troops give mana.
 	if bonus("mana_per_death") > 0.0:
 		mana = minf(mana + bonus("mana_per_death"), max_mana)
@@ -440,3 +510,144 @@ func _on_death() -> void:
 	collision_layer = 0
 	if model:
 		model.create_tween().tween_property(model, "rotation", -PI / 2.0, 0.6)
+
+
+func _spell_cooldown_mult() -> float:
+	return maxf(1.0 - bonus("spell_cooldown") / 100.0, 0.3)
+
+
+## Iron Will synergy (and pact drawbacks never make the boss take MORE damage).
+func _modify_incoming_damage(amount: float, _source: String, _is_poison: bool) -> float:
+	return amount * maxf(1.0 - bonus("boss_armor") / 100.0, 0.3)
+
+
+## Puts ONE troop into the arena at "pos" (pixels). Used when an imp rises again.
+func spawn_one(minion_type: String, pos: Vector2) -> Minion:
+	var minion: Minion = _take_from_pool(minion_type, load(MinionData.INFO[minion_type]["scene"]))
+	if minion.get_parent() == null:
+		_units_parent.add_child(minion)
+	minion.global_position = Arena.clamp_position(pos)
+	minion.apply_boss_bonuses(self)
+	if not minion.died.is_connected(_on_troop_died):
+		minion.died.connect(_on_troop_died)
+	if in_arena:
+		minion.rally(rally_damage_bonus * mult("rally_bonus"), rally_speed_bonus)
+	return minion
+
+
+# ---------------------------------------------------------------- More boss attacks
+
+## Space = Demon Dash, right click = Hellfire Breath. Added here so project.godot needs no change.
+static func _add_input_actions() -> void:
+	if not InputMap.has_action("boss_dash"):
+		InputMap.add_action("boss_dash")
+		var key := InputEventKey.new()
+		key.physical_keycode = KEY_SPACE
+		InputMap.action_add_event("boss_dash", key)
+	if not InputMap.has_action("boss_breath"):
+		InputMap.add_action("boss_breath")
+		var mouse := InputEventMouseButton.new()
+		mouse.button_index = MOUSE_BUTTON_RIGHT
+		InputMap.action_add_event("boss_breath", mouse)
+
+
+## DEMON DASH: a fast rush towards the mouse. Hits the hero on the way.
+func try_dash() -> void:
+	if spell_cooldowns["dash"] > 0.0 or not in_arena or is_dead or _stun_left > 0.0:
+		return
+	spell_cooldowns["dash"] = dash_cooldown
+	var dir := (aim_point - global_position).normalized()
+	if dir == Vector2.ZERO:
+		dir = facing
+	var start := global_position
+	var goal := Arena.clamp_position(start + dir * dash_distance * Arena.PX, body_radius)
+	var hit := false
+	var steps := 8
+	for i in steps:
+		global_position = start.lerp(goal, float(i + 1) / steps)
+		Effects.spawn_ring(_units_parent, global_position, 1.0, Color(1, 0.25, 0.05, 0.35), 0.25)
+		if not hit:
+			for hero in get_tree().get_nodes_in_group("hero"):
+				var unit := hero as Unit
+				if not unit.is_dead and edge_distance_to(unit) < 0.6:
+					hit = true
+					unit.take_damage(dash_damage * mult("slam_damage"), "boss")
+					unit.apply_knockback(dir * 14.0)
+					Effects.hit_stop(get_tree(), 0.06)
+					Effects.spawn_sparks(_units_parent, unit.global_position, Color(1, 0.4, 0.1), 24, 7.0, 0.14)
+		await get_tree().physics_frame
+		if is_dead:
+			return
+	Effects.shake_camera(get_viewport(), 0.15, 0.15)
+
+
+## HELLFIRE BREATH: a cone of fire in front of the boss for a moment.
+func try_breath() -> void:
+	if spell_cooldowns["breath"] > 0.0 or not in_arena or is_dead or _stun_left > 0.0:
+		return
+	spell_cooldowns["breath"] = breath_cooldown
+	Effects.spawn_text(_units_parent, global_position + Vector2(0, -4.0 * Arena.PX), "HELLFIRE!", Color(1, 0.45, 0.1), 60)
+	var ticks := int(breath_duration / 0.1)
+	var max_cos := cos(deg_to_rad(breath_half_angle))
+	for i in ticks:
+		if is_dead or not in_arena:
+			return
+		for k in 3:
+			var a := facing.angle() + deg_to_rad(randf_range(-breath_half_angle, breath_half_angle))
+			var d := randf_range(1.0, breath_range)
+			Effects.spawn_sparks(_units_parent, global_position + Vector2.from_angle(a) * d * Arena.PX, Color(1, randf_range(0.3, 0.7), 0.05), 4, 2.0, 0.18)
+		for hero in get_tree().get_nodes_in_group("hero"):
+			var unit := hero as Unit
+			var to_hero := unit.global_position - global_position
+			if unit.is_dead or to_hero.length() / Arena.PX > breath_range + unit.body_radius:
+				continue
+			if to_hero.length() > 5.0 and facing.dot(to_hero.normalized()) < max_cos:
+				continue
+			unit.take_damage(breath_damage_per_second * 0.1 * mult("slam_damage"), "boss")
+		await get_tree().create_timer(0.1, false).timeout
+
+
+# ---------------------------------------------------------------- Demon pool (reuse)
+## Dead demons waiting to be reused, by type: { "imp": [Minion, ...], ... }
+var _pool: Dictionary = {}
+## How many demon nodes were ever made, and how many spawns reused an old one.
+var pool_made: int = 0
+var pool_reused: int = 0
+
+
+func _take_from_pool(minion_type: String, scene: PackedScene) -> Minion:
+	var waiting: Array = _pool.get(minion_type, [])
+	while not waiting.is_empty():
+		var old = waiting.pop_back()
+		if is_instance_valid(old):
+			old.reset_for_reuse()
+			pool_reused += 1
+			return old
+	var minion: Minion = scene.instantiate()
+	minion.pool_owner = self
+	pool_made += 1
+	return minion
+
+
+## A demon finished dying: hide it and keep it for the next spawn.
+func return_to_pool(minion: Minion) -> void:
+	if minion.is_in_group("minions"):
+		minion.remove_from_group("minions")
+	minion.visible = false
+	minion.process_mode = Node.PROCESS_MODE_DISABLED
+	minion.global_position = Vector2(-99999, -99999)
+	if not _pool.has(minion.minion_type):
+		_pool[minion.minion_type] = []
+	if not _pool[minion.minion_type].has(minion):
+		_pool[minion.minion_type].append(minion)
+
+
+## The horde starts: the boss stands on the sideline at "pos" (pixels). The hero can't hit him there.
+func enter_sideline(pos: Vector2) -> void:
+	on_sideline = true
+	visible = true
+	collision_layer = 0
+	global_position = pos
+	if model:
+		model.position = Vector2.ZERO
+		model.rotation = 0.0

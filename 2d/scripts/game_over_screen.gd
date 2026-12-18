@@ -31,3 +31,21 @@ func show_game_over(rounds_survived: int, hero_counters: Dictionary, souls_earne
 func _on_restart_pressed() -> void:
 	get_tree().paused = false
 	get_tree().reload_current_scene()
+
+
+## The run is won: the Chosen One is dead.
+func show_victory(rounds: int, boss: Boss, souls_earned: int) -> void:
+	var title := get_node("Center/Panel/VBox/Title") as Label
+	var subtitle := get_node("Center/Panel/VBox/Subtitle") as Label
+	title.text = "VICTORY!"
+	title.add_theme_color_override("font_color", Color(1, 0.85, 0.3))
+	subtitle.text = "The Chosen One has fallen. The dungeon is yours."
+	rounds_label.text = "You beat all %d heroes" % rounds
+	var build: Array[String] = []
+	for synergy in boss.synergies:
+		build.append(synergy["title"])
+	gear_label.text = "Your synergies: " + (", ".join(build) if build.size() > 0 else "none (a true generalist!)")
+	souls_label.text = "+%d souls  (you have %d)    Wins: %d\nSpend souls at the Dark Altar in the main menu." % [
+		souls_earned, Progress.souls, Progress.wins]
+	restart_button.text = "Play again"
+	show()

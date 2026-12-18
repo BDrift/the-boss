@@ -21,52 +21,78 @@ counter to whatever hurt him the most. Your best tactic keeps becoming your wors
 
 ## How to play
 
+A run is **12 rounds**. Every round a hero comes in, stronger than the last and with a memory of
+what hurt him. Beat the hero of round 12 (the Chosen One) and you **win the run**.
+Round 4 and 8 bring a **champion**, and round 12 brings the strongest one.
+
 Every round has three phases:
 
-1. **Plan your hordes** (the game is paused). You see the hero's health, damage and what he has
-   learned. Spend your mana on troops for up to 3 waves, then press **Release the hordes!**
-   Unspent mana is kept for when you jump in yourself.
-2. **Hordes.** The waves attack the hero one at a time, from four gates around the arena. A new
-   wave comes when the previous one is dead. Press **Space** to send the next wave early.
-   **Left click** on the arena to jump in. The camera follows the hero and the horde around him.
-3. **The boss jumps in** and lands with a big slam. The camera now follows the boss. Waves you had not
-   sent yet charge in with you, and the troops that are still alive **rally** (+25% damage, faster).
-   You fight yourself:
+1. **The new hero** (the game is paused). You see his name, titles and scars, his class
+   (knight, ranger, cleric or berserker), what he has learned, and which demons your horde will bring.
+   Press **Unleash the horde!**
+2. **The horde.** An endless, mixed horde of demons pours out of the gates and attacks the hero.
+   It lasts 25 seconds in round 1 and grows to a full minute. Meanwhile **you walk the sideline**:
+   - **W A S D** walk the boss along the edge of the arena. The hero can't reach you there.
+   - **The gate** nearest to you is where most of the horde comes in. Walk to choose it.
+   - **1 - 4 give orders** to one demon type (they cost mana and have a cooldown):
+     Imps **Swarm** (faster, stronger), Minions **Toxic** (much stronger poison),
+     Brutes **Charge** (storm at the hero; hitting him while he swings = **COUNTER**, double damage),
+     Gargoyles **Dive** (all dive at once). Mana you spend here is missing when you jump in.
+   - **Left click** jumps in early. When the time is up, the boss jumps in by himself.
+3. **The boss jumps in** with a big slam, in slow motion. The horde keeps coming (slower) and the
+   demons that are still alive **rally**. Now you fight yourself:
 
 | Input | Action |
 |---|---|
 | **W A S D** (or arrow keys) | Move the boss |
 | **Mouse** | Aim (the boss turns towards the cursor) |
-| **Left click** | Ground slam: area damage in front of the boss (has a cooldown) |
+| **Left click** | Ground slam: area damage in front of the boss |
+| **Space** | Demon Dash: a fast rush that hits the hero on the way |
+| **Right click** | Hellfire Breath: a cone of fire |
 | **1 - 4** | Summon troops with leftover mana (Imp, Minion, Brute, Gargoyle) |
 | **Q / E** | Spells, once unlocked: Fire Rain and Fear Roar |
 | **Esc** | Pause |
 
-Your troops, from weak to strong:
+Your demons. The last four only join the horde in later rounds:
 
-| Troop | Size | Role |
+| Demon | From round | Role |
 |---|---|---|
-| **Imp** | Small | **Swarm:** weak and cheap, comes 6 at a time. +12% damage for every imp close by (max double) |
-| **Minion** | Medium | **Guard:** comes 3 at a time, poison claws. Troops near a minion take 25% less damage |
-| **Gargoyle** | Medium, flying | **Diver:** comes 3 at a time. Circles the hero and dives in for 2.5x hits. Hard to hit without a bow |
-| **Brute** | Large | **Bruiser:** huge, slow, tough. The hero must fight it first. Its hits knock him away and stagger him |
+| **Imp** | 1 | **Swarm:** small and many. Stronger when other imps are close |
+| **Minion** | 1 | **Guard:** poison claws, demons near it take less damage |
+| **Gargoyle** | 1 | **Diver:** flies around the hero and dives in for big hits |
+| **Brute** | 1 | **Bruiser:** huge and slow, its overhead smash knocks the hero away |
+| **Hellhound** | 3 | **Charger:** runs at the hero and charges into him |
+| **Fire Spitter** | 5 | **Ranged:** keeps its distance and throws fireballs |
+| **Bloater** | 7 | **Bomber:** explodes next to the hero |
+| **Shade** | 9 | **Blink:** teleports next to the hero and strikes |
 
-**Rage.** The red bar under your mana fills while the hordes fight: when your troops hurt the hero, when
-troops die (brutes count extra), and while the hero is surrounded. When you jump in, rage makes the landing
-hit harder (up to double) and makes you **ENRAGED** for up to 12 seconds (harder, faster slams). So the
-better your hordes do, the stronger your own entrance.
+Dead demons are **reused** (pooled) instead of deleted, so the hordes can be huge without lag.
 
-**War spoils.** After a round, you get bonus mana for the next round for how much of the hero's health your
-troops (not the boss) took away: up to +30 mana.
+**The hero is smart.** He fights the most dangerous demon near him (spitters and brutes first, wounded
+ones to finish them), breaks out when he is surrounded, steps away from bloaters, dodges brute
+charges and your slam, keeps away from walls and protects his companion.
 
-A round throws 30-40 troops at the hero in round 1 and 100+ in later rounds. The arena is big
-(about 51 x 35 m, Brotato-sized), so the camera follows the action instead of showing everything.
-The hero swings his sword in a wide arc (cleave), so he can fight whole swarms. He is meant to be
-hard: the hordes wear him down, and then he is a real fight for the boss.
+**Companions.** The champions of round 4 and 8 bring a **Priest** (heals the hero) or an **Archer**
+(shoots your demons). He is weaker and has his own health bar. Demons closer to him attack him, and
+the Dive order sends gargoyles straight at him. Kill him while the hero lives for +25 blood, +30 rage,
+and a grieving hero who takes 20% more damage.
 
-- Hero dies → you see the damage breakdown and what the hero learned, then pick **1 of 3 upgrades**.
-  The boss heals 30%, your mana budget grows, and a stronger hero enters.
-- Boss dies → **Game Over**, showing how many rounds you survived.
+**Rage.** The red bar fills while the horde fights. When you jump in, rage makes the landing hit harder
+and makes you **ENRAGED** for a while.
+
+- Hero dies → the damage breakdown and what he learned, a free **chest**, the **blood shop**, and
+  **1 of 3 upgrade cards**. The boss heals 30%, your mana grows, and a stronger hero enters.
+- Boss dies → **Game Over**. You still earn souls.
+
+### Between rounds: chest, blood shop, events, evolution
+
+All numbers are in `scripts/round_extras.gd`.
+
+- **Blood** is your money in a run: every demon that dies gives a little (brutes more), plus 10 per round.
+- **The chest** spins like a slot machine and gives 1-5 free cards (the first two chests are fixed: 3, then 2).
+- **The blood shop** sells 3 cards. Rerolling it costs 5 blood, then 10, 15...
+- **Events** can change the next round: Blood Moon, Hell Surge, Eclipse, Holy Day, Golden Rain, War Council.
+- **Evolution:** with 5 cards of a family, its demons evolve: bigger, golden and much stronger.
 
 ### Upgrades
 
@@ -80,9 +106,9 @@ line to make a new one. The file explains every field and every stat name.
 
 ### Progression between runs
 
-When the boss dies you earn **souls** (10 per round survived + 3 per counter the hero learned).
+When a run ends you earn **souls** (10 per round survived + 3 per counter the hero learned, +60 for a win).
 Spend them at **The Dark Altar** in the main menu on permanent perks: more mana, more health,
-starting spells, rerolls of the upgrade cards, an extra card, an extra wave and more.
+starting spells, rerolls, a faster horde, the new demons in earlier rounds, more blood, cheaper orders, luckier chests and more.
 **All perks are in `scripts/progression_list.gd`**, written the same way as the upgrades.
 The save file lives in Godot's user folder (`user://progress.cfg`).
 
@@ -98,6 +124,11 @@ a counter against the biggest one. Counters stack and level up if he learns the 
 | Brutes | Hammer | Double damage (or more) against brutes |
 | Gargoyles | Bow | Shoots flying enemies from range, hits them at full damage |
 | The boss itself | Shield | Takes less slam damage and can parry (stuns you) |
+| Hellhounds | Spear | Takes less damage from hellhounds |
+| Shades | Lantern | Takes less damage from shades |
+| Spitters and bloaters | Fire Ward | Takes less fire damage |
+
+He carries at most 3 counters (a new one replaces the oldest). If no source stands out, he becomes a **veteran** instead (tougher).
 
 You can see his gear on his model and under his health bar.
 
@@ -110,7 +141,7 @@ scenes/
   main.tscn                The game: camera, arena, boss, wave manager and all UI
   boss.tscn                The boss (logic + "Model" child)
   hero.tscn                The hero (logic + "Model" child)
-  minions/*.tscn           The four troops. Click the root node to tweak health/speed/damage in the Inspector
+  minions/*.tscn           The eight demons. Click the root node to tweak health/speed/damage in the Inspector
   ui/planning_screen.tscn  The planning menu at the start of each round
   ui/hud.tscn              Health bars, mana, rage, round number, summon buttons, wave info
   ui/round_screen.tscn     Between-rounds screen: damage breakdown, "the hero learned...", upgrades
@@ -119,11 +150,17 @@ scenes/
   ui/theme.tres            Colours and styles for all buttons and panels
 scripts/
   main.gd                  The game manager: the three phases, hero spawning, learning, game over
-  wave_manager.gd          Sends the planned waves into the arena one by one
+  wave_manager.gd          The endless horde: which demons, how fast, from which gate
+  horde_control.gd         The boss on the sideline during the horde: orders (1-4) and gate choice
+  round_extras.gd          Blood, chests, the blood shop, events and companion rounds (all numbers)
+  companion.gd             The hero's companion in champion rounds (priest or archer)
+  champion_list.gd         The 12-round goal, champion traits and hero classes
+  synergy_list.gd          Synergies: bonuses for 3 and 5 cards of one family
+  demon_bolt.gd, slash_arc.gd   The spitter's fireball and the hero's sword arc
   planning_screen.gd       The planning menu (buying troops for the waves)
   unit.gd                  Shared base for boss, hero and troops: health, damage, poison, death
   boss.gd                  Player control: jump in, movement, aiming, slam, mana, summoning, rage
-  minion.gd                Shared troop AI and the troop roles (swarm, guard, bruiser, diver)
+  minion.gd                Demon AI, roles, orders, evolution and reuse (pooling)
   minion_data.gd           Troop names, mana costs, how many appear per pack
   hero.gd                  Hero AI: target choice, attacks, dodging, scaling, and all counter effects
   hero_counters.gd         "The hero learns" rules: which counter beats which source, names, messages

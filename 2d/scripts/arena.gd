@@ -11,18 +11,18 @@ class_name Arena
 const PX := 48.0
 
 ## Half the width and half the height of the walkable area, in meters
-## (about 51 x 35 m: bigger than the screen, the camera follows the action).
-const ARENA_HALF_SIZE := Vector2(25.6, 17.4)
+## (about 52 x 35 m, the same as the 3D arena: bigger than the screen, the camera follows the action).
+const ARENA_HALF_SIZE := Vector2(26.2, 17.4)
 
 ## Where the hero walks in from (the door in the north wall), in meters.
 const HERO_DOOR := Vector2(0.0, -16.6)
 
 ## Where the hordes come in: two gates in the south wall, one in each side wall (meters).
 const GATES: Array[Vector2] = [
-	Vector2(-10.0, 16.4),
-	Vector2(10.0, 16.4),
-	Vector2(-24.4, 2.0),
-	Vector2(24.4, 2.0),
+	Vector2(-10.5, 16.4),
+	Vector2(10.5, 16.4),
+	Vector2(-25.0, 1.5),
+	Vector2(25.0, 1.5),
 ]
 
 

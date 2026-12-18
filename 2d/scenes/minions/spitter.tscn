@@ -1,0 +1,21 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/minion.gd" id="1_script"]
+[ext_resource type="Script" path="res://scripts/sprite_model.gd" id="2_model"]
+
+[node name="Spitter" type="CharacterBody2D"]
+motion_mode = 1
+script = ExtResource("1_script")
+move_speed = 3.4
+damage = 7.0
+shoot_cooldown = 1.9
+shoot_distance = 6.0
+tint = Color(1, 0.75, 0.35, 1)
+max_health = 26.0
+body_radius = 0.45
+minion_type = "spitter"
+
+[node name="Model" type="Node2D" parent="."]
+script = ExtResource("2_model")
+kind = "minion"
+figure_scale = 0.9

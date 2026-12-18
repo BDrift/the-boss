@@ -14,6 +14,8 @@ extends Camera2D
 
 var _game: Node
 var _zoom_out: float = 1.0
+## Extra zoom for a quick "punch" (Effects.zoom_punch), 0 = none.
+var punch: float = 0.0
 
 
 func _ready() -> void:
@@ -33,7 +35,7 @@ func _process(delta: float) -> void:
 	var weight := 1.0 - exp(-follow_speed * delta)
 	global_position = global_position.lerp(goal, weight)
 	_zoom_out = lerpf(_zoom_out, goal_zoom, weight)
-	zoom = Vector2.ONE * base_zoom / _zoom_out
+	zoom = Vector2.ONE * base_zoom / _zoom_out * (1.0 + punch)
 
 
 func snap() -> void:
@@ -54,6 +56,9 @@ func _goal_point() -> Vector2:
 		var horde := _horde_center(hero.global_position, 14.0 * Arena.PX)
 		if horde != Vector2.INF:
 			goal = goal.lerp(horde, horde_pull)
+		# Horde: also lean towards the boss on the sideline, so you see him walk.
+		if _game.phase == _game.Phase.HORDES and boss.on_sideline:
+			goal = goal.lerp(boss.global_position, 0.3)
 	return goal
 
 

@@ -31,6 +31,7 @@ var damage_number_color: Color = Color(1, 0.95, 0.8)
 var _knockback: Vector2 = Vector2.ZERO
 var slow_amount: float = 0.0
 var _slow_time_left: float = 0.0
+var _death_tween: Tween
 
 @onready var model: Node2D = get_node_or_null("Model")
 
@@ -83,8 +84,12 @@ func heal(amount: float) -> void:
 	health_changed.emit(health, max_health)
 
 
-func apply_poison(dps: float, duration: float, source: String) -> void:
-	_poison_dps = maxf(_poison_dps, dps)
+## "max_stacks" > 1: new doses add up (Plague synergy), up to max_stacks doses.
+func apply_poison(dps: float, duration: float, source: String, max_stacks: int = 1) -> void:
+	if max_stacks > 1 and _poison_time_left > 0.0:
+		_poison_dps = minf(_poison_dps + dps, dps * max_stacks)
+	else:
+		_poison_dps = maxf(_poison_dps, dps)
 	_poison_time_left = maxf(_poison_time_left, duration)
 	_poison_source = source
 
@@ -123,10 +128,19 @@ func die() -> void:
 func _on_death() -> void:
 	collision_layer = 0
 	collision_mask = 0
-	Effects.spawn_sparks(get_parent(), global_position + Vector2(0, -0.6 * Arena.PX), Color(0.9, 0.15, 0.1), 14, 3.5, 0.12)
-	var tween := create_tween()
+	Effects.spawn_death(get_parent(), global_position, Color(0.9, 0.15, 0.1), body_radius)
+	if is_large:
+		Effects.shake_camera(get_viewport(), 0.15, 0.15)
+	_death_tween = create_tween()
+	var tween := _death_tween
 	tween.tween_property(self, "scale", Vector2(0.01, 0.01), 0.3)
-	tween.tween_callback(queue_free)
+	tween.tween_callback(_finish_death)
+
+
+## Called when the death animation is over. Troops override this to go back
+## into the pool (they are reused instead of deleted).
+func _finish_death() -> void:
+	queue_free()
 
 
 ## Turns the unit to look at a point (pixels).

@@ -28,18 +28,39 @@ func _ready() -> void:
 	start_button.pressed.connect(confirm)
 
 
-## Opens the menu for a new round.
+## Opens the menu for a new round. You don't buy troops any more: the horde
+## comes by itself (wave_manager.gd), and your upgrades decide which demons come.
 func open(round_number: int, hero: Hero, boss: Boss) -> void:
 	_boss = boss
-	title_label.text = "Round %d - Plan your hordes" % round_number
-	hero_label.text = _hero_text(hero)
-	wave_count = BASE_WAVE_COUNT + int(boss.bonus("wave_count"))
+	title_label.text = "Round %d / %d - A new hero arrives" % [round_number, ChampionList.FINAL_ROUND]
+	hero_label.text = _hero_text(hero) + "\n" + _horde_text(round_number) + _extras_text()
 	waves.clear()
-	for i in wave_count:
-		waves.append({})
-	_build_wave_columns()
-	_refresh()
+	waves_box.hide()
+	mana_label.hide()
+	var hint := get_node_or_null("Center/Panel/VBox/Hint") as Label
+	if hint:
+		hint.text = "The horde attacks him. Walk the sideline with WASD (the horde comes out of the gate nearest to you), give orders with 1-4, then jump in and finish him."
+	start_button.text = "Unleash the horde!"
 	show()
+
+
+## Which demons the horde will bring, from your build (and any NEW demon this round).
+func _horde_text(round_number: int) -> String:
+	var wm: WaveManager = get_parent().wave_manager
+	wm._boss = _boss
+	wm.round_number = round_number
+	var weights := wm.get_weights()
+	var total := 0.0
+	for t in weights:
+		total += weights[t]
+	var parts: Array[String] = []
+	for t in weights:
+		parts.append("[color=#%s]%s %d%%[/color]" % [MinionData.INFO[t]["color"].to_html(false), MinionData.INFO[t]["plural"], roundi(weights[t] / total * 100.0)])
+	var text := "[b]Your horde:[/b] " + "   ".join(parts)
+	for t in weights:
+		if WaveManager.unlock_round_for(_boss, t) == round_number and round_number > 1:
+			text += "\n[color=#%s][b]NEW DEMON: %s![/b][/color] %s" % [MinionData.INFO[t]["color"].to_html(false), MinionData.INFO[t]["name"], MinionData.INFO[t]["text"]]
+	return text
 
 
 ## Adds one pack of a troop type to a wave, if there is enough mana.
@@ -137,13 +158,61 @@ func _refresh() -> void:
 
 
 func _hero_text(hero: Hero) -> String:
-	var text := "[b]The hero[/b]   Health: %d   Damage: %.0f   Dodge: %d%%\n" % [hero.max_health, hero.damage, hero.dodge_chance * 100]
+	var game = get_parent()
+	var text := "[font_size=22][b]%s[/b][/font_size]  %s\n" % [game.hero_full_name(), "enters your dungeon." if hero.round_number <= 1 else "returns, stronger than before!"]
+	if not game.hero_scars.is_empty():
+		text += "[color=#c08080]He remembers: %s[/color]\n" % "; ".join(game.hero_scars.slice(-3))
+	if not hero.traits.is_empty():
+		text += "[color=#ffd24a][b]%s[/b][/color]\n" % ChampionList.hero_title(hero.round_number, hero.traits)
+		for t in hero.traits:
+			var info: Dictionary = ChampionList.TRAITS[t]
+			text += "[color=#ffd24a]  %s[/color] - %s\n" % [info["name"], info["text"]]
+	var class_info: Dictionary = ChampionList.CLASSES[hero.hero_class]
+	text += "[b]The %s[/b] - %s\n" % [class_info["name"], class_info["text"]]
+	text += "Health: %d   Damage: %.0f   Dodge: %d%%" % [hero.max_health, hero.damage, hero.dodge_chance * 100]
+	if game.hero_veteran > 0:
+		text += "   [color=#ff9966]Veteran %d (+%d%%)[/color]" % [game.hero_veteran, roundi(Hero.VETERAN_BONUS * 100 * game.hero_veteran)]
+	text += "\n"
 	if hero.counters.is_empty():
-		text += "He has not learned anything yet."
+		text += "He has not learned anything yet.\n"
 	else:
-		text += "He has learned:\n"
+		text += "He carries (max %d):\n" % HeroCounters.MAX_CARRIED
 		for counter in hero.counters:
 			var info: Dictionary = HeroCounters.INFO[counter]
-			text += "[color=#%s]  %s[/color] - %s\n" % [info["color"].to_html(false),
-				HeroCounters.level_name(counter, hero.counters[counter]), info["effect"]]
+			var new_tag := "  [color=#ffee55][b]NEW![/b][/color]" if counter == game.last_learned else ""
+			text += "[color=#%s]  %s[/color]%s - %s\n" % [info["color"].to_html(false),
+				HeroCounters.level_name(counter, hero.counters[counter]), new_tag, info["effect"]]
+	text += _build_text(_boss)
+	return text
+
+
+## Your build: cards per family and the synergies you have.
+static func _build_text(boss: Boss) -> String:
+	if boss.tag_counts.is_empty():
+		return ""
+	var parts: Array[String] = []
+	for tag in boss.tag_counts:
+		var count: int = boss.tag_counts[tag]
+		var next := SynergyList.next_tier(count)
+		parts.append("[color=#%s]%s %d%s[/color]" % [SynergyList.family_color(tag).to_html(false),
+			SynergyList.family_name(tag), count, "/%d" % next if next > 0 else " MAX"])
+	var text := "[b]Your build:[/b] " + "   ".join(parts)
+	for synergy in boss.synergies:
+		text += "\n[color=#%s]  * %s[/color] - %s" % [SynergyList.family_color(synergy["tag"]).to_html(false), synergy["title"], synergy["text"]]
+	return text
+
+
+## This round's event and the hero's companion (round_extras.gd, companion.gd).
+func _extras_text() -> String:
+	var game = get_parent()
+	var text := ""
+	if not game.active_event.is_empty():
+		var ev: Dictionary = game.active_event
+		text += "\n[b][color=#%s]EVENT: %s[/color][/b]  %s" % [ev["color"].to_html(false), ev["title"], ev["text"]]
+	if game.companion and is_instance_valid(game.companion):
+		text += "\n[b][color=#ffd966]He brings a companion: the %s![/color][/b]  %s Kill him first for +%d blood and +%d rage, and the hero will grieve." % [
+			game.companion.display_name(),
+			"He heals the hero." if game.companion.kind == "priest" else "He shoots your demons.",
+			Companion.KILL_REWARD_BLOOD, Companion.KILL_REWARD_RAGE]
+	text += "\n[color=#ff6655]Blood: %d[/color]" % int(_boss.blood)
 	return text
