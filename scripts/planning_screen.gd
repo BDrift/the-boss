@@ -50,7 +50,7 @@ func open(round_number: int, hero: Hero, boss: Boss) -> void:
 	_round = round_number
 	_rerolls = 0
 	bought_this_round.clear()
-	title_label.text = "Round %d  -  The War Table" % round_number
+	title_label.text = "Round %d / %d  -  The War Table" % [round_number, ProgressionList.RUN_ROUNDS]
 	hero_label.text = _hero_text(hero)
 	if _hero_portrait == null:
 		_hero_portrait = TroopPortrait.new()
@@ -314,6 +314,12 @@ func _refresh_mix() -> void:
 func _hero_text(hero: Hero) -> String:
 	var text := "[center][color=#ff7766]Health  [b]%d[/b][/color]     [color=#ffcc77]Damage  [b]%.0f[/b][/color]\n" % [hero.max_health, hero.damage]
 	text += "[color=#aaccff]Dodge  [b]%d%%[/b][/color][/center]\n" % roundi(hero.dodge_chance * 100)
+	if hero.is_champion:
+		text += "[center][color=#ffd060][b]THE CHAMPION[/b] - the last hero. Beat him to win the run![/color][/center]\n"
+	for companion in get_tree().get_nodes_in_group("companions"):
+		var c := companion as Companion
+		text += "[center][color=#%s][b]ELITE ROUND:[/b] he brings a %s.[/color][/center]\n" % [
+			Color(Companion.KINDS[c.kind]["color"]).to_html(false), String(Companion.KINDS[c.kind]["title"]).to_lower()]
 	if hero.counters.is_empty():
 		text += "[center][color=#999999]He has not learned anything yet.[/color][/center]"
 	else:

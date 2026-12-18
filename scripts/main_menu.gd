@@ -13,6 +13,8 @@ const GAME_SCENE := "res://scenes/main.tscn"
 
 var _settings: Control
 var _altar: Control
+var _oath_button: Button
+var _oath_info: Label
 
 
 func _ready() -> void:
@@ -24,7 +26,17 @@ func _ready() -> void:
 		get_tree().change_scene_to_file.call_deferred(GAME_SCENE)
 		return
 	_add_button("Play", func(): get_tree().change_scene_to_file(GAME_SCENE)).theme_type_variation = &"BigButton"
-	_add_button("The Dark Altar", _open_altar)
+	# The Hero's Oath (harder runs) opens after your first won run.
+	if Progress.max_oath() > 0:
+		_oath_button = _add_button("", _next_oath)
+		_oath_info = Label.new()
+		_oath_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_oath_info.custom_minimum_size = Vector2(320, 0)
+		_oath_info.add_theme_font_size_override("font_size", 14)
+		_oath_info.add_theme_color_override("font_color", Color(1, 0.75, 0.55))
+		menu_box.add_child(_oath_info)
+		_update_oath()
+	_add_button("The Throne Room", _open_altar)
 	_add_button("Settings", _open_settings)
 	_add_button("Quit", func(): get_tree().quit())
 	_settings = load("res://scripts/settings_panel.gd").new()
@@ -124,6 +136,27 @@ func _close_panels() -> void:
 	_altar.hide()
 	menu_box.show()
 	if Progress.runs_played > 0:
-		record_label.text = "Best: %d rounds survived    Souls: %d" % [Progress.best_rounds, Progress.souls]
+		record_label.text = "Best: %d / %d rounds    Runs won: %d    Gold: %d" % [
+			Progress.best_rounds, ProgressionList.RUN_ROUNDS, Progress.runs_won, Progress.gold]
 	else:
 		record_label.text = ""
+
+
+## The oath button cycles: none -> oath 1 -> ... -> the highest you may choose.
+func _next_oath() -> void:
+	Progress.selected_oath = (Progress.active_oath() + 1) % (Progress.max_oath() + 1)
+	Progress.save_progress()
+	_update_oath()
+
+
+func _update_oath() -> void:
+	var oath := Progress.active_oath()
+	if oath == 0:
+		_oath_button.text = "Hero's Oath: none"
+		_oath_info.text = "Click to swear an oath: a harder run for more gold."
+		return
+	_oath_button.text = "Hero's Oath: %d" % oath
+	var lines: Array[String] = []
+	for i in oath:
+		lines.append("- " + String(ProgressionList.OATHS[i]["text"]))
+	_oath_info.text = "\n".join(lines) + "\n+%d%% gold" % roundi(ProgressionList.GOLD_PER_OATH * oath * 100.0)

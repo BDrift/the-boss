@@ -98,7 +98,9 @@ var _lunge_cooldown_left: float = 2.0
 var _dash_left: float = 0.0
 var _dash_hit: bool = false
 const LUNGE_DASH_TIME := 0.2
-var _potion_used: bool = false
+var _potions_left: int = 1
+## True for the hero of the last round (ProgressionList.RUN_ROUNDS): the Champion.
+var is_champion: bool = false
 
 ## Nodes inside the model that are shown when the hero has a counter
 ## (searched anywhere inside the model, e.g. "Model/ArmL/Shield").
@@ -115,6 +117,8 @@ const GEAR_NODES := {
 func _ready() -> void:
 	super()
 	add_to_group("hero")
+	# "hero_side" = the hero and his companion (the boss's attacks hit both).
+	add_to_group("hero_side")
 	damage_number_color = Color(1, 0.35, 0.3)
 
 
@@ -122,8 +126,26 @@ func _ready() -> void:
 func setup(round_num: int, learned_counters: Dictionary) -> void:
 	round_number = round_num
 	max_health = base_health + health_per_round * (round_num - 1)
-	health = max_health
 	damage = base_damage + damage_per_round * (round_num - 1)
+	# The Hero's Oath (harder runs, chosen in the main menu).
+	max_health *= 1.0 + Progress.oath_value("hero_health") / 100.0
+	damage *= 1.0 + Progress.oath_value("hero_damage") / 100.0
+	_potions_left = 1 + int(Progress.oath_value("hero_potions"))
+	# The last round: the Champion. Bigger, tougher, golden.
+	is_champion = round_num >= ProgressionList.RUN_ROUNDS
+	if is_champion:
+		max_health *= 1.3
+		damage *= 1.15
+		base_model_scale = 1.15
+		if model:
+			model.scale = Vector3.ONE * base_model_scale
+		var glow := OmniLight3D.new()
+		glow.light_color = Color(1.0, 0.85, 0.4)
+		glow.light_energy = 2.0
+		glow.omni_range = 4.0
+		glow.position.y = 1.6
+		add_child(glow)
+	health = max_health
 	dodge_chance = minf(0.3 + 0.04 * (round_num - 1), 0.6)
 	counters = learned_counters.duplicate()
 	_update_gear_visuals()
@@ -399,11 +421,12 @@ func _units_in_circle(center: Vector3, radius: float) -> Array[Unit]:
 	return found
 
 
-## Once per round, when his health gets low, he drinks a potion.
+## Once per round (more with the Hero's Oath), when his health gets low,
+## he drinks a potion.
 func _try_potion() -> void:
-	if _potion_used or health > max_health * potion_at_health:
+	if _potions_left <= 0 or health > max_health * potion_at_health:
 		return
-	_potion_used = true
+	_potions_left -= 1
 	heal(max_health * potion_heal)
 	Effects.spawn_text(get_parent(), global_position + Vector3(0, 2.6, 0), "POTION!", Color(0.4, 1.0, 0.5), 52)
 	Effects.spawn_sparks(get_parent(), global_position + Vector3(0, 1.0, 0), Color(0.4, 1.0, 0.5), 20, 4.0, 0.12)

@@ -13,6 +13,9 @@ extends Node
 ##   --shots=DIR    folder (inside the project) for screenshots
 ##   --quit_after=S quit after S seconds
 ##   --give=a,b     start with these upgrades (ids from upgrade_list.gd)
+##   --start_round=N  start the run at round N (e.g. 5 = an elite round, 12 = the Champion)
+##   --unlock_all   act as if every Throne Room unlock is bought
+##   --oath=N       play with Hero's Oath N
 
 var _args := {}
 var _shot_dir := ""
@@ -121,6 +124,8 @@ func _watch_hordes() -> void:
 		boss.try_war_roar()
 	if _rng.randf() < 0.004:
 		boss.try_sacrifice()
+	if wm_log.time_running > 20.0:
+		boss.try_war_drums()
 	if _rng.randf() < 0.002:
 		wm_log.cycle_gate()
 	# Walk the boss along the wall towards the hero (so Sacrifice has victims).

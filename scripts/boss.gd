@@ -120,6 +120,9 @@ signal troop_soul(world_position: Vector3, is_large: bool)
 @export var sacrifice_count: int = 6
 ## ...and each gives this much extra rage (on top of the normal rage for a dying demon).
 @export var sacrifice_rage_each: float = 2.5
+## War Drums (R, a Throne Room unlock): every demon charges the hero at once.
+@export var war_drums_cooldown: float = 30.0
+@export var war_drums_seconds: float = 3.5
 ## Seconds before the same order can be given again (keys 1-4 on the sideline).
 @export var order_cooldowns: Dictionary = {"imp": 12.0, "minion": 14.0, "brute": 14.0, "gargoyle": 10.0}
 
@@ -151,7 +154,7 @@ var ai_move_input: Vector2 = Vector2.ZERO
 var spell_cooldowns: Dictionary = {"fire_rain": 0.0, "fear_roar": 0.0}
 ## True while the boss waits on the sideline (horde phase).
 var on_sideline: bool = false
-var sideline_cooldowns: Dictionary = {"war_roar": 0.0, "sacrifice": 0.0}
+var sideline_cooldowns: Dictionary = {"war_roar": 0.0, "sacrifice": 0.0, "war_drums": 0.0}
 var order_cooldowns_left: Dictionary = {"imp": 0.0, "minion": 0.0, "brute": 0.0, "gargoyle": 0.0}
 ## The rage meter, 0 - 100 (see the "Rage" group above).
 var rage: float = 0.0
@@ -312,6 +315,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			try_war_roar()
 		elif event.is_action_pressed("spell_2"):
 			try_sacrifice()
+		elif event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_R:
+			try_war_drums()
 		for i in MinionData.ORDER.size():
 			if event.is_action_pressed("summon_%d" % (i + 1)):
 				try_order(MinionData.ORDER[i])
@@ -443,7 +448,7 @@ func _clamp_to_sideline(pos: Vector3) -> Vector3:
 
 ## 0 = ready, 1 = just used (HUD).
 func get_sideline_cooldown_ratio(ability: String) -> float:
-	var total := war_roar_cooldown if ability == "war_roar" else sacrifice_cooldown
+	var total: float = {"war_roar": war_roar_cooldown, "sacrifice": sacrifice_cooldown, "war_drums": war_drums_cooldown}[ability]
 	return sideline_cooldowns[ability] / total
 
 
@@ -488,6 +493,24 @@ func try_sacrifice() -> void:
 		Effects.spawn_sparks(_units_parent, victim.global_position + Vector3(0, 0.8, 0), Color(0.9, 0.05, 0.1), 14, 5.0, 0.14)
 		victim.die()
 		add_rage(sacrifice_rage_each)
+
+
+## R on the sideline (needs the Throne Room unlock "War Drums"):
+## EVERY demon on the field storms the hero at once.
+func try_war_drums() -> void:
+	if not on_sideline or not Progress.is_unlocked("war_drums") or sideline_cooldowns["war_drums"] > 0.0:
+		return
+	var demons := Minion.all_alive(get_tree())
+	if demons.is_empty():
+		return
+	sideline_cooldowns["war_drums"] = war_drums_cooldown
+	play_action_animation("roar", 0.3)
+	Effects.play_sound(self, "roar", 0.0, 0.05)
+	Effects.add_trauma(get_viewport(), 0.45)
+	Effects.spawn_text(_units_parent, global_position + Vector3(0, 5.5, 0), "WAR DRUMS!", Color(1, 0.55, 0.2), 80)
+	for minion in demons:
+		minion.storm(war_drums_seconds)
+	order_given.emit("war_drums")
 
 
 ## 1-4 on the sideline: a short order to every demon of one type.
@@ -542,7 +565,7 @@ func try_claw() -> void:
 		rotation.y, claw_range, Color(1.0, 0.55, 0.2, 1.0), side, claw_arc_degrees)
 	var hits := 0
 	var damage := get_claw_damage()
-	for hero in get_tree().get_nodes_in_group("hero"):
+	for hero in get_tree().get_nodes_in_group("hero_side"):
 		var unit := hero as Unit
 		if unit.is_dead:
 			continue
@@ -639,7 +662,7 @@ func try_slam() -> void:
 ## Hurts every hero inside the circle. Returns how many were hit.
 func _damage_heroes_in_circle(center: Vector3, radius: float, amount: float) -> int:
 	var hits := 0
-	for hero in get_tree().get_nodes_in_group("hero"):
+	for hero in get_tree().get_nodes_in_group("hero_side"):
 		var unit := hero as Unit
 		if unit.is_dead:
 			continue
@@ -680,7 +703,7 @@ func try_fire_rain() -> void:
 		for k in 2:
 			var offset := Vector3(randf_range(-1, 1), 0, randf_range(-1, 1)).normalized() * randf() * fire_rain_radius
 			Effects.spawn_fireball(_units_parent, center + offset)
-		for hero in get_tree().get_nodes_in_group("hero"):
+		for hero in get_tree().get_nodes_in_group("hero_side"):
 			var unit := hero as Unit
 			var d := Vector2(unit.global_position.x - center.x, unit.global_position.z - center.z).length()
 			if not unit.is_dead and d <= fire_rain_radius + unit.body_radius:

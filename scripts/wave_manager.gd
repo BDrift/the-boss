@@ -26,7 +26,11 @@ signal gate_changed(gate_index: int)
 @export var settings: HordeSettings = preload("res://data/horde_settings.tres")
 
 ## Names of the gates, in the same order as Arena.GATES.
-const GATE_NAMES: Array[String] = ["South-west", "South-east", "West", "East"]
+## The 5th name is the Hell Portal (an unlock from the Throne Room).
+const GATE_NAMES: Array[String] = ["South-west", "South-east", "West", "East", "Hell Portal"]
+## Where the Hell Portal opens (Throne Room unlock "hell_portal"): mid-arena,
+## a bit south of the middle.
+const HELL_PORTAL := Vector3(0.0, 0.0, 4.0)
 
 ## How long the horde has been running (seconds).
 var time_running: float = 0.0
@@ -62,7 +66,7 @@ func start(boss: Boss, round_number: int = 1) -> void:
 	packs_sent = 0
 	troops_sent = 0
 	_incoming = 0
-	_gate_index = randi() % Arena.GATES.size()
+	_gate_index = randi() % gate_count()
 	_timer = settings.first_pack_delay
 	_next_surge = 0
 	_mood = "normal"
@@ -70,6 +74,13 @@ func start(boss: Boss, round_number: int = 1) -> void:
 	speed_boost = 1.0
 	speed_boost_left = 0.0
 	running = true
+	if Progress.is_unlocked("hell_portal") and _portal_fx == null:
+		_make_portal_fx()
+
+
+## How many gates there are (4, or 5 with the Hell Portal unlocked).
+func gate_count() -> int:
+	return Arena.GATES.size() + (1 if Progress.is_unlocked("hell_portal") else 0)
 
 
 func stop() -> void:
@@ -78,14 +89,14 @@ func stop() -> void:
 
 ## Picks the gate for the next packs (-1 = mixed).
 func choose_gate(gate_index: int) -> void:
-	chosen_gate = clampi(gate_index, -1, Arena.GATES.size() - 1)
+	chosen_gate = clampi(gate_index, -1, gate_count() - 1)
 	gate_changed.emit(chosen_gate)
 
 
-## Tab: mixed -> South-west -> South-east -> West -> East -> mixed ...
+## Tab: mixed -> South-west -> South-east -> West -> East (-> Hell Portal) -> mixed ...
 func cycle_gate() -> void:
 	var next := chosen_gate + 1
-	choose_gate(-1 if next >= Arena.GATES.size() else next)
+	choose_gate(-1 if next >= gate_count() else next)
 
 
 ## Packs come "multiplier" times faster for "seconds" (War Roar).
@@ -274,11 +285,53 @@ func _pick_spot() -> Vector3:
 func _next_gate_spot() -> Vector3:
 	var index := chosen_gate
 	if index < 0:
-		index = _gate_index % Arena.GATES.size()
+		index = _gate_index % gate_count()
 		_gate_index += 1
+	if index >= Arena.GATES.size():
+		return HELL_PORTAL
 	var gate: Vector3 = Arena.GATES[index]
 	# A little into the arena so the pack doesn't start inside the wall.
 	return gate - gate.normalized() * 2.0
+
+
+## The Hell Portal: a burning ring in the floor with a red light.
+var _portal_fx: Node3D
+
+
+func _make_portal_fx() -> void:
+	_portal_fx = Node3D.new()
+	get_parent().add_child(_portal_fx)
+	_portal_fx.global_position = HELL_PORTAL + Vector3(0, 0.05, 0)
+	var ring := MeshInstance3D.new()
+	var torus := TorusMesh.new()
+	torus.inner_radius = 1.6
+	torus.outer_radius = 2.0
+	ring.mesh = torus
+	ring.scale = Vector3(1, 0.15, 1)
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = Color(1.0, 0.25, 0.05)
+	ring.material_override = mat
+	_portal_fx.add_child(ring)
+	var pit := MeshInstance3D.new()
+	var disc := CylinderMesh.new()
+	disc.top_radius = 1.65
+	disc.bottom_radius = 1.65
+	disc.height = 0.02
+	pit.mesh = disc
+	var pit_mat := StandardMaterial3D.new()
+	pit_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	pit_mat.albedo_color = Color(0.25, 0.01, 0.0)
+	pit.material_override = pit_mat
+	_portal_fx.add_child(pit)
+	var light := OmniLight3D.new()
+	light.light_color = Color(1.0, 0.3, 0.1)
+	light.light_energy = 2.5
+	light.omni_range = 6.0
+	light.position.y = 0.8
+	_portal_fx.add_child(light)
+	var spin := ring.create_tween().set_loops()
+	spin.tween_property(ring, "rotation:y", TAU, 6.0).from(0.0)
 
 
 ## A red circle on the floor that grows and blinks: "something is coming here!"

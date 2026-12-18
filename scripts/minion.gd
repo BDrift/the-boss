@@ -175,6 +175,21 @@ func obey_order() -> void:
 	cheer(randf() * 0.1)
 
 
+## War Drums (boss, R): every demon storms the hero, faster and fiercer.
+## Gargoyles dive at once. Brutes hit like a charge.
+func storm(seconds: float) -> void:
+	if is_dead:
+		return
+	_order_left = maxf(_order_left, seconds)
+	_order_speed = maxf(_order_speed, 2.0)
+	_order_damage = maxf(_order_damage, 1.3)
+	if minion_type == "brute":
+		_charging = true
+	if dive_cooldown > 0.0:
+		_dive_cooldown_left = 0.0
+	cheer(randf() * 0.15)
+
+
 func _update_orders(delta: float) -> void:
 	if _haste_left > 0.0:
 		_haste_left -= delta
@@ -336,7 +351,7 @@ func _physics_process(delta: float) -> void:
 
 	_dive_cooldown_left = maxf(_dive_cooldown_left - delta, 0.0)
 
-	var hero := get_tree().get_first_node_in_group("hero") as Unit
+	var hero := _pick_target()
 	var desired := Vector3.ZERO
 	if hero != null and not hero.is_dead:
 		face_towards(hero.global_position)
@@ -352,6 +367,20 @@ func _physics_process(delta: float) -> void:
 	velocity = desired + _separation_push() * 2.0 + consume_knockback(delta)
 	move_and_slide()
 	global_position = Arena.clamp_position(global_position, body_radius)
+
+
+## Who to go for: the hero, unless his companion (elite rounds) is closer
+## AND within a few meters - then she gets torn apart first.
+func _pick_target() -> Unit:
+	var hero := get_tree().get_first_node_in_group("hero") as Unit
+	for companion in get_tree().get_nodes_in_group("companions"):
+		var c := companion as Unit
+		if c.is_dead:
+			continue
+		var d := global_position.distance_to(c.global_position)
+		if d < 4.0 and (hero == null or hero.is_dead or d < global_position.distance_to(hero.global_position)):
+			return c
+	return hero
 
 
 func _attack(hero: Unit, damage_mult: float = 1.0) -> void:

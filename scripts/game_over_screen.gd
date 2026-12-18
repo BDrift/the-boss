@@ -9,6 +9,7 @@ extends CanvasLayer
 @onready var menu_button: Button = %MenuButton
 @onready var panel: Control = %Panel
 @onready var title: Label = %Title
+@onready var subtitle: Label = $Center/Panel/VBox/Subtitle
 
 
 func _ready() -> void:
@@ -19,10 +20,18 @@ func _ready() -> void:
 		get_tree().change_scene_to_file("res://scenes/ui/main_menu.tscn"))
 
 
-func show_game_over(rounds_survived: int, hero_counters: Dictionary, souls_earned: int) -> void:
-	souls_label.text = "+%d souls  (you have %d)    Best: %d rounds\nSpend souls at the Dark Altar in the main menu." % [
-		souls_earned, Progress.souls, Progress.best_rounds]
-	rounds_label.text = "You survived %d round%s" % [rounds_survived, "" if rounds_survived == 1 else "s"]
+## "won" = you beat the Champion of the last round (the run is won).
+func show_game_over(rounds_survived: int, hero_counters: Dictionary, gold_earned: int, won: bool = false) -> void:
+	souls_label.text = "+%d gold  (you have %d)    Best: %d / %d rounds\nSpend gold in the Throne Room in the main menu." % [
+		gold_earned, Progress.gold, Progress.best_rounds, ProgressionList.RUN_ROUNDS]
+	rounds_label.text = "You survived %d of %d rounds" % [rounds_survived, ProgressionList.RUN_ROUNDS]
+	if won:
+		title.text = "VICTORY"
+		title.add_theme_color_override("font_color", Color(1, 0.82, 0.3))
+		subtitle.text = "The Champion has fallen. The dungeon is yours."
+		rounds_label.text = "All %d heroes defeated!" % ProgressionList.RUN_ROUNDS
+		if Progress.max_oath() > Progress.active_oath():
+			souls_label.text += "\nA new HERO'S OATH is open: swear it in the main menu for a harder run and more gold."
 	var gear: Array[String] = []
 	for counter in hero_counters:
 		gear.append(HeroCounters.level_name(counter, hero_counters[counter]))

@@ -98,6 +98,14 @@ static func is_available(upgrade: Dictionary, boss: Boss) -> bool:
 		return false
 	if upgrade.has("requires") and boss.upgrade_level(upgrade["requires"]) == 0:
 		return false
+	# Some kinds of cards must be unlocked in the Throne Room first
+	# (progression_list.gd UNLOCKS).
+	if upgrade.has("needs_tags") and not Progress.is_unlocked("forbidden_tomes"):
+		return false
+	if upgrade.has("needs_max") and not Progress.is_unlocked("blood_evolution"):
+		return false
+	if upgrade["rarity"] == "legendary" and not Progress.is_unlocked("crown_of_ashes"):
+		return false
 	# Rule-breakers: enough cards of both tags.
 	if upgrade.has("needs_tags"):
 		var owned := tag_counts(boss)

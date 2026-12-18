@@ -11,7 +11,10 @@ extends Node3D
 ##                  Leftover mana can still summon troops with 1-4.
 ## Hero dies -> the hero "learns" (counter to your biggest damage source),
 ##              you pick 1 of 3 upgrades, the next round starts.
-## Boss dies -> game over screen with the number of rounds survived.
+## A run is 12 rounds (ProgressionList.RUN_ROUNDS). Every 5th round is an
+## ELITE round: the hero brings one companion (companion.gd). The hero of
+## the last round is the Champion. Beat him and you WIN the run.
+## Boss dies -> the run is lost. Either way you earn gold for the Throne Room.
 
 enum Phase { PLANNING, HORDES, BOSS, ROUND_END, GAME_OVER }
 
@@ -36,6 +39,8 @@ var phase: Phase = Phase.PLANNING
 var hero_counters: Dictionary = {}
 var damage_tracker := DamageTracker.new()
 var hero: Hero
+## The hero's companion this round ("priest", "archer" or "" = none).
+var companion_kind: String = ""
 var is_game_over: bool = false
 ## Rerolls of the upgrade cards left this run (perk "Fate Weaver").
 var rerolls_left: int = 0
@@ -85,7 +90,11 @@ func _ready() -> void:
 	# command line arguments. Pressing F5 in Godot never starts it.
 	if "--autotest" in OS.get_cmdline_user_args():
 		add_child(load("res://scripts/debug/autotest.gd").new())
-	start_round(1)
+	var first_round := 1
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--start_round="):
+			first_round = maxi(int(arg.trim_prefix("--start_round=")), 1)
+	start_round(first_round)
 
 
 func _set_phase(new_phase: Phase) -> void:
@@ -117,6 +126,11 @@ func start_round(number: int) -> void:
 	hero.global_position = Arena.HERO_DOOR
 	hero.face_towards(Vector3.ZERO)
 	hero.setup(round_number, hero_counters)
+	# Elite round: the hero brings ONE companion (priest or archer, taking turns).
+	companion_kind = ""
+	if number % ProgressionList.ELITE_EVERY == 0:
+		companion_kind = "priest" if roundi(float(number) / ProgressionList.ELITE_EVERY) % 2 == 1 else "archer"
+		Companion.create(units, companion_kind, hero, 1.0 + Progress.oath_value("companion_power") / 100.0)
 	$Camera3D.snap()
 	hero.damaged.connect(_on_hero_damaged)
 	hero.died.connect(_on_hero_died)
@@ -137,6 +151,11 @@ func _on_plan_confirmed() -> void:
 	_set_phase(Phase.HORDES)
 	hero.active = true
 	boss.enter_sideline()
+	if companion_kind != "":
+		Effects.spawn_text(units, hero.global_position + Vector3(0, 5, 0),
+			"ELITE ROUND: THE HERO BRINGS A %s!" % companion_kind.to_upper(), Color(1, 0.85, 0.4), 60)
+	elif hero.is_champion:
+		Effects.spawn_text(units, hero.global_position + Vector3(0, 5, 0), "THE CHAMPION ARRIVES!", Color(1, 0.85, 0.4), 72)
 	for text in _set_bonus_texts:
 		hud.toast("SET BONUS  " + text, Color(1, 0.85, 0.4))
 	_set_bonus_texts.clear()
@@ -265,6 +284,11 @@ func _on_hero_died(_unit: Unit) -> void:
 	if is_game_over:
 		return
 	_clear_minions()
+	_clear_companions()
+	# The Champion of the last round is dead: the run is WON.
+	if round_number >= ProgressionList.RUN_ROUNDS:
+		_win_run()
+		return
 
 	# ---- THE HERO LEARNS ----
 	var top_source := damage_tracker.get_top_source()
@@ -330,7 +354,9 @@ func _on_upgrade_chosen(upgrade_id: String) -> void:
 	_set_bonus_texts = Upgrades.apply(upgrade_id, boss)
 	for text in _set_bonus_texts:
 		print("  Set bonus: ", text)
-	boss.heal(boss.max_health * (heal_between_rounds + boss.bonus("round_heal") / 100.0))
+	# The Hero's Oath "Oath of Attrition" makes this heal smaller.
+	boss.heal(boss.max_health * (heal_between_rounds + boss.bonus("round_heal") / 100.0)
+		* (1.0 + Progress.oath_value("boss_heal") / 100.0))
 	get_tree().paused = false
 	start_round(round_number + 1)
 
@@ -341,10 +367,23 @@ func _on_boss_died(_unit: Unit) -> void:
 	# Rounds survived = heroes defeated (the current round was lost).
 	var rounds_survived := round_number - 1
 	print("Game over. Rounds survived: %d" % rounds_survived)
-	var souls := Progress.finish_run(rounds_survived, hero_counters)
+	var gold := Progress.finish_run(rounds_survived, hero_counters, false)
 	await get_tree().create_timer(1.5).timeout
 	get_tree().paused = true
-	game_over_screen.show_game_over(rounds_survived, hero_counters, souls)
+	game_over_screen.show_game_over(rounds_survived, hero_counters, gold, false)
+
+
+## You beat the Champion of the last round.
+func _win_run() -> void:
+	is_game_over = true
+	_set_phase(Phase.GAME_OVER)
+	print("RUN WON! All %d heroes defeated." % round_number)
+	var gold := Progress.finish_run(round_number, hero_counters, true)
+	Effects.screen_flash(get_tree(), Color(1, 0.8, 0.3, 0.4), 1.0)
+	for minion in get_tree().get_nodes_in_group("minions"):
+		(minion as Minion).cheer(randf() * 0.3)
+	get_tree().paused = true
+	game_over_screen.show_game_over(round_number, hero_counters, gold, true)
 
 
 func _clear_minions() -> void:
@@ -353,6 +392,11 @@ func _clear_minions() -> void:
 		var m := minion as Minion
 		m.is_dead = true
 		DemonPool.give_back(m)
+
+
+func _clear_companions() -> void:
+	for companion in get_tree().get_nodes_in_group("companions"):
+		companion.queue_free()
 
 
 func _exit_tree() -> void:

@@ -108,7 +108,11 @@ func _build_minion_buttons() -> void:
 
 func _on_round_started(round_number: int, hero: Hero) -> void:
 	_hero = hero
-	round_label.text = "Round %d" % round_number
+	round_label.text = "Round %d / %d" % [round_number, ProgressionList.RUN_ROUNDS]
+	if hero.is_champion:
+		round_label.text += "  -  THE CHAMPION"
+	elif round_number % ProgressionList.ELITE_EVERY == 0:
+		round_label.text += "  -  ELITE"
 	hero.health_changed.connect(_on_hero_health_changed)
 	_on_hero_health_changed(hero.health, hero.max_health)
 	var gear: Array[String] = []
@@ -265,6 +269,7 @@ var _horde_controls: HBoxContainer
 var _order_buttons: Dictionary = {}  # minion type -> Button
 var _roar_button: Button
 var _sacrifice_button: Button
+var _drums_button: Button
 var _gate_button: Button
 
 
@@ -288,6 +293,10 @@ func _build_horde_controls() -> void:
 	_roar_button.pressed.connect(func(): _boss.try_war_roar())
 	_sacrifice_button = _horde_button(Color(0.9, 0.15, 0.2))
 	_sacrifice_button.pressed.connect(func(): _boss.try_sacrifice())
+	# War Drums only shows when it is unlocked in the Throne Room.
+	if Progress.is_unlocked("war_drums"):
+		_drums_button = _horde_button(Color(1, 0.6, 0.2))
+		_drums_button.pressed.connect(func(): _boss.try_war_drums())
 	_horde_controls.add_child(VSeparator.new())
 	_gate_button = _horde_button(Color(0.8, 0.75, 0.6))
 	_gate_button.pressed.connect(func(): _game.wave_manager.cycle_gate())
@@ -313,6 +322,8 @@ func _update_horde_controls() -> void:
 		_set_ability_button(_order_buttons[type], "%d  %s\n%s" % [i + 1, MinionData.INFO[type]["name"], ORDER_NAMES[type]], left)
 	_set_ability_button(_roar_button, "Q  War Roar\nfaster horde", _boss.sideline_cooldowns["war_roar"])
 	_set_ability_button(_sacrifice_button, "E  Sacrifice\ndemons near you", _boss.sideline_cooldowns["sacrifice"])
+	if _drums_button:
+		_set_ability_button(_drums_button, "R  War Drums\nALL demons charge", _boss.sideline_cooldowns["war_drums"])
 	var gate: int = _game.wave_manager.chosen_gate
 	_gate_button.text = "Tab  Gate\n%s" % ("all gates" if gate < 0 else WaveManager.GATE_NAMES[gate])
 
@@ -329,6 +340,10 @@ func _set_ability_button(button: Button, text: String, cooldown_left: float) -> 
 func _on_order_given(minion_type: String) -> void:
 	if _order_buttons.has(minion_type):
 		UiJuice.punch(_order_buttons[minion_type], 0.15)
+	if not ORDER_SHOUTS.has(minion_type):
+		if _drums_button:
+			UiJuice.punch(_drums_button, 0.15)
+		return
 	var hero := get_tree().get_first_node_in_group("hero") as Node3D
 	if hero:
 		Effects.spawn_text(hero.get_parent(), hero.global_position + Vector3(0, 4.2, 0), ORDER_SHOUTS[minion_type],
