@@ -11,7 +11,7 @@ extends Node
 ## - You can CHOOSE THE GATE the next packs come through (Tab or the HUD buttons).
 ## - A warning ring on the floor shows where demons are about to appear.
 ## - Some demons are ELITE: bigger, tougher, with a golden glow.
-## The stream stops when the boss jumps in (the survivors rally).
+## The stream stops when the boss transforms (the survivors rally).
 ##
 ## ALL the numbers are in data/horde_settings.tres (double-click it in Godot).
 
@@ -91,7 +91,7 @@ func stop() -> void:
 
 ## True while the hero is clearly lower than he should be at this rage
 ## (see "Keep the hero alive" in horde_settings). Then no new packs come,
-## so the horde wears him down instead of killing him before the boss jumps in.
+## so the horde wears him down instead of killing him before the boss transforms.
 func hero_needs_mercy() -> bool:
 	var hero := get_tree().get_first_node_in_group("hero") as Hero
 	if hero == null or hero.is_dead or _boss == null:

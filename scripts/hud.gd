@@ -3,7 +3,7 @@ extends CanvasLayer
 ## the hero's learned counters, and the four minion buttons (with costs).
 ## You can click the buttons or press 1-4.
 ## During the horde phase a big rage meter sits at the bottom of the screen;
-## when it is full, "RAGE FULL! CLICK TO JUMP IN" pulses above it.
+## when it is full, "RAGE FULL! PRESS F TO TRANSFORM" pulses above it.
 
 var _boss: Boss
 var _hero: Hero
@@ -68,6 +68,7 @@ func setup(game, boss: Boss) -> void:
 	boss.troop_soul.connect(_on_troop_soul)
 	boss.order_given.connect(_on_order_given)
 	_build_horde_controls()
+	rage_call.text = "RAGE FULL!  PRESS F TO TRANSFORM"
 	_on_rage_changed(boss.rage)
 	game.round_started.connect(_on_round_started)
 	_on_boss_health_changed(boss.health, boss.max_health)
@@ -118,7 +119,7 @@ func _on_round_started(round_number: int, hero: Hero) -> void:
 	var gear: Array[String] = []
 	for counter in hero.counters:
 		gear.append(HeroCounters.level_name(counter, hero.counters[counter]))
-	hero_gear_label.text = "Hero gear: " + (", ".join(gear) if gear.size() > 0 else "none yet")
+	hero_gear_label.text = "Hero habits: " + (", ".join(gear) if gear.size() > 0 else "none yet")
 
 
 func _on_boss_health_changed(current: float, maximum: float) -> void:
@@ -138,7 +139,7 @@ func _on_rage_changed(current: float) -> void:
 	if _boss.enrage_left > 0.0:
 		rage_label.text = "ENRAGED  %ds" % ceili(_boss.enrage_left)
 	elif current >= 100.0:
-		rage_label.text = "Rage  FULL - jump in!"
+		rage_label.text = "Rage  FULL - press F!"
 	else:
 		rage_label.text = "Rage  %d%%" % floori(current)
 
@@ -175,7 +176,7 @@ func _update_horde_rage(delta: float) -> void:
 		alive, seconds / 60, seconds % 60]
 
 
-## Shows the pulsing "RAGE FULL! CLICK TO JUMP IN" text while you may jump in.
+## Shows the pulsing "RAGE FULL! PRESS F TO TRANSFORM" text while you may transform.
 func _update_rage_call() -> void:
 	var show_it: bool = _game != null and _game.phase == _game.Phase.HORDES and _boss.is_rage_full()
 	if show_it == rage_call.visible:
@@ -260,17 +261,17 @@ var _toasts: int = 0
 
 # ---------------------------------------------------------------- Horde controls
 
-## The row of buttons above the rage meter in the horde phase: one ORDER per
-## demon type (keys 1-4), the boss's two sideline abilities (Q, E) and the gate
-## the packs come through (Tab). Built in code so it is easy to add buttons.
-const ORDER_NAMES := {"imp": "SWARM", "minion": "SHIELD WALL", "brute": "CHARGE", "gargoyle": "DIVE"}
-const ORDER_SHOUTS := {"imp": "IMPS, SWARM HIM!", "minion": "MINIONS, SHIELD WALL!", "brute": "BRUTES, CHARGE!", "gargoyle": "GARGOYLES, DIVE!"}
+## The row of buttons above the rage meter in the horde phase (normal form).
+## Few buttons on purpose: you lead the horde by WALKING (demons in your ring
+## follow you; stand still and they attack). Built in code so it is easy to
+## add buttons.
 var _horde_controls: HBoxContainer
-var _order_buttons: Dictionary = {}  # minion type -> Button
-var _roar_button: Button
+var _shove_button: Button
+var _command_button: Button
 var _sacrifice_button: Button
 var _drums_button: Button
 var _gate_button: Button
+var _transform_button: Button
 
 
 func _build_horde_controls() -> void:
@@ -283,14 +284,10 @@ func _build_horde_controls() -> void:
 	_horde_controls.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_horde_controls.offset_bottom = -104.0
 	_horde_controls.offset_top = -152.0
-	for i in MinionData.ORDER.size():
-		var type: String = MinionData.ORDER[i]
-		var button := _horde_button(MinionData.INFO[type]["color"])
-		button.pressed.connect(func(): _boss.try_order(type))
-		_order_buttons[type] = button
-	_horde_controls.add_child(VSeparator.new())
-	_roar_button = _horde_button(Color(1, 0.4, 0.25))
-	_roar_button.pressed.connect(func(): _boss.try_war_roar())
+	_shove_button = _horde_button(Color(1, 0.75, 0.5))
+	_shove_button.pressed.connect(func(): _boss.try_shove())
+	_command_button = _horde_button(Color(1, 0.4, 0.25))
+	_command_button.pressed.connect(func(): _boss.try_command_roar())
 	_sacrifice_button = _horde_button(Color(0.9, 0.15, 0.2))
 	_sacrifice_button.pressed.connect(func(): _boss.try_sacrifice())
 	# War Drums only shows when it is unlocked in the Throne Room.
@@ -300,12 +297,18 @@ func _build_horde_controls() -> void:
 	_horde_controls.add_child(VSeparator.new())
 	_gate_button = _horde_button(Color(0.8, 0.75, 0.6))
 	_gate_button.pressed.connect(func(): _game.wave_manager.cycle_gate())
+	_transform_button = _horde_button(Color(1, 0.3, 0.15))
+	_transform_button.pressed.connect(func():
+		if _boss.is_rage_full():
+			_game.transform_boss()
+		else:
+			flash_rage_not_full())
 	_horde_controls.visible = false
 
 
 func _horde_button(color: Color) -> Button:
 	var button := Button.new()
-	button.custom_minimum_size = Vector2(118, 46)
+	button.custom_minimum_size = Vector2(124, 46)
 	button.focus_mode = Control.FOCUS_NONE  # Keys never "press" a focused button.
 	button.add_theme_font_size_override("font_size", 13)
 	button.add_theme_color_override("font_color", color.lightened(0.35))
@@ -316,16 +319,16 @@ func _horde_button(color: Color) -> Button:
 func _update_horde_controls() -> void:
 	if _horde_controls == null or not _horde_controls.visible:
 		return
-	for i in MinionData.ORDER.size():
-		var type: String = MinionData.ORDER[i]
-		var left: float = _boss.order_cooldowns_left[type]
-		_set_ability_button(_order_buttons[type], "%d  %s\n%s" % [i + 1, MinionData.INFO[type]["name"], ORDER_NAMES[type]], left)
-	_set_ability_button(_roar_button, "Q  War Roar\nfaster horde", _boss.sideline_cooldowns["war_roar"])
-	_set_ability_button(_sacrifice_button, "E  Sacrifice\ndemons near you", _boss.sideline_cooldowns["sacrifice"])
+	var cd: Dictionary = _boss.ability_cooldowns
+	_set_ability_button(_shove_button, "Left click  Shove\npush him in!", cd["shove"])
+	_set_ability_button(_command_button, "Right click  Roar\ndemons near you attack", cd["command"])
+	_set_ability_button(_sacrifice_button, "E  Sacrifice\ndemons near you", cd["sacrifice"])
 	if _drums_button:
-		_set_ability_button(_drums_button, "R  War Drums\nALL demons charge", _boss.sideline_cooldowns["war_drums"])
+		_set_ability_button(_drums_button, "R  War Drums\nALL demons charge", cd["war_drums"])
 	var gate: int = _game.wave_manager.chosen_gate
 	_gate_button.text = "Tab  Gate\n%s" % ("all gates" if gate < 0 else WaveManager.GATE_NAMES[gate])
+	_transform_button.text = "F  TRANSFORM\n%s" % ("READY!" if _boss.is_rage_full() else "rage %d%%" % floori(_boss.rage))
+	_transform_button.modulate = Color(1.3, 1.1, 1.0) if _boss.is_rage_full() else Color(1, 1, 1, 0.5)
 
 
 func _set_ability_button(button: Button, text: String, cooldown_left: float) -> void:
@@ -337,17 +340,19 @@ func _set_ability_button(button: Button, text: String, cooldown_left: float) -> 
 		button.modulate = Color.WHITE
 
 
-func _on_order_given(minion_type: String) -> void:
-	if _order_buttons.has(minion_type):
-		UiJuice.punch(_order_buttons[minion_type], 0.15)
-	if not ORDER_SHOUTS.has(minion_type):
-		if _drums_button:
-			UiJuice.punch(_drums_button, 0.15)
-		return
+## Shouts for the orders the demons near you carry out (command roar).
+const ORDER_SHOUTS := {"command": "RIP HIM APART!"}
+
+
+func _on_order_given(order: String) -> void:
+	if order == "command":
+		UiJuice.punch(_command_button, 0.15)
+	elif order == "war_drums" and _drums_button:
+		UiJuice.punch(_drums_button, 0.15)
 	var hero := get_tree().get_first_node_in_group("hero") as Node3D
-	if hero:
-		Effects.spawn_text(hero.get_parent(), hero.global_position + Vector3(0, 4.2, 0), ORDER_SHOUTS[minion_type],
-			MinionData.INFO[minion_type]["color"].lightened(0.3), 56)
+	if hero and ORDER_SHOUTS.has(order):
+		Effects.spawn_text(hero.get_parent(), hero.global_position + Vector3(0, 4.2, 0), ORDER_SHOUTS[order],
+			Color(1, 0.55, 0.35), 56)
 
 
 # ---------------------------------------------------------------- Juice

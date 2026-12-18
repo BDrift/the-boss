@@ -48,8 +48,11 @@ func _ready() -> void:
 	_close_panels()
 	_animate_intro()
 	_add_embers()
-	# Developer option: "-- --shot=file.png" saves a screenshot of the menu and quits.
+	# Developer options: "-- --shot=file.png" saves a screenshot of the menu and quits,
+	# "--throne_room" opens the Throne Room first.
 	for arg in args:
+		if arg == "--throne_room":
+			_open_altar()
 		if arg.begins_with("--shot="):
 			await get_tree().create_timer(1.5).timeout
 			get_viewport().get_texture().get_image().save_png(arg.trim_prefix("--shot="))
@@ -135,6 +138,8 @@ func _close_panels() -> void:
 	_settings.hide()
 	_altar.hide()
 	menu_box.show()
+	if _oath_button:
+		_update_oath()
 	if Progress.runs_played > 0:
 		record_label.text = "Best: %d / %d rounds    Runs won: %d    Gold: %d" % [
 			Progress.best_rounds, ProgressionList.RUN_ROUNDS, Progress.runs_won, Progress.gold]

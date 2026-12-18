@@ -3,12 +3,13 @@ extends Node3D
 ## Every round has three phases:
 ##   1. PLANNING  - the game is paused. The War Table: spend mana to shape the
 ##                  horde (planning_screen.gd, items in war_table_list.gd).
-##   2. HORDES    - mixed demons pour in non-stop, faster and faster
-##                  (wave_manager.gd). You wait on the sideline while they wear
-##                  the hero down and your RAGE fills up (about a minute).
-##                  Space = send a pack now. When rage is FULL: left click = jump in.
-##   3. BOSS      - the boss jumps into the arena and you fight with WASD/mouse.
-##                  Leftover mana can still summon troops with 1-4.
+##   2. HORDES    - mixed demons pour in non-stop (wave_manager.gd). You walk
+##                  among them in NORMAL FORM (small and weak): lead them, shove
+##                  the hero into them, roar commands. They wear the hero down
+##                  and your RAGE fills up (about a minute).
+##                  Space = send a pack now. When rage is FULL: F = TRANSFORM.
+##   3. BOSS      - the boss transforms into his full demon form and you finish
+##                  the hero. Leftover mana can still summon troops with 1-4.
 ## Hero dies -> the hero "learns" what you did MOST (hero_counters.gd memory),
 ##              you pick 1 of 3 upgrades, the next round starts.
 ## A run is 12 rounds (ProgressionList.RUN_ROUNDS). Every 5th round is an
@@ -79,7 +80,6 @@ func _ready() -> void:
 	boss.died.connect(_on_boss_died)
 	boss.landed.connect(_on_boss_landed)
 	boss.rage_full.connect(_on_rage_full)
-	boss.war_roared.connect(func(pack_speed: float, seconds: float): wave_manager.boost(pack_speed, seconds))
 	wave_manager.surge_started.connect(_on_surge_started)
 	planning_screen.plan_confirmed.connect(_on_plan_confirmed)
 	round_screen.upgrade_chosen.connect(_on_upgrade_chosen)
@@ -152,7 +152,7 @@ func _on_plan_confirmed() -> void:
 	print("The horde is unleashed (mana left %d)" % boss.mana)
 	_set_phase(Phase.HORDES)
 	hero.active = true
-	boss.enter_sideline()
+	boss.enter_normal_form()
 	if companion_kind != "":
 		Effects.spawn_text(units, hero.global_position + Vector3(0, 5, 0),
 			"ELITE ROUND: THE HERO BRINGS A %s!" % companion_kind.to_upper(), Color(1, 0.85, 0.4), 60)
@@ -175,12 +175,8 @@ func _on_plan_confirmed() -> void:
 
 func _process(delta: float) -> void:
 	if phase == Phase.HORDES:
-		# The landing marker only shows when you are allowed to jump in.
-		landing_marker.visible = boss.is_rage_full() and not boss.controlled_by_ai
-		if landing_marker.visible:
-			landing_marker.global_position = boss.get_mouse_ground_point()
 		if is_instance_valid(hero) and not hero.is_dead:
-			# Rage: you are waiting on the sideline...
+			# Rage: it fills by itself while the horde fights...
 			boss.add_rage(boss.rage_per_second_waiting * delta)
 			# ...and the hero is surrounded by many troops.
 			var close := 0
@@ -198,9 +194,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		wave_manager.send_next_pack()
 	elif event.is_action_pressed("next_gate"):
 		wave_manager.cycle_gate()
-	elif event.is_action_pressed("attack"):
+	elif event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_F:
 		if boss.is_rage_full():
-			jump_in(boss.get_mouse_ground_point())
+			transform_boss()
 		else:
 			hud.flash_rage_not_full()
 
@@ -214,7 +210,7 @@ func _on_surge_started() -> void:
 	Effects.play_sound(self, "rage_full", -6.0, 0.1)
 
 
-## The rage meter just became full: the boss may jump in now.
+## The rage meter just became full: the boss may transform now (F).
 func _on_rage_full() -> void:
 	if phase != Phase.HORDES:
 		return
@@ -229,23 +225,22 @@ func _on_rage_full() -> void:
 	for minion in get_tree().get_nodes_in_group("minions"):
 		(minion as Minion).cheer(randf() * 0.25)
 	if is_instance_valid(hero):
-		Effects.spawn_text(units, hero.global_position + Vector3(0, 5, 0), "THE BOSS IS FURIOUS!", Color(1, 0.2, 0.1), 80)
+		Effects.spawn_text(units, hero.global_position + Vector3(0, 5, 0), "RAGE FULL - PRESS F!", Color(1, 0.2, 0.1), 80)
 
 
 # ---------------------------------------------------------------- 3. Boss fight
 
-## Only works when the rage meter is full.
-func jump_in(target: Vector3) -> void:
-	if phase != Phase.HORDES or not boss.is_rage_full():
+## F at full rage: the boss transforms into his full demon form.
+func transform_boss() -> void:
+	if phase != Phase.HORDES or not boss.is_rage_full() or not boss.normal_form:
 		return
-	landing_marker.visible = false
 	# The stream stops: from now on it's you (and the survivors) against him.
 	wave_manager.stop()
-	print("Jumping in after %.1f s of horde: %d packs, %d demons. Hero health %d / %d" % [
+	print("Transforming after %.1f s of horde: %d packs, %d demons. Hero health %d / %d" % [
 		wave_manager.time_running, wave_manager.packs_sent, wave_manager.troops_sent,
 		hero.health if is_instance_valid(hero) else 0, hero.max_health if is_instance_valid(hero) else 0])
 	_set_phase(Phase.BOSS)
-	boss.jump_in(target)
+	boss.transform()
 
 
 func _on_boss_landed() -> void:
@@ -259,7 +254,7 @@ func _on_boss_landed() -> void:
 		rallied += 1
 	if rallied > 0:
 		Effects.spawn_text(units, boss.global_position + Vector3(0, 9, 0), "%d TROOPS RALLY!" % rallied, Color(1, 0.8, 0.3), 56)
-	print("Boss jumped in. Hero health left: %d / %d" % [hero.health, hero.max_health] if is_instance_valid(hero) else "")
+	print("Boss transformed. Hero health left: %d / %d" % [hero.health, hero.max_health] if is_instance_valid(hero) else "")
 
 
 func _on_hero_damaged(amount: float, source: String) -> void:

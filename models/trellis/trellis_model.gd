@@ -51,6 +51,12 @@ var _speed_blend: float = 0.0
 ## between walking and standing.
 var _smooth_speed: float = 0.0
 var _walking: bool = false
+## PERFORMANCE: when true (demons), the skeleton animation is updated only
+## every 2nd frame with 50+ demons alive and every 3rd frame with 100+.
+## Nobody can see the difference in a crowd, but it saves a lot of work.
+var anim_lod: bool = false
+var _anim_lod_wait: float = 0.0
+var _anim_lod_offset: int = 0
 ## 0 = no attack, goes negative while winding up (lean back), positive on the hit (lunge).
 var _attack: float = 0.0
 var _attack_tween: Tween
@@ -68,6 +74,7 @@ func _ready() -> void:
 		_anim.animation_finished.connect(_on_animation_finished)
 		_anim.play("idle")
 		_anim.seek(randf() * _anim.current_animation_length, true)
+		_anim_lod_offset = randi() % 6
 	# Start at a random point so a horde doesn't move in perfect sync.
 	_time = randf() * 10.0
 	if figure_light_layer > 0:
@@ -87,6 +94,7 @@ func _process(delta: float) -> void:
 	_smooth_speed = lerpf(_smooth_speed, speed, minf(delta * 10.0, 1.0))
 	if _anim:
 		_process_skeleton(_smooth_speed)
+		_update_anim_lod(delta)
 		return
 
 	var step := sin(_time * PI)
@@ -127,6 +135,19 @@ func _process_skeleton(speed: float) -> void:
 		if _anim.current_animation != "idle":
 			_anim.play("idle", blend_time)
 		_anim.speed_scale = 1.0
+
+
+func _update_anim_lod(delta: float) -> void:
+	if not anim_lod:
+		return
+	if _anim.callback_mode_process != AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL:
+		_anim.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+	_anim_lod_wait += delta
+	var crowd := Minion.all_alive(get_tree()).size()
+	var step := 1 if crowd < 50 else (2 if crowd < 100 else 3)
+	if (Engine.get_process_frames() + _anim_lod_offset) % step == 0:
+		_anim.advance(_anim_lod_wait)
+		_anim_lod_wait = 0.0
 
 
 func _on_animation_finished(anim_name: StringName) -> void:

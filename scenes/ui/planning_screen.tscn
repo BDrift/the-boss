@@ -116,7 +116,7 @@ layout_mode = 2
 theme_override_colors/font_color = Color(0.68, 0.64, 0.62, 1)
 theme_override_font_sizes/font_size = 16
 text = "The horde never stops: demons pour in from the gates and the dark, faster and faster. Spend mana to shape it.
-Wait on the sideline while it wears the hero down and fills your RAGE. When it is FULL, click to jump in and finish him.
+Walk among your demons: they FOLLOW you while you move and ATTACK when you stand still. Shove the hero into them, roar to command them. When your RAGE is FULL, press F to transform and finish him.
 Unspent mana is kept for the boss fight (summon demons with 1-4)."
 horizontal_alignment = 1
 autowrap_mode = 3

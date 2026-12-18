@@ -57,8 +57,9 @@ func show_round_end(round_number: int, damage_totals: Dictionary, top_source: St
 		learned_label.text = learn_message
 		learned_label.add_theme_font_size_override("font_size", 24 if learn_message.count("\n") == 0 else 18)
 		learned_label.add_theme_color_override("font_color", color)
-		effect_label.text = (HeroCounters.INFO[counter]["name"] + ": " + HeroCounters.INFO[counter]["effect"] + "\n" if counter != "" else "") \
-			+ "He learns what you do MOST and forgets what you stop doing. Mix your army!"
+		effect_label.text = (HeroCounters.INFO[counter]["name"] + ": " + HeroCounters.INFO[counter]["effect"] + "\n"
+			+ "YOUR CHANCE: " + HeroCounters.INFO[counter]["chance"] + "\n" if counter != "" else "") \
+			+ "He remembers what you do MOST (2 habits at most) and forgets what you stop doing."
 		learned_style.border_color = color.darkened(0.2)
 		learned_style.set_border_width_all(3)
 		learned_style.shadow_color = Color(color, 0.25)

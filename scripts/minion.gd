@@ -47,6 +47,12 @@ extends Unit
 ## How long the hero can't attack after being hit (seconds).
 @export var hit_stagger: float = 0.0
 
+@export_group("Following the boss (horde phase)")
+## While the boss (normal form) walks, demons inside his ring follow him at
+## this speed (x their own speed). Imps rush after him, brutes hold their
+## ground longer (they follow slowly).
+@export var follow_speed: float = 1.2
+
 @export_group("Role: Diver (gargoyle)")
 ## Seconds between dives (0 = no dives, attacks normally).
 @export var dive_cooldown: float = 0.0
@@ -62,7 +68,7 @@ var rallied: bool = false
 var is_elite: bool = false
 ## All demons' damage is multiplied by this. The spawn director lowers it during
 ## the horde (horde_settings "demon_damage_in_horde") and sets it back to 1
-## when the boss jumps in.
+## when the boss transforms.
 static var horde_damage_mult: float = 1.0
 
 ## The numbers from the Inspector, saved once, so a re-used demon (DemonPool)
@@ -89,6 +95,8 @@ var _attack_cooldown_left: float = 0.0
 var _dive_cooldown_left: float = 0.0
 var _boss: Boss
 var _circle_dir: float = 1.0
+## Where this demon walks inside the boss's group (so they don't all stack on one spot).
+var _follow_offset: Vector3 = Vector3.ZERO
 
 
 func _ready() -> void:
@@ -103,6 +111,17 @@ func _ready() -> void:
 	_attack_cooldown_left = randf_range(0.0, attack_cooldown)
 	_dive_cooldown_left = randf_range(0.5, dive_cooldown)
 	_circle_dir = 1.0 if randf() < 0.5 else -1.0
+	var angle := randf() * TAU
+	_follow_offset = Vector3(cos(angle), 0.0, sin(angle)) * randf_range(1.5, 4.0)
+	# PERFORMANCE with 100+ demons on screen:
+	# - demons cast no real shadow (the dark blob under their feet is enough;
+	#   the sun's shadow had to draw every demon up to 4 extra times),
+	# - their animations are updated every 2nd or 3rd frame when the arena is full.
+	if model:
+		for mesh in model.find_children("*", "GeometryInstance3D", true, false):
+			(mesh as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if "anim_lod" in model:
+			model.anim_lod = true
 
 
 ## Makes a dead demon like new again (DemonPool re-uses it).
@@ -242,11 +261,49 @@ static func all_alive(tree: SceneTree) -> Array[Minion]:
 	if frame != _alive_cache_frame:
 		_alive_cache_frame = frame
 		_alive_cache.clear()
+		_grid.clear()
+		_guards.clear()
 		for node in tree.get_nodes_in_group("minions"):
 			var m := node as Minion
 			if m and not m.is_dead:
 				_alive_cache.append(m)
+				# Also sort every demon into a grid of 2 x 2 m cells, so a demon
+				# only has to look at the few demons in the cells around it.
+				var cell := Vector2i(floori(m.global_position.x / GRID_CELL), floori(m.global_position.z / GRID_CELL))
+				if _grid.has(cell):
+					_grid[cell].append(m)
+				else:
+					_grid[cell] = [m]
+				if m.guard_radius > 0.0:
+					_guards.append(m)
 	return _alive_cache
+
+
+## PERFORMANCE: the grid. Looking at EVERY other demon from every demon is
+## 140 x 140 = 19600 checks per frame; with the grid it is a few dozen.
+const GRID_CELL := 2.0
+static var _grid: Dictionary = {}
+static var _guards: Array[Minion] = []
+
+
+## Living demons within "radius" meters of "pos" (fast, uses the grid).
+static func near(tree: SceneTree, pos: Vector3, radius: float) -> Array[Minion]:
+	all_alive(tree)
+	var found: Array[Minion] = []
+	var reach := ceili(radius / GRID_CELL)
+	var center := Vector2i(floori(pos.x / GRID_CELL), floori(pos.z / GRID_CELL))
+	var radius_sq := radius * radius
+	for x in range(center.x - reach, center.x + reach + 1):
+		for z in range(center.y - reach, center.y + reach + 1):
+			var cell = _grid.get(Vector2i(x, z))
+			if cell == null:
+				continue
+			for m in cell:
+				var dx: float = m.global_position.x - pos.x
+				var dz: float = m.global_position.z - pos.z
+				if dx * dx + dz * dz <= radius_sq:
+					found.append(m)
+	return found
 
 
 ## Called by the boss right after summoning, to apply upgrades the boss has picked.
@@ -358,7 +415,9 @@ func _physics_process(delta: float) -> void:
 
 	var hero := _pick_target()
 	var desired := Vector3.ZERO
-	if hero != null and not hero.is_dead:
+	if _is_following(hero):
+		desired = _follow_boss()
+	elif hero != null and not hero.is_dead:
 		face_towards(hero.global_position)
 		if dive_cooldown > 0.0:
 			desired = _diver_movement(hero)
@@ -372,6 +431,31 @@ func _physics_process(delta: float) -> void:
 	velocity = smooth_move(desired, delta, 8.0) + _separation_push() * 2.0 + consume_knockback(delta)
 	move_and_slide()
 	global_position = Arena.clamp_position(global_position, body_radius)
+
+
+## True while this demon follows the boss: he is walking (normal form), it is
+## inside his ring, and it is not already fighting (close to the hero).
+## Orders (charge, swarm...) and dives always go for the hero.
+func _is_following(hero: Unit) -> bool:
+	if _boss == null or not _boss.is_leading() or _charging or _order_left > 0.0:
+		return false
+	if global_position.distance_to(_boss.global_position) > _boss.follow_radius:
+		return false
+	return hero == null or hero.is_dead or edge_distance_to(hero) > 2.5
+
+
+## Walk with the boss: to a spot a little ahead of him, each demon its own spot.
+func _follow_boss() -> Vector3:
+	var ahead := _boss.velocity
+	ahead.y = 0.0
+	var goal := _boss.global_position + ahead * 0.5 + _follow_offset
+	var to_goal := goal - global_position
+	to_goal.y = 0.0
+	if to_goal.length() < 0.4:
+		return Vector3.ZERO
+	face_towards(goal)
+	var speed := move_speed * follow_speed * _speed_mult()
+	return to_goal.normalized() * speed * minf(to_goal.length() / 1.5, 1.0)
 
 
 ## Who to go for: the hero, unless his companion (elite rounds) is closer
@@ -390,6 +474,17 @@ func _pick_target() -> Unit:
 
 func _attack(hero: Unit, damage_mult: float = 1.0) -> void:
 	_attack_cooldown_left = attack_cooldown
+	var as_hero := hero as Hero
+	if as_hero:
+		as_hero.incoming_from = global_position
+		# Habit "Brute Wary": he may sidestep a brute's blow.
+		if is_large and as_hero.try_sidestep(global_position):
+			play_attack_animation(0.15)
+			return
+		# COMBO: a gargoyle diving on a POISONED hero hits twice as hard.
+		if dive_cooldown > 0.0 and damage_mult > 1.0 and as_hero.is_poisoned():
+			damage_mult *= 2.0
+			as_hero.combo_text("TOXIC DIVE!", Color(0.5, 1.0, 0.4))
 	hero.take_damage(damage * damage_mult * _order_damage * _swarm_multiplier() * horde_damage_mult, minion_type)
 	if poison_dps > 0.0:
 		hero.apply_poison(poison_dps * horde_damage_mult, poison_duration, minion_type)
@@ -403,8 +498,9 @@ func _attack(hero: Unit, damage_mult: float = 1.0) -> void:
 		# A charging brute (the boss's order) hits twice as hard and stops charging.
 		var charge_mult := 2.2 if _charging else 1.0
 		hero.apply_knockback(away.normalized() * hit_knockback * charge_mult)
-		if hero is Hero and hit_stagger > 0.0:
-			(hero as Hero).stagger(hit_stagger * charge_mult)
+		# COMBO: brutes knock the hero DOWN - and imps punish a hero on the ground.
+		if as_hero and hit_stagger > 0.0:
+			as_hero.knock_down()
 		if _charging:
 			_charging = false
 			_order_left = 0.0
@@ -419,9 +515,8 @@ func _swarm_multiplier() -> float:
 	if swarm_bonus_per_ally <= 0.0:
 		return 1.0
 	var allies := 0
-	for m in all_alive(get_tree()):
-		if m != self and not m.is_dead and m.minion_type == minion_type \
-				and m.global_position.distance_to(global_position) < swarm_radius:
+	for m in near(get_tree(), global_position, swarm_radius):
+		if m != self and m.minion_type == minion_type:
 			allies += 1
 	return 1.0 + minf(allies * swarm_bonus_per_ally, swarm_bonus_max)
 
@@ -449,7 +544,8 @@ func _diver_movement(hero: Unit) -> Vector3:
 
 ## Guard role: troops close to a living guard (a Minion) take less damage.
 func _modify_incoming_damage(amount: float, _source: String, _is_poison: bool) -> float:
-	for guard in all_alive(get_tree()):
+	all_alive(get_tree())
+	for guard in _guards:
 		if guard == self or guard.is_dead or guard.guard_radius <= 0.0:
 			continue
 		if guard.global_position.distance_to(global_position) < guard.guard_radius:
@@ -460,8 +556,9 @@ func _modify_incoming_damage(amount: float, _source: String, _is_poison: bool) -
 ## Pushes away from other minions that are too close (flyers only avoid flyers).
 func _separation_push() -> Vector3:
 	var push := Vector3.ZERO
-	for m in all_alive(get_tree()):
-		if m == self or m.is_dead or m.is_flying != is_flying:
+	# Only demons in the cells around us can be close enough to push.
+	for m in near(get_tree(), global_position, body_radius + 1.6):
+		if m == self or m.is_flying != is_flying:
 			continue
 		var away := global_position - m.global_position
 		away.y = 0.0

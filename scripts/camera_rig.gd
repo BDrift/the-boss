@@ -1,9 +1,9 @@
 extends Camera3D
 ## Follows the action in the big arena (attached to the Camera3D in main.tscn).
-## - Planning and hordes: follows the hero (pulled a little towards the
-##   horde that is fighting him, and zoomed out a bit to see the swarm).
-## - Boss fight: follows the boss (pulled a little towards the hero so you
-##   can see who you fight).
+## - Planning: follows the hero (pulled a little towards the horde).
+## - Hordes and boss fight: follows YOU, the boss (pulled a little towards
+##   the hero so you can see who you fight). Zoomed out a bit in the horde
+##   phase to see the swarm.
 ## The camera keeps the angle it has in the scene; only its position moves.
 
 ## How fast the camera catches up (higher = snappier).
@@ -89,7 +89,8 @@ func _goal_point() -> Vector3:
 	var boss: Boss = _game.boss
 	var hero: Hero = _game.hero if is_instance_valid(_game.hero) else null
 	var goal := _focus
-	if _game.phase == _game.Phase.BOSS and boss.in_arena:
+	# The camera follows YOU (the boss) in both forms, pulled a little towards the hero.
+	if boss.in_arena or boss.normal_form:
 		goal = boss.global_position
 		if hero and not hero.is_dead:
 			goal = goal.lerp(hero.global_position, hero_pull)

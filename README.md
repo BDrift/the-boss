@@ -1,9 +1,10 @@
 # The Boss
 
 A first playable prototype made in **Godot 4.8**: a reverse "arena survivor" where **you are the final
-boss** of a dungeon. A hero walks in to kill you. Endless hordes of your demons wear him down,
-then you jump in and finish him yourself. Every time you kill a hero, the next one is stronger and
-has **learned from you**: he remembers what you do MOST and gets a counter to it, and he forgets
+boss** of a dungeon. A hero walks in to kill you. You walk among your endless demon hordes in
+your weak normal form and steer them at him; at full rage you transform and finish him yourself.
+Every time you kill a hero, the next one is stronger and has **learned from you**: he remembers
+what you do MOST and gets a habit against it (which also gives you a new chance), and he forgets
 what you stop doing. A run is **12 rounds**; beat the Champion of round 12 to win.
 
 ## 2D version
@@ -77,28 +78,28 @@ Every round has three phases:
    edit in the Inspector: **`data/horde_settings.tres`**.
    Dead demons are not deleted: they are re-used (`scripts/demon_pool.gd`), so hundreds of demons
    stay smooth.
-   You walk the boss along the **sideline** (WASD) and command the horde:
+   **You are on the field from the first second.** The boss starts in his small, WEAK
+   **normal form**: he can't kill the hero himself, his damage comes from the horde. You steer the
+   chaos with where you walk:
 
-   | Key | Sideline action |
+   | Input | Normal form (horde phase) |
    |---|---|
-   | **1** Imps | SWARM: faster and fiercer for 5 s |
-   | **2** Minions | SHIELD WALL: their guard aura doubles for 6 s |
-   | **3** Brutes | CHARGE: storm at triple speed, the first hit sends the hero flying |
-   | **4** Gargoyles | DIVE: all dive at once, extra hard hits |
-   | **Q** | War Roar: the horde moves faster and packs come faster |
+   | **W A S D** | Walk among your demons. Demons within 9 m (the ring around you) **follow you** while the hero is far from them; close to the hero they attack |
+   | **Left click** | Shove: a short push that knocks the hero back and staggers him (small damage) |
+   | **Right click** | Command Roar: every demon within 12 m storms the hero ("RIP HIM APART!"). Cooldown |
    | **E** | Blood Sacrifice: demons near the boss die and give rage |
    | **R** | War Drums (Throne Room unlock): EVERY demon charges at once |
    | **Tab** | Choose the gate the next packs come from (or all gates) |
    | **Space** | Send an extra pack now |
 
-   Each order has its own cooldown (shown on the buttons at the bottom).
-   The big **rage meter** at the bottom fills while you wait, when your demons hurt the
-   hero, when they die and when they surround him.
-   When the meter is **FULL** (after roughly 40-60 seconds), "RAGE FULL! CLICK TO JUMP IN"
-   pulses: **left click** on the arena to jump in there. The camera follows the hero and the horde.
-   The hero is VERY strong (2400 health in round 1): the horde wears him down, you finish him.
-3. **The boss jumps in** enraged and lands with a big slam. The camera now follows the boss. The
-   demons still alive **rally** (+25% damage, faster). You fight yourself:
+   Careful: if you walk too close, the hero **HUNTS YOU** and ignores your demons. Lead him through
+   your horde! The big **rage meter** at the bottom fills while you wait, when your demons hurt the
+   hero, when they die and when they surround him. When it is **FULL**, "PRESS F TO TRANSFORM"
+   pulses: press **F** and the boss grows into his full demon form right where he stands.
+   The hero is VERY strong (4500 health in round 1, +600 per round) and imps and minions barely
+   scratch him on their own: the horde wins by **combos** and by the moments you create.
+3. **The boss transforms** with a big blast. The demons still alive **rally** (+25% damage,
+   faster). Now you fight yourself:
 
 | Input | Action |
 |---|---|
@@ -110,6 +111,18 @@ Every round has three phases:
 | **Q / E** | Spells, once unlocked: Fire Rain and Fear Roar |
 | **Esc** | Pause |
 
+### The hero's states (shown above his head)
+
+| State | When | What it means for you |
+|---|---|---|
+| **HUNTING YOU** | You come close in normal form, or you roar near him | He chases the boss, ignores demons, but takes +25% damage |
+| **SHIELD UP** | After many hits in a row | Hits from the FRONT do only 25%; hits from BEHIND do 150% ("FLANKED!") |
+| **EXHAUSTED** | After fighting non-stop for ~14 s (or after a Whirlwind) | Takes +50% damage for a moment |
+| **DOWN!** | A brute knocks him down | Lies on the floor: IMPS deal TRIPLE damage ("PUNISHED!") |
+
+**Combos:** brute knock-down → imps punish him (x3). Minion poison → gargoyle dive does double
+("TOXIC DIVE!"). Shield up → walk demons around his back.
+
 Your troops, from weak to strong:
 
 | Troop | Size | Role |
@@ -120,14 +133,14 @@ Your troops, from weak to strong:
 | **Brute** | Large | **Bruiser:** huge, slow, tough. The hero must fight it first. Its hits knock him away and stagger him |
 
 **Rage.** The red bar under your mana fills while the hordes fight: when your troops hurt the hero, when
-troops die (brutes count extra), and while the hero is surrounded. When you jump in, rage makes the landing
+troops die (brutes count extra), and while the hero is surrounded. When you transform, rage makes the landing
 hit harder (up to double) and makes you **ENRAGED** for up to 12 seconds (harder, faster claws and slams). So the
 better your hordes do, the stronger your own entrance.
 
 **War spoils.** After a round, you get bonus mana for the next round for how much of the hero's health your
 troops (not the boss) took away: up to +30 mana.
 
-A round throws about 150-250 demons at the hero before you jump in. The arena is big
+A round throws about 150-250 demons at the hero before you transform. The arena is big
 (about 51 x 35 m, Brotato-sized), so the camera follows the action instead of showing everything.
 The hero swings his sword in a wide arc (cleave), so he can fight whole swarms. He is meant to be
 hard: the hordes wear him down, and then he is a real fight for the boss.
@@ -170,7 +183,8 @@ line to make a new one. The file explains every field and every stat name.
 ### Progression between runs
 
 When a run ends you earn **gold** (10 per round won + 3 per counter the hero knew, +60 for a won run).
-Spend it in **The Throne Room** in the main menu:
+Spend it in **The Throne Room** in the main menu. It has three tabs of cards: UNLOCKS, PERKS
+and HERO'S OATH (pick the oath you want to swear right there):
 
 - **Unlocks** (bought once) add new OPTIONS to every later run: Forbidden Tomes (rule-breaker cards),
   War Drums (the R order), Blood Evolution (evolution cards), Hell Portal (a 5th gate in the middle of
@@ -183,25 +197,30 @@ each adds a rule: tougher hero, harder hits, stronger companions, less healing, 
 **Everything is in `scripts/progression_list.gd`**, written the same way as the upgrades.
 The save file lives in Godot's user folder (`user://progress.cfg`).
 
-### The hero learns
+### The hero learns (habits)
 
 The game counts damage to the hero per source each round (hordes and boss). The hero keeps a
-**memory**: after each round his old memory halves and this round's damage shares are added. Each
-source's memory gives him a counter, level 1 to 3. So he learns what you do **most**: use imps round
-after round and his Holy Sword reaches level 3. Switch tactics and the old counter fades until he
-**forgets** it. A mixed army keeps every memory low. The round screen shows a memory bar per source
-and what he learned or forgot, and at the start of the horde he shows "HE REMEMBERS: ..." above his
-head. The rules are at the top of `scripts/hero_counters.gd`.
+**memory**: after each round his old memory halves and this round's damage shares are added. He
+learns what you do **most** and gets a **habit** for it (level 1 to 3, at most 2 habits at once).
+A habit changes his BEHAVIOUR, and every habit opens a new chance for you. Switch tactics and an
+old habit fades until he **forgets** it. The round screen shows a memory bar per source, what he
+learned or forgot, and "YOUR CHANCE". The rules are at the top of `scripts/hero_counters.gd`.
 
-| You hurt him most with... | He gets... | Effect |
-|---|---|---|
-| Imps | Holy Sword | Spin attack that hits everything around him |
-| Minions (poison) | Antidote Amulet | Poison does only 25% damage (less at higher levels) |
-| Brutes | Hammer | Double damage (or more) against brutes |
-| Gargoyles | Bow | Shoots flying enemies from range, hits them at full damage |
-| The boss itself | Shield | Takes less slam damage and can parry (stuns you) |
+| You hurt him most with... | His habit | What he does | Your chance |
+|---|---|---|---|
+| Imps | Whirlwind | Spins and hits everything when crowded | After a spin he is EXHAUSTED |
+| Minions | Guard Breaker | Goes for minions first | Brutes and gargoyles hit him while he is busy |
+| Brutes | Brute Wary | Backs away from brutes, sidesteps charges | Brutes can HERD him into your swarm |
+| Gargoyles | Eyes Up | Shoots gargoyles with a bow | While LOOKING UP, ground demons hit harder |
+| The boss itself | Boss Hunter | Hunts you from further away | While hunting he ignores your demons |
 
 You can see his gear on his model and under his health bar.
+
+### Performance
+
+Demons are re-used instead of deleted (`scripts/demon_pool.gd`). Demons don't cast shadows, their
+animations update less often when there are many (`anim_lod` in `models/trellis/trellis_model.gd`),
+and they find their neighbours through a grid (`Minion.near()`), so 100+ demons stay smooth.
 
 ## What each file does
 
@@ -252,7 +271,7 @@ scripts/
   troop_portrait.gd        A live 3D picture of a figure for the menus
   ui_juice.gd              Autoload: hover/click animation on every button, pop-in and deal-in
   unit.gd                  Shared base for boss, hero and troops: health, damage, poison, death
-  boss.gd                  Player control: jump in, movement, aiming, claw swipe, ground slam, mana, summoning
+  boss.gd                  Player control: normal form (shove, command roar), transformation, movement, aiming, claw swipe, ground slam, mana, summoning
   minion.gd                Shared troop AI: chase the hero, attack, don't stack on each other
   minion_data.gd           Troop names, mana costs, how many appear per pack, how often each type comes
   hero.gd                  Hero AI: target choice, attacks, dodging, scaling, and all counter effects
@@ -264,7 +283,7 @@ scripts/
   progress.gd              Saves gold, unlocks, perks, wins and oaths between runs (autoload "Progress")
   settings.gd              Saves the settings (autoload "Settings")
   main_menu.gd, pause_menu.gd, settings_panel.gd   Menus
-  altar_panel.gd           The Throne Room panel in the main menu
+  altar_panel.gd           The Throne Room (tabs of cards: unlocks, perks, oaths) in the main menu
   arena.gd                 Walkable arena size, where the hero enters and where the hordes come in
   camera_rig.gd            The camera: follows hero + horde, then the boss
   effects.gd               Effects made in code: ground circles, floating text, damage numbers, hit
@@ -372,7 +391,7 @@ started with extra arguments, for example from a terminal:
 Godot_v4.8-stable_win64_console.exe --path . -- --autotest --rounds=6 --speed=2 --shots=test_output
 ```
 
-It buys an army, waits until the rage is full, jumps in, fights, and picks upgrades. Add `--favor=brute` to buy
+It buys an army, walks with the horde, roars, transforms at full rage, fights, and picks upgrades. Add `--favor=brute` to buy
 mostly one troop type, `--passive` to let the boss stand still (tests the game over screen), or
 `--give=fire_rain,fear_roar` to start with some upgrades. `--start_round=5` starts at an elite round,
 `--unlock_all` acts as if every Throne Room unlock is bought, `--oath=2` plays with Hero's Oath 2.

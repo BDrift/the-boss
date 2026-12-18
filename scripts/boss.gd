@@ -1,21 +1,19 @@
 class_name Boss
 extends Unit
-## The player: a big, slow demon.
-## The boss is NOT in the arena at the start of a round. He waits while his
-## troops (the hordes) wear the hero down, then jumps in (jump_in()).
-## Once in the arena:
+## The player: a demon lord with two forms.
+## NORMAL FORM (the horde phase): small and weak. You walk among your demons:
+## - WASD walks. Demons near you (inside the faint ring) FOLLOW you while you
+##   move; stand still and they go for the hero. Lead them where you want them.
+## - Left click = shove: little damage, pushes the hero into your demons.
+## - Right click = command roar: demons near you do their special move.
+## - E = Blood Sacrifice (demons near you die for rage), R = War Drums (unlock).
+## - F at full rage = TRANSFORM (transform()) into the full-size demon.
+## DEMON FORM (after transforming):
 ## - WASD moves, the mouse aims.
 ## - Left click = claw swipe: his normal, fast attack (left and right claw in turn).
 ## - Right click = ground slam: his big, slow second attack (huge area damage,
 ##   long cooldown, the hero can parry or dodge it).
 ## - Keys 1-4 = summon troops with leftover mana (mana refills slowly).
-## While the hordes fight (before he jumps in), the boss walks along the
-## SIDELINE (a strip along the walls; the hero ignores him there):
-## - WASD walks along the walls.
-## - 1-4 = short ORDERS to one demon type (Imps swarm, Minions shield wall,
-##   Brutes charge, Gargoyles dive). Each order has its own cooldown.
-## - Q = War Roar (all demons faster, packs come faster), E = Blood Sacrifice
-##   (sacrifice the demons close to you for rage).
 ## - Q / E = spells, once unlocked by upgrades (Fire Rain, Fear Roar).
 ##
 ## All the numbers below are the BASE values. Upgrades add percent bonuses on
@@ -30,10 +28,10 @@ signal claw_started(from: Vector3, reach: float)
 signal landed
 ## Sent when the rage meter changes (0 - 100).
 signal rage_changed(current: float)
-## Sent once when the rage meter becomes full (the boss may jump in now).
+## Sent once when the rage meter becomes full (the boss may transform now).
 signal rage_full
-## War Roar on the sideline: the horde comes faster for "seconds" (main.gd tells the WaveManager).
-signal war_roared(pack_speed: float, seconds: float)
+## Sent when the boss gives the command roar (the hero may come for him).
+signal command_roared(from: Vector3)
 ## An order was given to one demon type (the HUD shows it).
 signal order_given(minion_type: String)
 ## A demon died during the horde phase: its soul flies into the rage meter (HUD).
@@ -63,8 +61,8 @@ signal troop_soul(world_position: Vector3, is_large: bool)
 ## Delay before the slam hits: the boss rears up (gives the hero a chance to dodge).
 @export var slam_windup: float = 0.55
 
-@export_group("Jump in")
-## Damage and radius of the big landing slam when the boss jumps into the arena.
+@export_group("Transformation (the blast around the boss)")
+## Damage and radius of the blast around the boss when he transforms.
 @export var landing_damage: float = 50.0
 @export var landing_radius: float = 4.0
 
@@ -75,8 +73,8 @@ signal troop_soul(world_position: Vector3, is_large: bool)
 
 @export_group("Rage")
 ## The rage meter (0 - 100) fills while the hordes fight. The boss can only
-## jump in when it is FULL, and lands enraged. It fills from:
-## Rage every second while you wait on the sideline (so it always fills up).
+## transform (F) when it is FULL, and is enraged afterwards. It fills from:
+## Rage every second during the horde (so it always fills up).
 @export var rage_per_second_waiting: float = 1.0
 ## Rage for every 1 % of the hero's health the troops take away.
 @export var rage_per_hero_damage_percent: float = 0.35
@@ -103,18 +101,29 @@ signal troop_soul(world_position: Vector3, is_large: bool)
 @export var rally_damage_bonus: float = 0.25
 @export var rally_speed_bonus: float = 0.15
 
-@export_group("Sideline (horde phase)")
-@export var sideline_speed: float = 7.0
-## How wide the strip along the walls is where the boss walks while he waits (meters).
-@export var sideline_width: float = 3.0
-@export var war_roar_cooldown: float = 16.0
-@export var war_roar_seconds: float = 6.0
-## War Roar: demons move this much faster (0.4 = 40 %)...
-@export var war_roar_demon_speed: float = 0.4
-## ...and packs come this many times faster.
-@export var war_roar_pack_speed: float = 1.6
+@export_group("Normal form (horde phase)")
+## In the horde phase you walk around as a SMALL, weak version of the boss.
+## The damage must come from your horde. At full rage you TRANSFORM (F).
+@export var normal_speed: float = 6.5
+## Size of the boss model in normal form (1 = full size).
+@export var normal_scale: float = 0.62
+## Left click in normal form: a shove. Little damage, but it pushes the hero
+## away (into your demons!) and staggers him for a moment.
+@export var shove_damage: float = 10.0
+@export var shove_range: float = 2.6
+@export var shove_knockback: float = 9.0
+@export var shove_stagger: float = 0.5
+@export var shove_cooldown: float = 1.1
+## Demons within this distance FOLLOW you while you move. Stand still and
+## they go for the hero.
+@export var follow_radius: float = 9.0
+## Right click in normal form: the COMMAND ROAR. Every demon within this
+## distance does its special move (imps swarm, minions shield wall, brutes
+## charge, gargoyles dive). The hero hears it and may come for you!
+@export var command_radius: float = 12.0
+@export var command_cooldown: float = 7.0
 @export var sacrifice_cooldown: float = 12.0
-## Blood Sacrifice: demons within this distance of the boss are sacrificed...
+## Blood Sacrifice (E): demons within this distance of the boss are sacrificed...
 @export var sacrifice_range: float = 10.0
 ## ...but at most this many...
 @export var sacrifice_count: int = 6
@@ -123,8 +132,6 @@ signal troop_soul(world_position: Vector3, is_large: bool)
 ## War Drums (R, a Throne Room unlock): every demon charges the hero at once.
 @export var war_drums_cooldown: float = 30.0
 @export var war_drums_seconds: float = 3.5
-## Seconds before the same order can be given again (keys 1-4 on the sideline).
-@export var order_cooldowns: Dictionary = {"imp": 12.0, "minion": 14.0, "brute": 14.0, "gargoyle": 10.0}
 
 @export_group("Spells")
 @export var fire_rain_damage_per_second: float = 30.0
@@ -152,10 +159,12 @@ var controlled_by_ai: bool = false
 var ai_move_input: Vector2 = Vector2.ZERO
 
 var spell_cooldowns: Dictionary = {"fire_rain": 0.0, "fear_roar": 0.0}
-## True while the boss waits on the sideline (horde phase).
-var on_sideline: bool = false
-var sideline_cooldowns: Dictionary = {"war_roar": 0.0, "sacrifice": 0.0, "war_drums": 0.0}
-var order_cooldowns_left: Dictionary = {"imp": 0.0, "minion": 0.0, "brute": 0.0, "gargoyle": 0.0}
+## True in the horde phase: the small, weak boss walks around with his horde.
+var normal_form: bool = false
+## Cooldowns of the normal-form abilities (seconds left).
+var ability_cooldowns: Dictionary = {"shove": 0.0, "command": 0.0, "sacrifice": 0.0, "war_drums": 0.0}
+var _full_body_radius: float = 0.0
+var _command_ring: MeshInstance3D
 ## The rage meter, 0 - 100 (see the "Rage" group above).
 var rage: float = 0.0
 ## Seconds of enrage left, and how strong it is (0 - 1, from the rage at landing).
@@ -180,6 +189,7 @@ func _ready() -> void:
 	add_to_group("boss")
 	damage_number_color = Color(1, 0.6, 0.2)
 	base_max_health = max_health
+	_full_body_radius = body_radius
 	mana = max_mana
 	leave_arena()
 
@@ -243,7 +253,7 @@ func add_rage(amount: float) -> void:
 		rage_full.emit()
 
 
-## True when the rage meter is full and the boss may jump in.
+## True when the rage meter is full and the boss may transform (F).
 func is_rage_full() -> bool:
 	return rage >= 100.0
 
@@ -266,8 +276,8 @@ func _update_enrage(delta: float) -> void:
 # ---------------------------------------------------------------- Every frame
 
 func _physics_process(delta: float) -> void:
-	if on_sideline and not is_dead:
-		_sideline_process(delta)
+	if normal_form and not is_dead:
+		_normal_form_process(delta)
 		return
 	if is_dead or not in_arena:
 		return
@@ -311,16 +321,15 @@ func _physics_process(delta: float) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if is_dead or controlled_by_ai:
 		return
-	if on_sideline:
-		if event.is_action_pressed("spell_1"):
-			try_war_roar()
+	if normal_form:
+		if event.is_action_pressed("attack"):
+			try_shove()
+		elif event.is_action_pressed("slam"):
+			try_command_roar()
 		elif event.is_action_pressed("spell_2"):
 			try_sacrifice()
 		elif event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_R:
 			try_war_drums()
-		for i in MinionData.ORDER.size():
-			if event.is_action_pressed("summon_%d" % (i + 1)):
-				try_order(MinionData.ORDER[i])
 		return
 	if not in_arena:
 		return
@@ -342,7 +351,10 @@ func _unhandled_input(event: InputEvent) -> void:
 ## Hides the boss (he waits outside while his hordes fight).
 func leave_arena() -> void:
 	in_arena = false
-	on_sideline = false
+	normal_form = false
+	_set_form_size(1.0)
+	if _command_ring:
+		_command_ring.visible = false
 	visible = false
 	collision_layer = 0
 	velocity = Vector3.ZERO
@@ -355,23 +367,37 @@ func leave_arena() -> void:
 		spell_cooldowns[spell] = 0.0
 
 
-## The boss leaps into the arena and lands at "target" with a big slam.
-## Sends "landed" when he hits the ground.
-func jump_in(target: Vector3) -> void:
-	on_sideline = false
-	target = Arena.clamp_position(target, body_radius)
-	global_position = target + Vector3(0, 16, 0)
-	aim_point = target + Vector3(0, 0, -1)
-	visible = true
-	Effects.spawn_ring(_units_parent, target, landing_radius, Color(1, 0.2, 0.05, 0.35), 0.7)
-	var tween := create_tween()
-	tween.tween_property(self, "global_position", target, 0.7).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	await tween.finished
+## FULL RAGE + F: the boss TRANSFORMS where he stands: he grows to full
+## size and the ground explodes around him. Sends "landed" when it is done.
+func transform() -> void:
+	if not normal_form or not is_rage_full():
+		return
+	normal_form = false
+	if _command_ring:
+		_command_ring.visible = false
+	velocity = Vector3.ZERO
+	play_action_animation("roar", 0.3)
+	Effects.play_sound(self, "roar", 2.0, 0.05)
+	Effects.spawn_ring(_units_parent, global_position, landing_radius, Color(1, 0.2, 0.05, 0.35), 0.5)
+	# He swells up: small -> too big -> full size.
+	if model:
+		var grow := model.create_tween()
+		grow.tween_property(model, "scale", Vector3.ONE * 1.25, 0.4).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		grow.tween_property(model, "scale", Vector3.ONE, 0.2)
+	await get_tree().create_timer(0.4).timeout
+	if is_dead:
+		return
+	_set_form_size(1.0)
+	_land(global_position)
+
+
+## The ground explodes around the boss (end of the transformation).
+func _land(target: Vector3) -> void:
 	in_arena = true
 	collision_layer = 2
 	_slam_cooldown_left = 0.5
 	Effects.spawn_ring(_units_parent, target, landing_radius, Color(1, 0.45, 0.1, 0.5), 0.5)
-	Effects.spawn_text(_units_parent, target + Vector3(0, 6, 0), "THE BOSS ARRIVES", Color(1, 0.4, 0.2), 80)
+	Effects.spawn_text(_units_parent, target + Vector3(0, 6, 0), "THE BOSS TRANSFORMS", Color(1, 0.4, 0.2), 80)
 	# The biggest moment of the round: full shake, zoom punch, a longer freeze.
 	Effects.add_trauma(get_viewport(), 1.0)
 	Effects.punch_zoom(get_viewport(), 0.18)
@@ -385,10 +411,7 @@ func jump_in(target: Vector3) -> void:
 	Effects.screen_flash(get_tree(), Color(1, 0.5, 0.2, 0.35), 0.3)
 	Effects.play_sound(self, "boss_land", 2.0, 0.05)
 	Effects.hit_stop(get_tree(), 0.15)
-	if model:
-		model.scale = Vector3(1.25, 0.7, 1.25)
-		model.create_tween().tween_property(model, "scale", Vector3.ONE, 0.3)
-	# Rage: a harder landing, then the boss is enraged for a while.
+	# Rage: a harder blast, then the boss is enraged for a while.
 	var power := rage / 100.0
 	_damage_heroes_in_circle(target, landing_radius * (1.0 + 0.25 * power),
 		landing_damage * mult("landing_damage") * (1.0 + rage_landing_bonus * power))
@@ -399,82 +422,147 @@ func jump_in(target: Vector3) -> void:
 	landed.emit()
 
 
-# ---------------------------------------------------------------- Sideline (horde phase)
+## Normal form is smaller: the model, and how wide he is for hits.
+func _set_form_size(size: float) -> void:
+	base_model_scale = size
+	if model:
+		model.scale = Vector3.ONE * size
+	if _full_body_radius > 0.0:
+		body_radius = _full_body_radius * size
 
-## The horde starts: the boss shows up on the sideline (near the throne, by the
-## north wall) and can walk along the walls. The hero ignores him there.
-func enter_sideline() -> void:
-	on_sideline = true
+
+# ---------------------------------------------------------------- Normal form (horde phase)
+
+## The horde starts: the boss appears in NORMAL FORM at the south end of the
+## arena (the hero comes in from the north). He is small and weak: lead your
+## horde, shove the hero into it, and roar commands.
+func enter_normal_form() -> void:
+	normal_form = true
 	in_arena = false
 	visible = true
-	collision_layer = 0
-	global_position = _clamp_to_sideline(Vector3(14.0, 0.0, -Arena.ARENA_HALF_SIZE.y))
-	aim_point = global_position + Vector3(0, 0, 1)
-	for key in sideline_cooldowns:
-		sideline_cooldowns[key] = 0.0
-	for key in order_cooldowns_left:
-		order_cooldowns_left[key] = 0.0
+	collision_layer = 2
+	_set_form_size(normal_scale)
+	global_position = Vector3(0.0, 0.0, Arena.ARENA_HALF_SIZE.y - 4.0)
+	aim_point = global_position + Vector3(0, 0, -1)
+	for key in ability_cooldowns:
+		ability_cooldowns[key] = 0.0
+	_show_command_ring()
 
 
-func _sideline_process(delta: float) -> void:
-	for key in sideline_cooldowns:
-		sideline_cooldowns[key] = maxf(sideline_cooldowns[key] - delta, 0.0)
-	for key in order_cooldowns_left:
-		order_cooldowns_left[key] = maxf(order_cooldowns_left[key] - delta, 0.0)
+func _normal_form_process(delta: float) -> void:
+	update_status_effects(delta)
+	for key in ability_cooldowns:
+		ability_cooldowns[key] = maxf(ability_cooldowns[key] - delta, 0.0)
+	if _stun_left > 0.0:
+		_stun_left -= delta
+		velocity = consume_knockback(delta)
+		move_and_slide()
+		return
+	if not controlled_by_ai:
+		aim_point = get_mouse_ground_point()
 	var input := ai_move_input
 	if not controlled_by_ai:
 		input = Input.get_vector("move_left", "move_right", "move_up", "move_down")
-	velocity = Vector3(input.x, 0.0, input.y) * sideline_speed
-	global_position = _clamp_to_sideline(global_position + velocity * delta)
-	# Look at the fight (the hero) while waiting.
-	var hero := get_tree().get_first_node_in_group("hero") as Node3D
-	if velocity.length() > 0.1:
+	velocity = smooth_move(Vector3(input.x, 0.0, input.y) * normal_speed * mult("boss_speed"), delta, 14.0) + consume_knockback(delta)
+	move_and_slide()
+	global_position = Arena.clamp_position(global_position, body_radius)
+	# Face where you walk; standing still, face the mouse (where you shove).
+	if Vector2(velocity.x, velocity.z).length() > 0.5:
 		face_towards(global_position + velocity)
-	elif hero:
-		face_towards(hero.global_position)
+	else:
+		face_towards(aim_point)
 
 
-## Keeps a point inside the strip along the walls.
-func _clamp_to_sideline(pos: Vector3) -> Vector3:
-	pos = Arena.clamp_position(pos, body_radius * 0.6)
-	var inner := Arena.ARENA_HALF_SIZE - Vector2(sideline_width, sideline_width)
-	if absf(pos.x) < inner.x and absf(pos.z) < inner.y:
-		# Inside the floor: push out to the closest wall strip.
-		if inner.x - absf(pos.x) < inner.y - absf(pos.z):
-			pos.x = signf(pos.x if pos.x != 0.0 else 1.0) * inner.x
-		else:
-			pos.z = signf(pos.z if pos.z != 0.0 else 1.0) * inner.y
-	return pos
+## True while the boss walks (his demons nearby follow him).
+func is_leading() -> bool:
+	return normal_form and Vector2(velocity.x, velocity.z).length() > 1.0
+
+
+## The hero can hit the boss in normal form AND in demon form.
+func is_targetable() -> bool:
+	return not is_dead and (in_arena or normal_form)
+
+
+## A faint ring on the floor around the boss: demons inside it follow you.
+func _show_command_ring() -> void:
+	if _command_ring == null:
+		_command_ring = MeshInstance3D.new()
+		var torus := TorusMesh.new()
+		torus.inner_radius = 0.96
+		torus.outer_radius = 1.0
+		torus.rings = 48
+		_command_ring.mesh = torus
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.albedo_color = Color(1.0, 0.3, 0.1, 0.35)
+		_command_ring.material_override = mat
+		_command_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(_command_ring)
+	# The ring is a child of the boss, so undo his model size.
+	_command_ring.scale = Vector3(follow_radius, 0.05, follow_radius)
+	_command_ring.position.y = 0.05
+	_command_ring.visible = true
 
 
 ## 0 = ready, 1 = just used (HUD).
-func get_sideline_cooldown_ratio(ability: String) -> float:
-	var total: float = {"war_roar": war_roar_cooldown, "sacrifice": sacrifice_cooldown, "war_drums": war_drums_cooldown}[ability]
-	return sideline_cooldowns[ability] / total
+func get_ability_cooldown_ratio(ability: String) -> float:
+	var total: float = {"shove": shove_cooldown, "command": command_cooldown, "sacrifice": sacrifice_cooldown, "war_drums": war_drums_cooldown}[ability]
+	return ability_cooldowns[ability] / total
 
 
-func get_order_cooldown_ratio(minion_type: String) -> float:
-	return order_cooldowns_left[minion_type] / float(order_cooldowns.get(minion_type, 10.0))
-
-
-## Q on the sideline: a war roar. Every demon gets faster and packs come faster.
-func try_war_roar() -> void:
-	if not on_sideline or sideline_cooldowns["war_roar"] > 0.0:
+## Left click in normal form: shove. Pushes the hero away (into your demons)
+## and staggers him. An EXHAUSTED hero is knocked to the ground!
+func try_shove() -> void:
+	if not normal_form or ability_cooldowns["shove"] > 0.0 or _stun_left > 0.0:
 		return
-	sideline_cooldowns["war_roar"] = war_roar_cooldown
+	ability_cooldowns["shove"] = shove_cooldown
+	play_action_animation("attack", 0.12)
+	var forward := Vector3(sin(rotation.y), 0.0, cos(rotation.y))
+	Effects.spawn_claw_slash(_units_parent, global_position + Vector3(0, 1.0, 0) + forward * 0.3,
+		rotation.y, shove_range, Color(1.0, 0.6, 0.3, 1.0), 1.0, 110.0)
+	for node in get_tree().get_nodes_in_group("hero_side"):
+		var unit := node as Unit
+		if unit.is_dead:
+			continue
+		var to_unit := unit.global_position - global_position
+		to_unit.y = 0.0
+		if to_unit.length() > shove_range + unit.body_radius + body_radius:
+			continue
+		if to_unit.length() > 0.5 and rad_to_deg(forward.angle_to(to_unit)) > 70.0:
+			continue
+		unit.take_damage(shove_damage * mult("claw_damage"), "boss")
+		unit.apply_knockback(to_unit.normalized() * shove_knockback)
+		if unit is Hero:
+			(unit as Hero).shoved(shove_stagger)
+		Effects.spawn_sparks(_units_parent, unit.global_position + Vector3(0, 1.1, 0), Color(1.0, 0.5, 0.2), 10, 5.0, 0.1)
+		Effects.play_sound(self, "hit", -2.0, 0.1)
+		Effects.shake_camera(get_viewport(), 0.1, 0.1)
+
+
+## Right click in normal form: the COMMAND ROAR. Demons near you do their
+## special move. Loud: the hero hears it and may come for you.
+func try_command_roar() -> void:
+	if not normal_form or ability_cooldowns["command"] > 0.0:
+		return
+	var obeying := 0
+	for minion in Minion.near(get_tree(), global_position, command_radius):
+		minion.obey_order()
+		obeying += 1
+	ability_cooldowns["command"] = command_cooldown
 	play_action_animation("roar", 0.3)
 	Effects.play_sound(self, "roar", 0.0, 0.05)
-	Effects.spawn_shockwave(_units_parent, global_position, 8.0, Color(1, 0.25, 0.1, 0.8), 0.6)
-	Effects.spawn_text(_units_parent, global_position + Vector3(0, 5.5, 0), "WAR ROAR!", Color(1, 0.35, 0.2), 80)
-	Effects.add_trauma(get_viewport(), 0.35)
-	for minion in Minion.all_alive(get_tree()):
-		minion.haste(war_roar_demon_speed, war_roar_seconds)
-	war_roared.emit(war_roar_pack_speed, war_roar_seconds)
+	Effects.spawn_shockwave(_units_parent, global_position, command_radius, Color(1, 0.3, 0.1, 0.7), 0.5)
+	Effects.spawn_text(_units_parent, global_position + Vector3(0, 4.5, 0),
+		"ROAR! (%d demons)" % obeying, Color(1, 0.4, 0.2), 64)
+	Effects.add_trauma(get_viewport(), 0.25)
+	order_given.emit("command")
+	command_roared.emit(global_position)
 
 
-## E on the sideline: sacrifice the demons close to the boss for rage.
+## E in normal form: sacrifice the demons close to the boss for rage.
 func try_sacrifice() -> void:
-	if not on_sideline or sideline_cooldowns["sacrifice"] > 0.0:
+	if not normal_form or ability_cooldowns["sacrifice"] > 0.0:
 		return
 	var victims: Array[Minion] = []
 	for minion in Minion.all_alive(get_tree()):
@@ -483,7 +571,7 @@ func try_sacrifice() -> void:
 	if victims.is_empty():
 		Effects.spawn_text(_units_parent, global_position + Vector3(0, 5, 0), "no demons close enough", Color(0.8, 0.6, 0.6), 44)
 		return
-	sideline_cooldowns["sacrifice"] = sacrifice_cooldown
+	ability_cooldowns["sacrifice"] = sacrifice_cooldown
 	# The weakest first: imps before brutes.
 	victims.sort_custom(func(a, b): return a.max_health < b.max_health)
 	victims.resize(mini(victims.size(), sacrifice_count))
@@ -496,15 +584,15 @@ func try_sacrifice() -> void:
 		add_rage(sacrifice_rage_each)
 
 
-## R on the sideline (needs the Throne Room unlock "War Drums"):
+## R in normal form (needs the Throne Room unlock "War Drums"):
 ## EVERY demon on the field storms the hero at once.
 func try_war_drums() -> void:
-	if not on_sideline or not Progress.is_unlocked("war_drums") or sideline_cooldowns["war_drums"] > 0.0:
+	if not normal_form or not Progress.is_unlocked("war_drums") or ability_cooldowns["war_drums"] > 0.0:
 		return
 	var demons := Minion.all_alive(get_tree())
 	if demons.is_empty():
 		return
-	sideline_cooldowns["war_drums"] = war_drums_cooldown
+	ability_cooldowns["war_drums"] = war_drums_cooldown
 	play_action_animation("roar", 0.3)
 	Effects.play_sound(self, "roar", 0.0, 0.05)
 	Effects.add_trauma(get_viewport(), 0.45)
@@ -512,21 +600,6 @@ func try_war_drums() -> void:
 	for minion in demons:
 		minion.storm(war_drums_seconds)
 	order_given.emit("war_drums")
-
-
-## 1-4 on the sideline: a short order to every demon of one type.
-func try_order(minion_type: String) -> void:
-	if not on_sideline or order_cooldowns_left.get(minion_type, 1.0) > 0.0:
-		return
-	var obeying := 0
-	for minion in Minion.all_alive(get_tree()):
-		if minion.minion_type == minion_type:
-			minion.obey_order()
-			obeying += 1
-	if obeying == 0:
-		return
-	order_cooldowns_left[minion_type] = order_cooldowns.get(minion_type, 10.0)
-	order_given.emit(minion_type)
 
 
 # ---------------------------------------------------------------- Claw swipe
@@ -806,7 +879,7 @@ func _on_troop_died(unit: Unit) -> void:
 func take_damage(amount: float, source: String, is_poison: bool = false) -> void:
 	super(amount, source, is_poison)
 	# The hero's sword on the boss: a small jolt, so his hits feel dangerous.
-	if source == "hero" and not is_poison and in_arena:
+	if source == "hero" and not is_poison and is_targetable():
 		Effects.add_trauma(get_viewport(), clampf(amount / max_health * 6.0, 0.1, 0.2))
 	# Second Wind upgrade: once per round, heal when health gets low.
 	if not is_dead and not _second_wind_used and bonus("second_wind") > 0.0 and health < max_health * 0.25:

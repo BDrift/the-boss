@@ -112,25 +112,39 @@ func _watch_hordes() -> void:
 	var wm_log: WaveManager = _game.wave_manager
 	if int(wm_log.time_running / 10.0) > _last_log:
 		_last_log = int(wm_log.time_running / 10.0)
-		print("[autotest]   %ds: hero %d / %d, demons alive %d, rage %d, pooled %d, fps %d" % [
-			int(wm_log.time_running), hero.health, hero.max_health,
+		print("[autotest]   %ds: hero %d / %d (%s), demons alive %d, rage %d, pooled %d, fps %d, cpu process %.1f ms, physics %.1f ms, draw calls %d" % [
+			int(wm_log.time_running), hero.health, hero.max_health, hero.state,
 			Minion.all_alive(get_tree()).size(), _game.boss.rage, DemonPool.waiting_count(),
-			Engine.get_frames_per_second()])
-	# Use the sideline controls like a player would: orders, War Roar, Sacrifice, gates.
+			Engine.get_frames_per_second(), Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0,
+			Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0,
+			Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)])
+	# Play the normal form like a player would: gather demons, walk them to
+	# the hero, stand still so they attack, roar, shove, stay away when he hunts.
 	var boss: Boss = _game.boss
-	if _rng.randf() < 0.01:
-		boss.try_order(MinionData.ORDER[_rng.randi_range(0, 3)])
-	if wm_log.time_running > 12.0:
-		boss.try_war_roar()
+	var to_hero := hero.global_position - boss.global_position
+	to_hero.y = 0.0
+	var dist := to_hero.length()
+	var dir := Vector2(to_hero.x, to_hero.z).normalized()
+	if hero.state == "hunting":
+		# He is coming: run away from him (through the horde).
+		boss.ai_move_input = -dir
+	elif dist > 8.0:
+		boss.ai_move_input = dir
+	elif dist < 4.0:
+		boss.ai_move_input = -dir
+	else:
+		boss.ai_move_input = Vector2.ZERO
+	if dist < 9.0 and Minion.near(get_tree(), boss.global_position, boss.command_radius).size() >= 8:
+		boss.try_command_roar()
+	if dist < boss.shove_range + 1.5:
+		boss.aim_point = hero.global_position
+		boss.try_shove()
 	if _rng.randf() < 0.004:
 		boss.try_sacrifice()
 	if wm_log.time_running > 20.0:
 		boss.try_war_drums()
 	if _rng.randf() < 0.002:
 		wm_log.cycle_gate()
-	# Walk the boss along the wall towards the hero (so Sacrifice has victims).
-	var to_hero := hero.global_position - boss.global_position
-	boss.ai_move_input = Vector2(to_hero.x, to_hero.z).normalized() if to_hero.length() > 6.0 else Vector2.ZERO
 	# Screenshot when the horde has reached the hero (8+ troops close to him).
 	if _hordes_shot_taken != _game.round_number:
 		var close := 0
@@ -149,7 +163,7 @@ func _watch_hordes() -> void:
 		print("[autotest] rage full after %.1f s. Hero health %d / %d. %d packs, %d demons" % [
 			wm.time_running, hero.health, hero.max_health, wm.packs_sent, wm.troops_sent])
 		await take_screenshot("round%d_rage_full" % _game.round_number)
-		_game.jump_in(hero.global_position + Vector3(0, 0, 2.5))
+		_game.transform_boss()
 
 
 # ---------------------------------------------------------------- Boss fight

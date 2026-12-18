@@ -1,24 +1,35 @@
 class_name Hero
 extends Unit
 ## The hero: an AI that comes in through the door to kill the boss.
-## He is meant to feel smart:
-## - He picks his targets: demons he can kill in one hit, guards (their aura
-##   protects others), poisoners and elites first; brutes close by "taunt" him.
-## - When too many demons surround him he fights his way OUT of the crowd
-##   (unless his holy sword spin is ready: then he wants them close).
-## - Against the boss he uses TELEGRAPHED attacks (a warning on the floor shows
-##   where they land): a heavy strike, and a long lunge from a distance.
-##   Between attacks he circles the boss instead of standing still.
-## - He dodges the boss's slam and claws now and then (not while winding up:
-##   that is your chance to punish him).
+## He is meant to feel smart, and to be READABLE: what he is doing right now
+## is written above his head (his STATE), and every state is a chance for you.
+##
+## STATES
+## - HUNTING YOU: you came too close (or roared). He goes for the boss and
+##   ignores the demons, so they get free hits (+25 % damage).
+## - SHIELD UP: many hits in a short time make him raise his shield. Hits from
+##   the FRONT barely hurt, hits from BEHIND hurt extra. Flank him!
+## - EXHAUSTED: after a long fight (or after his whirlwind) he has to catch
+##   his breath. Slow, no attacks, takes +50 % damage. Your moment!
+## - DOWN: a brute knocked him over (or you shoved him while exhausted).
+##   IMPS hitting him while he is down PUNISH him (triple damage).
+## Imps and minions alone barely scratch him; the damage comes from combos,
+## brutes, gargoyle dives and in the end from you.
+##
+## OTHER SMART MOVES
+## - He picks targets with a score (one-hit kills, guards, poisoners, elites;
+##   a brute close by taunts him) and fights his way OUT of big crowds.
+## - Against the boss he uses TELEGRAPHED attacks (a warning on the floor):
+##   a heavy strike and a long lunge. He circles you between attacks and
+##   dodges now and then, but never while winding up: punish him!
 ## - Once per round he drinks a potion when his health gets low.
-## - Gets stronger every round (see setup()).
-## - Uses the counters he has learned (see hero_counters.gd for the list).
+## - He REMEMBERS what you do most and gets HABITS (hero_counters.gd): new
+##   behaviour, never a plain resistance. Look for has_counter() below.
 
 @export_group("Base stats (round 1)")
-## The hero is VERY strong: a whole minute of demons only wears him down,
+## The hero is VERY strong: the horde wears him down over about a minute,
 ## and the boss has to finish him off himself.
-@export var base_health: float = 2400.0
+@export var base_health: float = 4500.0
 @export var base_damage: float = 26.0
 @export var move_speed: float = 5.5
 ## Reach of his sword, measured from his edge to the target's edge.
@@ -27,6 +38,9 @@ extends Unit
 ## His hits on the BOSS do only this much of his damage (0.45 = 45 %), so the
 ## boss fight lasts a while even though he shreds demons.
 @export var damage_vs_boss: float = 0.45
+## Imps and minions only scratch him: their hits and poison do this much
+## (0.35 = 35 %), unless he is DOWN or EXHAUSTED.
+@export var small_demon_damage: float = 0.35
 
 @export_group("Cleave (his sword hits everything in front of him)")
 ## Half the angle of the swing, in degrees (75 = a 150 degree arc in front of him).
@@ -39,7 +53,7 @@ extends Unit
 @export_group("Scaling per round")
 ## Extra health for every round after the first (a fixed amount, not %,
 ## so late rounds don't explode). Round 5 = base_health + 4 * health_per_round.
-@export var health_per_round: float = 450.0
+@export var health_per_round: float = 600.0
 ## Extra damage for every round after the first.
 @export var damage_per_round: float = 3.5
 
@@ -58,6 +72,32 @@ extends Unit
 @export var lunge_damage_mult: float = 3.0
 @export var lunge_cooldown: float = 5.0
 
+@export_group("States (shown above his head)")
+## HUNTING YOU: the boss in normal form comes this close (meters) -> he hunts him...
+@export var hunt_range: float = 5.0
+## ...for this long (longer while you stay close).
+@export var hunt_seconds: float = 5.0
+## While hunting, demons hit him this much harder (he ignores them).
+@export var hunted_damage_taken: float = 1.25
+## SHIELD UP: this many hits within 2 seconds make him raise his shield...
+@export var shield_after_hits: int = 10
+@export var shield_seconds: float = 3.0
+@export var shield_cooldown: float = 9.0
+## ...hits from the front do this much, hits from behind this much.
+@export var shield_front: float = 0.25
+@export var shield_back: float = 1.5
+## EXHAUSTED: after this many seconds of fighting without a break...
+@export var exhausted_after_fighting: float = 14.0
+@export var exhausted_seconds: float = 2.5
+## ...and he takes this much damage while exhausted.
+@export var exhausted_damage_taken: float = 1.5
+## DOWN: how long he lies on the ground after a brute hit...
+@export var down_seconds: float = 1.3
+## ...and how long before he can be knocked down again.
+@export var down_cooldown: float = 4.0
+## IMPS hitting him while he is DOWN do this much damage (the punish combo).
+@export var punish_damage: float = 3.0
+
 @export_group("Smart moves")
 ## With this many demons around him (within 3.5 m) he tries to get out of the crowd.
 @export var crowd_limit: int = 6
@@ -71,13 +111,19 @@ extends Unit
 @export var dodge_duration: float = 0.25
 @export var dodge_cooldown: float = 2.0
 
-## Counter name -> level, e.g. {"holy_sword": 1, "shield": 2}.
+## Habit name -> level, e.g. {"whirlwind": 1, "boss_hunter": 2} (hero_counters.gd).
 var counters: Dictionary = {}
 var damage: float = 11.0
 var dodge_chance: float = 0.3
 var round_number: int = 1
 ## False while the player is planning (the hero just waits at the door).
 var active: bool = false
+## His state right now: "", "hunting", "shield", "exhausted" or "down".
+var state: String = ""
+## Where the last hit came from (demons set this before they hit him).
+var incoming_from: Vector3 = Vector3.ZERO
+## True for the hero of the last round (ProgressionList.RUN_ROUNDS): the Champion.
+var is_champion: bool = false
 
 var _attack_cooldown_left: float = 0.0
 var _dodge_cooldown_left: float = 0.0
@@ -99,18 +145,32 @@ var _dash_left: float = 0.0
 var _dash_hit: bool = false
 const LUNGE_DASH_TIME := 0.2
 var _potions_left: int = 1
-## True for the hero of the last round (ProgressionList.RUN_ROUNDS): the Champion.
-var is_champion: bool = false
+# States.
+var _state_left: float = 0.0
+var _state_label: Label3D
+var _shield_cooldown_left: float = 0.0
+var _down_cooldown_left: float = 0.0
+var _hit_times: Array[float] = []
+var _fight_time: float = 0.0
+var _looking_up_left: float = 0.0
+var _combo_text_left: float = 0.0
 
-## Nodes inside the model that are shown when the hero has a counter
+const STATE_LOOK := {
+	"hunting": {"text": "HUNTING YOU", "color": Color(1.0, 0.3, 0.25)},
+	"shield": {"text": "SHIELD UP", "color": Color(0.45, 0.7, 1.0)},
+	"exhausted": {"text": "EXHAUSTED", "color": Color(1.0, 0.9, 0.3)},
+	"down": {"text": "DOWN!", "color": Color(1.0, 0.55, 0.15)},
+}
+
+## Nodes inside the model that are shown when the hero has a habit
 ## (searched anywhere inside the model, e.g. "Model/ArmL/Shield").
 ## If your own Blender model has nodes with these names, they work the same way.
 const GEAR_NODES := {
-	"holy_sword": "HolySword",
-	"antidote": "Amulet",
-	"hammer": "Hammer",
-	"bow": "Bow",
-	"shield": "Shield",
+	"whirlwind": "HolySword",
+	"guard_breaker": "Amulet",
+	"brute_wary": "Hammer",
+	"eyes_up": "Bow",
+	"boss_hunter": "Shield",
 }
 
 
@@ -120,6 +180,17 @@ func _ready() -> void:
 	# "hero_side" = the hero and his companion (the boss's attacks hit both).
 	add_to_group("hero_side")
 	damage_number_color = Color(1, 0.35, 0.3)
+	_state_label = Label3D.new()
+	_state_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_state_label.no_depth_test = true
+	_state_label.render_priority = 5
+	_state_label.font_size = 64
+	_state_label.pixel_size = 0.01
+	_state_label.outline_size = 18
+	_state_label.outline_modulate = Color(0, 0, 0, 0.9)
+	_state_label.position.y = 3.0
+	add_child(_state_label)
+	_update_state_label()
 
 
 ## Called by the game manager right after spawning the hero.
@@ -153,6 +224,7 @@ func setup(round_num: int, learned_counters: Dictionary) -> void:
 	if boss:
 		boss.slam_started.connect(_on_boss_slam_started)
 		boss.claw_started.connect(_on_boss_claw_started)
+		boss.command_roared.connect(_on_boss_command_roared)
 	health_changed.emit(health, max_health)
 
 
@@ -176,9 +248,12 @@ func _physics_process(delta: float) -> void:
 	_spin_cooldown_left = maxf(_spin_cooldown_left - delta, 0.0)
 	_bow_cooldown_left = maxf(_bow_cooldown_left - delta, 0.0)
 	_lunge_cooldown_left = maxf(_lunge_cooldown_left - delta, 0.0)
+	_update_state(delta)
 	_try_potion()
 
 	var speed_mult := 1.0 - slow_amount
+	if state == "shield":
+		speed_mult *= 0.55
 
 	# 0) Feared (the boss's Fear Roar): run away, no attacks.
 	if _fear_time_left > 0.0:
@@ -191,6 +266,13 @@ func _physics_process(delta: float) -> void:
 		global_position = Arena.clamp_position(global_position, body_radius)
 		return
 
+	# Down on the ground (a brute knocked him over): he can't do anything.
+	if state == "down":
+		velocity = consume_knockback(delta)
+		move_and_slide()
+		global_position = Arena.clamp_position(global_position, body_radius)
+		return
+
 	# 1) Dodging overrides everything else.
 	if _dodge_time_left > 0.0:
 		_dodge_time_left -= delta
@@ -199,7 +281,7 @@ func _physics_process(delta: float) -> void:
 		global_position = Arena.clamp_position(global_position, body_radius)
 		return
 
-	# Staggered (a brute hit him hard): he is pushed back and can't attack for a moment.
+	# Staggered (a heavy hit or your shove): pushed back, can't attack for a moment.
 	if _stagger_left > 0.0:
 		_stagger_left -= delta
 		velocity = consume_knockback(delta)
@@ -225,15 +307,28 @@ func _physics_process(delta: float) -> void:
 		_check_lunge_hit()
 		return
 
-	# 2) Counter abilities (they work on their own cooldowns).
-	if has_counter("bow"):
+	# Exhausted: he staggers slowly out of the crowd, no attacks.
+	if state == "exhausted":
+		var out := _crowd_escape(true)
+		velocity = smooth_move(out * move_speed * 0.45 * speed_mult, delta, 6.0) + consume_knockback(delta)
+		move_and_slide()
+		global_position = Arena.clamp_position(global_position, body_radius)
+		return
+
+	# 2) Habits that work on their own cooldowns.
+	if has_counter("eyes_up"):
 		_try_shoot_bow()
-	if has_counter("holy_sword"):
+	if has_counter("whirlwind"):
 		_try_spin_attack()
 
-	# 3) Pick who to hit with the normal sword, walk there and attack.
-	var target := _choose_target()
+	# 3) Pick who to hit, walk there and attack.
+	var boss := _get_boss()
 	var desired := Vector3.ZERO
+	var target: Unit = null
+	if state == "hunting" and boss and boss.is_targetable():
+		target = boss
+	else:
+		target = _choose_target()
 	if target is Boss:
 		desired = _fight_boss(target as Boss, speed_mult)
 	elif target:
@@ -249,7 +344,9 @@ func _physics_process(delta: float) -> void:
 			var side := Vector3(-to_target.z, 0.0, to_target.x).normalized()
 			desired = side * sin(_time * 2.0) * move_speed * 0.35
 		# Too many demons around him: fight his way out of the crowd.
-		desired += _crowd_escape() * move_speed * 0.6 * speed_mult
+		desired += _crowd_escape(false) * move_speed * 0.6 * speed_mult
+		# Habit "Brute Wary": he keeps away from brutes.
+		desired += _brute_avoidance() * move_speed * 0.8 * speed_mult
 	else:
 		# Nothing to fight: walk carefully towards the middle of the arena.
 		var to_middle := Vector3(0, 0, -2) - global_position
@@ -263,13 +360,175 @@ func _physics_process(delta: float) -> void:
 	global_position = Arena.clamp_position(global_position, body_radius)
 
 
+# ---------------------------------------------------------------- States
+
+## Changes his state ("" = none) for "seconds", and shows it above his head.
+func set_state(new_state: String, seconds: float) -> void:
+	var was := state
+	state = new_state
+	_state_left = seconds
+	if new_state != was and model:
+		# Lying down / getting back up.
+		var tilt := model.create_tween()
+		tilt.tween_property(model, "rotation:x", -1.25 if new_state == "down" else 0.0, 0.2)
+	if new_state != "" and new_state != was:
+		var look: Dictionary = STATE_LOOK[new_state]
+		Effects.spawn_text(get_parent(), global_position + Vector3(0, 3.6, 0), look["text"], look["color"], 54)
+	_update_state_label()
+
+
+func _update_state(delta: float) -> void:
+	_shield_cooldown_left = maxf(_shield_cooldown_left - delta, 0.0)
+	_down_cooldown_left = maxf(_down_cooldown_left - delta, 0.0)
+	_looking_up_left = maxf(_looking_up_left - delta, 0.0)
+	_combo_text_left = maxf(_combo_text_left - delta, 0.0)
+	if state != "":
+		_state_left -= delta
+		if _state_left <= 0.0:
+			set_state("", 0.0)
+	# How long he has been fighting without a break: a long fight wears him out.
+	var boss := _get_boss()
+	var busy := Minion.near(get_tree(), global_position, 3.0).size() > 0 or state == "hunting"
+	_fight_time = _fight_time + delta if busy else maxf(_fight_time - delta * 2.0, 0.0)
+	if state == "" and _fight_time >= exhausted_after_fighting:
+		_fight_time = 0.0
+		set_state("exhausted", exhausted_seconds)
+	# The boss in normal form came too close: he goes for him.
+	if boss and boss.normal_form and (state == "" or state == "hunting"):
+		if edge_distance_to(boss) <= _hunt_range():
+			if state == "":
+				set_state("hunting", hunt_seconds)
+			else:
+				_state_left = maxf(_state_left, 1.5)
+	# In demon form the boss is the fight: no hunting label needed.
+	if boss and boss.in_arena and state == "hunting":
+		set_state("", 0.0)
+	# The looking-up note only shows when there is no real state.
+	if state == "" and _state_label:
+		_state_label.visible = _looking_up_left > 0.0
+
+
+func _hunt_range() -> float:
+	if has_counter("boss_hunter"):
+		return hunt_range + 4.0 + 2.0 * (counter_level("boss_hunter") - 1)
+	return hunt_range
+
+
+func _update_state_label() -> void:
+	if _state_label == null:
+		return
+	if state == "":
+		_state_label.text = "LOOKING UP"
+		_state_label.modulate = Color(0.9, 0.7, 0.4)
+		_state_label.visible = _looking_up_left > 0.0
+		return
+	var look: Dictionary = STATE_LOOK[state]
+	_state_label.text = look["text"]
+	_state_label.modulate = look["color"]
+	_state_label.visible = true
+
+
+## The boss roared a command: he heard it and may come for you.
+func _on_boss_command_roared(from: Vector3) -> void:
+	if is_dead or not active or state != "":
+		return
+	var dist := global_position.distance_to(from)
+	var chance := 1.0 if has_counter("boss_hunter") else 0.5
+	if dist < 14.0 + 3.0 * counter_level("boss_hunter") and randf() < chance:
+		set_state("hunting", hunt_seconds)
+
+
+## A brute knocked him over (or you shoved him while he was exhausted).
+func knock_down() -> void:
+	if is_dead or _down_cooldown_left > 0.0:
+		stagger(0.4)
+		return
+	_down_cooldown_left = down_cooldown
+	_windup_left = 0.0
+	_dash_left = 0.0
+	set_state("down", down_seconds)
+
+
+## The boss's shove (normal form): staggers him, or knocks him down when exhausted.
+func shoved(stagger_time: float) -> void:
+	if state == "exhausted":
+		knock_down()
+	else:
+		stagger(stagger_time)
+
+
+## Habit "Brute Wary": sometimes he sidesteps a brute's blow. True = dodged.
+func try_sidestep(from: Vector3) -> bool:
+	if not has_counter("brute_wary") or state != "" or randf() > 0.2 * counter_level("brute_wary"):
+		return false
+	var away := global_position - from
+	away.y = 0.0
+	var side := Vector3(-away.z, 0.0, away.x).normalized() * (1.0 if randf() < 0.5 else -1.0)
+	_dodge_dir = (side + away.normalized() * 0.5).normalized()
+	_dodge_time_left = dodge_duration
+	Effects.spawn_text(get_parent(), global_position + Vector3(0, 2.3, 0), "sidestep", Color(0.8, 0.9, 1.0), 40)
+	return true
+
+
+## A big "COMBO" text, at most a few times per second.
+func combo_text(text: String, color: Color) -> void:
+	if _combo_text_left > 0.0:
+		return
+	_combo_text_left = 0.6
+	Effects.spawn_text(get_parent(), global_position + Vector3(0, 3.0, 0), text, color, 64)
+	Effects.add_trauma(get_viewport(), 0.15)
+
+
+# ---------------------------------------------------------------- Damage
+
+## Everything that changes how much a hit hurts him: small demons barely
+## scratch him, his states and habits open him up.
+func _modify_incoming_damage(amount: float, source: String, is_poison: bool) -> float:
+	var mult := 1.0
+	var small := source == "imp" or source == "minion"
+	if small and state != "down" and state != "exhausted":
+		mult *= small_demon_damage
+	if state == "down" and source == "imp" and not is_poison:
+		mult *= punish_damage
+		combo_text("PUNISH!", Color(1.0, 0.45, 0.2))
+	if state == "exhausted":
+		mult *= exhausted_damage_taken
+	if state == "hunting" and source != "boss":
+		mult *= hunted_damage_taken
+	if state == "shield" and not is_poison:
+		var from := incoming_from
+		if source == "boss":
+			var boss := _get_boss()
+			if boss:
+				from = boss.global_position
+		var facing := Vector3(sin(rotation.y), 0.0, cos(rotation.y))
+		var to_attacker := from - global_position
+		to_attacker.y = 0.0
+		if to_attacker.length() > 0.01 and facing.dot(to_attacker.normalized()) > 0.2:
+			mult *= shield_front
+		else:
+			mult *= shield_back
+			combo_text("FLANKED!", Color(0.5, 0.75, 1.0))
+	if _looking_up_left > 0.0 and not is_poison and source in ["imp", "minion", "brute"]:
+		mult *= 1.4
+	# Many hits in a short time: up goes the shield.
+	if not is_poison and source != "boss":
+		_hit_times.append(_time)
+		while _hit_times.size() > 0 and _time - _hit_times[0] > 2.0:
+			_hit_times.pop_front()
+		if state == "" and _shield_cooldown_left <= 0.0 and _hit_times.size() >= shield_after_hits:
+			_shield_cooldown_left = shield_cooldown
+			_hit_times.clear()
+			set_state("shield", shield_seconds)
+	return amount * mult
+
+
 # ---------------------------------------------------------------- Targeting
 
 ## Picks the best demon to hit, with a score: close ones first, but he
-## prefers demons he can kill in one blow, guards (their aura protects the
-## others), poisoners (unless he has the antidote) and elites. A brute close
-## by "taunts" him. In the boss fight only demons right in his way count;
-## otherwise he goes for the boss.
+## prefers demons he can kill in one hit, guards (their aura protects the
+## others), poisoners and elites. A brute close by "taunts" him. In the boss
+## fight only demons right in his way count; otherwise he goes for the boss.
 func _choose_target() -> Unit:
 	var boss := _get_boss()
 	var boss_here := boss != null and not boss.is_dead and boss.in_arena
@@ -280,17 +539,19 @@ func _choose_target() -> Unit:
 		var dist := edge_distance_to(minion)
 		if dist > search:
 			continue
-		# Without a bow he ignores gargoyles unless they are right next to him.
-		if minion.is_flying and not has_counter("bow") and dist > 1.0:
+		# Without his bow he ignores gargoyles unless they are right next to him.
+		if minion.is_flying and not has_counter("eyes_up") and dist > 1.0:
 			continue
 		var score := 1.0 / (dist + 0.6)
 		if minion.is_large and dist < 3.5:
-			score *= 3.0
+			# Brutes taunt him - unless he has learned to keep away from them.
+			score *= 0.5 if has_counter("brute_wary") else 3.0
 		if minion.health <= _sword_damage_against(minion):
 			score *= 1.8
 		if minion.guard_radius > 0.0:
-			score *= 1.5
-		if minion.poison_dps > 0.0 and not has_counter("antidote"):
+			# Habit "Guard Breaker": minions first.
+			score *= 1.5 + 2.0 * counter_level("guard_breaker")
+		if minion.poison_dps > 0.0:
 			score *= 1.4
 		if minion.is_elite:
 			score *= 1.3
@@ -305,21 +566,22 @@ func _choose_target() -> Unit:
 
 
 ## A push away from the crowd when he is surrounded (zero when he isn't).
-func _crowd_escape() -> Vector3:
-	# With his holy sword spin almost ready, a crowd is exactly what he wants.
-	if has_counter("holy_sword") and _spin_cooldown_left < 0.6:
+## "always" = push away even from a small crowd (when he is exhausted).
+func _crowd_escape(always: bool) -> Vector3:
+	# With his whirlwind almost ready, a crowd is exactly what he wants.
+	if not always and has_counter("whirlwind") and _spin_cooldown_left < 0.6:
 		return Vector3.ZERO
 	var push := Vector3.ZERO
 	var count := 0
-	for minion in Minion.all_alive(get_tree()):
+	for minion in Minion.near(get_tree(), global_position, 3.5):
 		var away := global_position - minion.global_position
 		away.y = 0.0
 		var d := away.length()
-		if d < 3.5 and d > 0.01:
+		if d > 0.01:
 			push += away / d * (3.5 - d)
 			count += 1
 	var limit := crowd_limit if health > max_health * 0.4 else crowd_limit - 2
-	if count < limit or push.length() < 0.01:
+	if (count < limit and not always) or push.length() < 0.01:
 		return Vector3.ZERO
 	# Don't back into a wall: steer towards the middle when close to one.
 	var to_middle := -global_position
@@ -328,6 +590,22 @@ func _crowd_escape() -> Vector3:
 	if edge:
 		push += to_middle.normalized() * push.length()
 	return push.normalized()
+
+
+## Habit "Brute Wary": a push away from brutes close by.
+func _brute_avoidance() -> Vector3:
+	if not has_counter("brute_wary"):
+		return Vector3.ZERO
+	var keep := 3.5 + counter_level("brute_wary")
+	var push := Vector3.ZERO
+	for minion in Minion.near(get_tree(), global_position, keep):
+		if not minion.is_large:
+			continue
+		var away := global_position - minion.global_position
+		away.y = 0.0
+		if away.length() > 0.01:
+			push += away.normalized() * (keep - away.length()) / keep
+	return push.limit_length(1.0)
 
 
 # ---------------------------------------------------------------- Boss fight
@@ -400,7 +678,7 @@ func _check_lunge_hit() -> void:
 	if _dash_hit:
 		return
 	var boss := _get_boss()
-	if boss and boss.in_arena and not boss.is_dead and edge_distance_to(boss) < lunge_width * 0.5:
+	if boss and boss.is_targetable() and edge_distance_to(boss) < lunge_width * 0.5:
 		_dash_hit = true
 		_dash_left = 0.0
 		boss.take_damage(_sword_damage_against(boss) * lunge_damage_mult, "hero")
@@ -408,14 +686,14 @@ func _check_lunge_hit() -> void:
 		Effects.hit_stop(get_tree(), 0.08)
 
 
-## Every enemy (demons and the boss in the arena) inside a circle.
+## Every enemy (demons and the boss) inside a circle.
 func _units_in_circle(center: Vector3, radius: float) -> Array[Unit]:
 	var found: Array[Unit] = []
-	for minion in Minion.all_alive(get_tree()):
+	for minion in Minion.near(get_tree(), center, radius + 1.6):
 		if Vector2(minion.global_position.x - center.x, minion.global_position.z - center.z).length() <= radius + minion.body_radius:
 			found.append(minion)
 	var boss := _get_boss()
-	if boss and boss.in_arena and not boss.is_dead:
+	if boss and boss.is_targetable():
 		if Vector2(boss.global_position.x - center.x, boss.global_position.z - center.z).length() <= radius + boss.body_radius:
 			found.append(boss)
 	return found
@@ -447,11 +725,14 @@ func _melee_attack(target: Unit) -> void:
 	facing.y = 0.0
 	facing = facing.normalized()
 	var max_cos := cos(deg_to_rad(cleave_half_angle))
-	for node in get_tree().get_nodes_in_group("minions") + get_tree().get_nodes_in_group("boss"):
-		var unit := node as Unit
+	var others: Array[Unit] = []
+	for minion in Minion.near(get_tree(), global_position, cleave_reach + body_radius + 1.6):
+		others.append(minion)
+	var boss := _get_boss()
+	if boss and boss.is_targetable():
+		others.append(boss)
+	for unit in others:
 		if unit == target or unit.is_dead or edge_distance_to(unit) > cleave_reach:
-			continue
-		if unit is Boss and not (unit as Boss).in_arena:
 			continue
 		var to_unit := unit.global_position - global_position
 		to_unit.y = 0.0
@@ -460,40 +741,32 @@ func _melee_attack(target: Unit) -> void:
 		unit.take_damage(_sword_damage_against(unit) * cleave_damage_fraction, "hero")
 
 
-## Sword damage against one enemy (hammer bonus vs brutes, less vs flyers).
+## Sword damage against one enemy (less against flyers without his bow).
 func _sword_damage_against(target: Unit) -> float:
 	var dmg := damage
-	# Hammer: bonus damage against large troops (brutes).
-	if target.is_large and target is Minion and has_counter("hammer"):
-		dmg *= 1.5 + 0.5 * counter_level("hammer")
 	# Flying enemies are hard to reach with a sword.
-	if target.is_flying and not has_counter("bow"):
+	if target.is_flying and not has_counter("eyes_up"):
 		dmg *= 0.5
 	if target is Boss:
 		dmg *= damage_vs_boss
 	return dmg
 
 
-# ---------------------------------------------------------------- Counters
+# ---------------------------------------------------------------- Habits
 
-## Holy sword: spin attack that hits everything around him (minions AND the boss).
+## Habit "Whirlwind": a spin that hits everything around him. It wears him
+## out: afterwards he is EXHAUSTED for a moment (your chance).
 func _try_spin_attack() -> void:
-	if _spin_cooldown_left > 0.0:
+	if _spin_cooldown_left > 0.0 or state != "":
 		return
-	var level := counter_level("holy_sword")
+	var level := counter_level("whirlwind")
 	var radius := 3.0 + 0.3 * (level - 1)
-	var victims: Array[Unit] = []
-	for node in get_tree().get_nodes_in_group("minions") + get_tree().get_nodes_in_group("boss"):
-		var unit := node as Unit
-		if unit is Boss and not (unit as Boss).in_arena:
-			continue
-		if not unit.is_dead and edge_distance_to(unit) < radius - body_radius:
-			victims.append(unit)
-	# Only spin when it's worth it: two or more enemies, or the boss is close.
+	var victims := _units_in_circle(global_position, radius - body_radius)
+	# Only spin when it's worth it: five or more enemies, or the boss is close.
 	var boss_close := victims.any(func(u): return u is Boss)
-	if victims.size() < 2 and not boss_close:
+	if victims.size() < 5 and not boss_close:
 		return
-	_spin_cooldown_left = 4.0 / (1.0 + 0.25 * (level - 1))
+	_spin_cooldown_left = 6.0 / (1.0 + 0.25 * (level - 1))
 	# Against the boss the spin is telegraphed too (a ring around him fills up).
 	if boss_close and _windup_left <= 0.0:
 		_windup_kind = "spin"
@@ -505,32 +778,32 @@ func _try_spin_attack() -> void:
 	_do_spin()
 
 
-## The holy sword spin: hits everything around him.
 func _do_spin() -> void:
-	var level := counter_level("holy_sword")
+	var level := counter_level("whirlwind")
 	var radius := 3.0 + 0.3 * (level - 1)
-	var victims := _units_in_circle(global_position, radius)
-	for unit in victims:
+	for unit in _units_in_circle(global_position, radius):
 		unit.take_damage(damage * (0.8 + 0.3 * (level - 1)) * (damage_vs_boss if unit is Boss else 1.0), "hero")
 		if unit is Minion and not unit.is_large:
 			unit.apply_knockback((unit.global_position - global_position).normalized() * 9.0)
 	Effects.spawn_ring(get_parent(), global_position, radius, Color(1, 0.95, 0.4, 0.6), 0.35)
-	Effects.spawn_text(get_parent(), global_position + Vector3(0, 2.5, 0), "SPIN!", Color(1, 0.95, 0.5), 48)
+	Effects.spawn_text(get_parent(), global_position + Vector3(0, 2.5, 0), "WHIRLWIND!", Color(1, 0.95, 0.5), 48)
 	if model:
 		var tween := model.create_tween()
 		tween.tween_property(model, "rotation:y", TAU, 0.3).from(0.0)
+	# The price: he is out of breath for a moment.
+	set_state("exhausted", 1.6)
 
 
-## Bow: shoots the nearest flying troop (gargoyle) from a distance.
+## Habit "Eyes Up": he shoots the nearest gargoyle. While he aims up he is
+## LOOKING UP: demons on the ground hit him harder.
 func _try_shoot_bow() -> void:
 	if _bow_cooldown_left > 0.0:
 		return
-	var level := counter_level("bow")
+	var level := counter_level("eyes_up")
 	var best: Unit = null
 	var best_dist := 11.0  # bow range
-	for node in get_tree().get_nodes_in_group("minions"):
-		var minion := node as Minion
-		if minion.is_dead or not minion.is_flying:
+	for minion in Minion.all_alive(get_tree()):
+		if not minion.is_flying:
 			continue
 		var dist := global_position.distance_to(minion.global_position)
 		if dist < best_dist:
@@ -539,24 +812,9 @@ func _try_shoot_bow() -> void:
 	if best == null:
 		return
 	_bow_cooldown_left = 1.2 / (1.0 + 0.3 * (level - 1))
+	_looking_up_left = 0.8
+	_update_state_label()
 	Arrow.shoot(get_parent(), global_position + Vector3(0, 1.3, 0), best, damage * (1.3 + 0.4 * (level - 1)))
-
-
-## Antidote reduces poison, shield reduces (and sometimes parries) boss damage.
-func _modify_incoming_damage(amount: float, source: String, is_poison: bool) -> float:
-	if is_poison and has_counter("antidote"):
-		amount *= 0.25 / counter_level("antidote")
-	if source == "boss" and has_counter("shield"):
-		var level := counter_level("shield")
-		var parry_chance := minf(0.2 + 0.08 * (level - 1), 0.5)
-		if randf() < parry_chance:
-			Effects.spawn_text(get_parent(), global_position + Vector3(0, 2.5, 0), "PARRY!", Color(0.5, 0.7, 1.0))
-			var boss := _get_boss()
-			if boss:
-				boss.stun(0.8)
-			return 0.0
-		amount *= maxf(0.8 - 0.1 * (level - 1), 0.5)
-	return amount
 
 
 # ---------------------------------------------------------------- Fear
@@ -571,7 +829,7 @@ func fear(from: Vector3, duration: float) -> void:
 
 # ---------------------------------------------------------------- Stagger
 
-## Stops the hero from moving and attacking for "duration" seconds (brute hits).
+## Stops the hero from moving and attacking for "duration" seconds.
 func stagger(duration: float) -> void:
 	if _stagger_left <= 0.0:
 		Effects.spawn_text(get_parent(), global_position + Vector3(0, 2.3, 0), "staggered", Color(1, 0.7, 0.3), 36)
@@ -582,7 +840,7 @@ func stagger(duration: float) -> void:
 
 ## The boss swipes his claws: sometimes he jumps back out of reach.
 func _on_boss_claw_started(from: Vector3, reach: float) -> void:
-	if is_dead or _dodge_cooldown_left > 0.0 or _windup_left > 0.0 or _dash_left > 0.0:
+	if is_dead or _dodge_cooldown_left > 0.0 or _windup_left > 0.0 or _dash_left > 0.0 or state == "exhausted" or state == "down":
 		return
 	var away := global_position - from
 	away.y = 0.0
@@ -596,7 +854,7 @@ func _on_boss_claw_started(from: Vector3, reach: float) -> void:
 
 func _on_boss_slam_started(center: Vector3, radius: float) -> void:
 	# While winding up an attack he is committed: no dodging (punish him!).
-	if is_dead or _dodge_cooldown_left > 0.0 or _windup_left > 0.0 or _dash_left > 0.0:
+	if is_dead or _dodge_cooldown_left > 0.0 or _windup_left > 0.0 or _dash_left > 0.0 or state == "exhausted" or state == "down":
 		return
 	var away := global_position - center
 	away.y = 0.0
@@ -618,7 +876,7 @@ func _get_boss() -> Boss:
 	return get_tree().get_first_node_in_group("boss") as Boss
 
 
-## Shows the gear for every counter the hero has (sword, amulet, hammer, bow, shield).
+## Shows the gear for every habit the hero has (sword, amulet, hammer, bow, shield).
 func _update_gear_visuals() -> void:
 	if model == null:
 		return
@@ -626,15 +884,17 @@ func _update_gear_visuals() -> void:
 		var gear := model.find_child(GEAR_NODES[counter]) as Node3D
 		if gear:
 			gear.visible = has_counter(counter)
-	# The plain starting sword is hidden once he has the holy sword.
+	# The plain starting sword is hidden once he has the whirlwind sword.
 	var basic := model.find_child("BasicSword") as Node3D
 	if basic:
-		basic.visible = not has_counter("holy_sword")
+		basic.visible = not has_counter("whirlwind")
 
 
 func _on_death() -> void:
 	collision_layer = 0
 	collision_mask = 0
+	if _state_label:
+		_state_label.visible = false
 	var tween := create_tween()
 	tween.tween_property(self, "rotation:x", PI / 2.0, 0.5)
 	tween.tween_interval(0.8)

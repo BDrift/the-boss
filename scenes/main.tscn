@@ -66,6 +66,7 @@ light_color = Color(0.72, 0.68, 0.82, 1)
 light_energy = 0.75
 shadow_enabled = true
 directional_shadow_max_distance = 45.0
+directional_shadow_mode = 1
 
 [node name="FigureLight" type="DirectionalLight3D" parent="."]
 editor_description = "Extra front light that only shines on the figures (render layer 2), so the boss, hero and troops stand out from the dark floor. Change light_energy to make figures brighter or darker."

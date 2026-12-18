@@ -98,6 +98,22 @@ static func spawn_sparks(parent: Node, pos: Vector3, color: Color, amount: int =
 	particles.gravity = Vector3(0, -9, 0)
 	particles.scale_amount_min = 0.5
 	particles.scale_amount_max = 1.0
+	particles.mesh = _spark_mesh(color, size)
+	parent.add_child(particles)
+	particles.global_position = pos
+	particles.emitting = true
+	particles.finished.connect(particles.queue_free)
+
+
+## PERFORMANCE: one spark mesh + material per colour and size, shared by all
+## sparks (instead of a new one for every hit).
+static var _spark_meshes: Dictionary = {}
+
+
+static func _spark_mesh(color: Color, size: float) -> QuadMesh:
+	var key := "%s_%.3f" % [color.to_html(), size]
+	if _spark_meshes.has(key):
+		return _spark_meshes[key]
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
@@ -108,11 +124,8 @@ static func spawn_sparks(parent: Node, pos: Vector3, color: Color, amount: int =
 	var quad := QuadMesh.new()
 	quad.size = Vector2(size, size)
 	quad.material = mat
-	particles.mesh = quad
-	parent.add_child(particles)
-	particles.global_position = pos
-	particles.emitting = true
-	particles.finished.connect(particles.queue_free)
+	_spark_meshes[key] = quad
+	return quad
 
 
 ## A fireball that falls from the sky and bursts on the ground (Fire Rain spell).
@@ -210,14 +223,22 @@ static func punch_zoom(viewport: Viewport, amount: float) -> void:
 		camera.punch_zoom(amount)
 
 
+static var _flash_materials: Dictionary = {}
+
+
 ## White flash on every mesh inside a model (works for placeholders AND imported .glb models).
 static func flash_model(model: Node3D, color: Color = Color(1, 1, 1, 0.75), duration: float = 0.09) -> void:
 	if model == null:
 		return
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.albedo_color = color
+	# One shared flash material per colour (PERFORMANCE: no new material per hit).
+	var key := color.to_html()
+	if not _flash_materials.has(key):
+		var new_mat := StandardMaterial3D.new()
+		new_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		new_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		new_mat.albedo_color = color
+		_flash_materials[key] = new_mat
+	var mat: StandardMaterial3D = _flash_materials[key]
 	var meshes := model.find_children("*", "GeometryInstance3D", true, false)
 	for mesh in meshes:
 		if mesh.name != "ShadowBlob":

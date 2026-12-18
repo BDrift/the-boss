@@ -323,9 +323,9 @@ func _hero_text(hero: Hero) -> String:
 	if hero.counters.is_empty():
 		text += "[center][color=#999999]He has not learned anything yet.[/color][/center]"
 	else:
-		text += "[b]He remembers:[/b] [color=#999999](he forgets what you stop doing)[/color]\n"
+		text += "[b]His habits:[/b] [color=#999999](he forgets what you stop doing)[/color]\n"
 		for counter in hero.counters:
 			var info: Dictionary = HeroCounters.INFO[counter]
-			text += "[color=#%s][b]%s[/b][/color]\n[color=#bbbbbb]%s[/color]\n" % [info["color"].to_html(false),
-				HeroCounters.level_name(counter, hero.counters[counter]), info["effect"]]
+			text += "[color=#%s][b]%s[/b][/color]\n[color=#bbbbbb]%s[/color]\n[color=#ffcc66]Your chance: %s[/color]\n" % [
+				info["color"].to_html(false), HeroCounters.level_name(counter, hero.counters[counter]), info["effect"], info["chance"]]
 	return text
