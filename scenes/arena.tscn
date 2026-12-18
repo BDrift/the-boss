@@ -30,8 +30,17 @@
 [ext_resource type="PackedScene" path="res://models/props/broken_pillar.tscn" id="28_r"]
 [ext_resource type="PackedScene" path="res://models/props/shackles.tscn" id="29_r"]
 [ext_resource type="PackedScene" path="res://models/props/rock_pile.tscn" id="30_r"]
+[ext_resource type="PackedScene" path="res://models/props/doorway.tscn" id="31_r"]
+[ext_resource type="PackedScene" path="res://models/props/stairs.tscn" id="32_r"]
+[ext_resource type="PackedScene" path="res://models/props/broken_wall.tscn" id="33_r"]
+[ext_resource type="PackedScene" path="res://models/props/half_lava_wall.tscn" id="34_r"]
+[ext_resource type="PackedScene" path="res://models/props/lava_wall.tscn" id="35_r"]
+[ext_resource type="PackedScene" path="res://models/props/half_wall.tscn" id="36_r"]
+[ext_resource type="PackedScene" path="res://models/props/thick_wall.tscn" id="37_r"]
+[ext_resource type="PackedScene" path="res://models/props/wall_grate.tscn" id="38_r"]
 [ext_resource type="Script" path="res://scripts/fx/lava_flow.gd" id="lava_script"]
 [ext_resource type="Texture2D" path="res://assets/dungeon/textures/floor_demon_seal.webp" id="seal_tex"]
+[ext_resource type="Texture2D" path="res://assets/dungeon/textures/floor_plain.webp" id="hall_tex"]
 
 [sub_resource type="StandardMaterial3D" id="seal_mat"]
 albedo_texture = ExtResource("seal_tex")
@@ -41,12 +50,17 @@ roughness = 0.85
 material = SubResource("seal_mat")
 size = Vector2(6, 6)
 
-[sub_resource type="StandardMaterial3D" id="rock_mat"]
-albedo_color = Color(0.1, 0.085, 0.09, 1)
-roughness = 1.0
+[sub_resource type="StandardMaterial3D" id="hall_floor_mat"]
+albedo_color = Color(0.6, 0.54, 0.58, 1)
+albedo_texture = ExtResource("hall_tex")
+uv1_scale = Vector3(30.6667, 26.6667, 1)
+roughness = 0.95
 
-[sub_resource type="BoxMesh" id="platform_mesh"]
-size = Vector3(58, 6, 40)
+[sub_resource type="PlaneMesh" id="hall_floor_mesh"]
+size = Vector2(92, 80)
+
+[sub_resource type="PlaneMesh" id="trench_mesh"]
+size = Vector2(92, 1.8)
 
 [sub_resource type="FastNoiseLite" id="lava_noise"]
 noise_type = 3
@@ -64,16 +78,13 @@ seamless = true
 color_ramp = SubResource("lava_grad")
 noise = SubResource("lava_noise")
 
-[sub_resource type="StandardMaterial3D" id="lava_mat"]
-albedo_color = Color(0.2, 0.03, 0.0, 1)
+[sub_resource type="StandardMaterial3D" id="trench_mat"]
+albedo_color = Color(0.15, 0.02, 0.0, 1)
 emission_enabled = true
-emission_energy_multiplier = 1.3
+emission_energy_multiplier = 0.7
 emission_texture = SubResource("lava_tex")
-uv1_scale = Vector3(6, 6, 6)
+uv1_scale = Vector3(14, 0.3, 1)
 roughness = 0.4
-
-[sub_resource type="PlaneMesh" id="lava_mesh"]
-size = Vector2(260, 200)
 
 [sub_resource type="StandardMaterial3D" id="ember_mat"]
 shading_mode = 0
@@ -93,17 +104,37 @@ colors = PackedColorArray(1, 0.6, 0.1, 0, 1, 0.55, 0.1, 1, 1, 0.25, 0.05, 1, 1, 
 [node name="Arena" type="Node3D"]
 editor_description = "The look of the arena, built from Kasper's Trellis models and pictures (tools/gen_dungeon.py made the first version). Purely visual: the walkable size, the hero door and the horde gates are in scripts/arena.gd."
 
-[node name="Lava" type="MeshInstance3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -3.2, 0)
+[node name="HallFloor" type="MeshInstance3D" parent="."]
+editor_description = "The dark stone floor of the big hall around the arena."
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.03, 4)
+mesh = SubResource("hall_floor_mesh")
+surface_material_override/0 = SubResource("hall_floor_mat")
+
+[node name="LavaTrench" type="MeshInstance3D" parent="."]
+editor_description = "A glowing lava trench behind the north wall."
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0, -24.5)
 cast_shadow = 0
-mesh = SubResource("lava_mesh")
-surface_material_override/0 = SubResource("lava_mat")
+mesh = SubResource("trench_mesh")
+surface_material_override/0 = SubResource("trench_mat")
 script = ExtResource("lava_script")
 
-[node name="Platform" type="MeshInstance3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -3.02, 0)
-mesh = SubResource("platform_mesh")
-surface_material_override/0 = SubResource("rock_mat")
+[node name="Glow0" type="OmniLight3D" parent="LavaTrench"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -30, 1.5, 0)
+light_color = Color(1, 0.35, 0.1, 1)
+light_energy = 1.0
+omni_range = 11.0
+
+[node name="Glow1" type="OmniLight3D" parent="LavaTrench"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, 0)
+light_color = Color(1, 0.35, 0.1, 1)
+light_energy = 1.0
+omni_range = 11.0
+
+[node name="Glow2" type="OmniLight3D" parent="LavaTrench"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 30, 1.5, 0)
+light_color = Color(1, 0.35, 0.1, 1)
+light_energy = 1.0
+omni_range = 11.0
 
 [node name="Embers" type="CPUParticles3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.2, 0)
@@ -547,3 +578,306 @@ transform = Transform3D(-0.0202, 0, 0.9998, 0, 1, 0, -0.9998, 0, -0.0202, -14.60
 
 [node name="BigSkeletonPile48" parent="Props" instance=ExtResource("25_r")]
 transform = Transform3D(0.887, 0, 0.4618, 0, 1, 0, -0.4618, 0, 0.887, -20.8811, 0, -3.2952)
+
+[node name="Surroundings" type="Node3D" parent="."]
+editor_description = "The dark dungeon hall around the arena. Only for looks: move, add or delete anything."
+
+[node name="HallNorth0" parent="Surroundings" instance=ExtResource("3_r")]
+transform = Transform3D(3, 0, 0, 0, 3, 0, -0, 0, 3, -45, 0, -36)
+
+[node name="HallNorth1" parent="Surroundings" instance=ExtResource("4_r")]
+transform = Transform3D(3, 0, 0, 0, 3, 0, -0, 0, 3, -36, 0, -36)
+
+[node name="HallNorth2" parent="Surroundings" instance=ExtResource("3_r")]
+transform = Transform3D(3, 0, 0, 0, 3, 0, -0, 0, 3, -27, 0, -36)
+
+[node name="HallNorth3" parent="Surroundings" instance=ExtResource("3_r")]
+transform = Transform3D(3, 0, 0, 0, 3, 0, -0, 0, 3, -18, 0, -36)
+
+[node name="HallNorth4" parent="Surroundings" instance=ExtResource("4_r")]
+transform = Transform3D(3, 0, 0, 0, 3, 0, -0, 0, 3, -9, 0, -36)
+
+[node name="HallNorth5" parent="Surroundings" instance=ExtResource("3_r")]
+transform = Transform3D(3, 0, 0, 0, 3, 0, -0, 0, 3, 0, 0, -36)
+
+[node name="HallNorth6" parent="Surroundings" instance=ExtResource("3_r")]
+transform = Transform3D(3, 0, 0, 0, 3, 0, -0, 0, 3, 9, 0, -36)
+
+[node name="HallNorth7" parent="Surroundings" instance=ExtResource("4_r")]
+transform = Transform3D(3, 0, 0, 0, 3, 0, -0, 0, 3, 18, 0, -36)
+
+[node name="HallNorth8" parent="Surroundings" instance=ExtResource("3_r")]
+transform = Transform3D(3, 0, 0, 0, 3, 0, -0, 0, 3, 27, 0, -36)
+
+[node name="HallNorth9" parent="Surroundings" instance=ExtResource("3_r")]
+transform = Transform3D(3, 0, 0, 0, 3, 0, -0, 0, 3, 36, 0, -36)
+
+[node name="HallNorth10" parent="Surroundings" instance=ExtResource("4_r")]
+transform = Transform3D(3, 0, 0, 0, 3, 0, -0, 0, 3, 45, 0, -36)
+
+[node name="HallNorth11" parent="Surroundings" instance=ExtResource("3_r")]
+transform = Transform3D(3, 0, 0, 0, 3, 0, -0, 0, 3, -45, 9, -36)
+
+[node name="HallNorth12" parent="Surroundings" instance=ExtResource("4_r")]
+transform = Transform3D(3, 0, 0, 0, 3, 0, -0, 0, 3, -36, 9, -36)
+
+[node name="HallNorth13" parent="Surroundings" instance=ExtResource("2_r")]
+transform = Transform3D(3, 0, 0, 0, 3, 0, -0, 0, 3, -27, 9, -36)
+
+[node name="HallNorth14" parent="Surroundings" instance=ExtResource("3_r")]
+transform = Transform3D(3, 0, 0, 0, 3, 0, -0, 0, 3, -18, 9, -36)
+
+[node name="HallNorth15" parent="Surroundings" instance=ExtResource("4_r")]
+transform = Transform3D(3, 0, 0, 0, 3, 0, -0, 0, 3, -9, 9, -36)
+
+[node name="HallNorth16" parent="Surroundings" instance=ExtResource("3_r")]
+transform = Transform3D(3, 0, 0, 0, 3, 0, -0, 0, 3, 0, 9, -36)
+
+[node name="HallNorth17" parent="Surroundings" instance=ExtResource("3_r")]
+transform = Transform3D(3, 0, 0, 0, 3, 0, -0, 0, 3, 9, 9, -36)
+
+[node name="HallNorth18" parent="Surroundings" instance=ExtResource("4_r")]
+transform = Transform3D(3, 0, 0, 0, 3, 0, -0, 0, 3, 18, 9, -36)
+
+[node name="HallNorth19" parent="Surroundings" instance=ExtResource("2_r")]
+transform = Transform3D(3, 0, 0, 0, 3, 0, -0, 0, 3, 27, 9, -36)
+
+[node name="HallNorth20" parent="Surroundings" instance=ExtResource("3_r")]
+transform = Transform3D(3, 0, 0, 0, 3, 0, -0, 0, 3, 36, 9, -36)
+
+[node name="HallNorth21" parent="Surroundings" instance=ExtResource("4_r")]
+transform = Transform3D(3, 0, 0, 0, 3, 0, -0, 0, 3, 45, 9, -36)
+
+[node name="HallWest22" parent="Surroundings" instance=ExtResource("3_r")]
+transform = Transform3D(0, 0, 3, 0, 3, 0, -3, 0, 0, -46, 0, -31.5)
+
+[node name="HallEast23" parent="Surroundings" instance=ExtResource("3_r")]
+transform = Transform3D(0, 0, -3, 0, 3, 0, 3, 0, 0, 46, 0, -31.5)
+
+[node name="HallWest24" parent="Surroundings" instance=ExtResource("4_r")]
+transform = Transform3D(0, 0, 3, 0, 3, 0, -3, 0, 0, -46, 0, -22.5)
+
+[node name="HallEast25" parent="Surroundings" instance=ExtResource("4_r")]
+transform = Transform3D(0, 0, -3, 0, 3, 0, 3, 0, 0, 46, 0, -22.5)
+
+[node name="HallWest26" parent="Surroundings" instance=ExtResource("3_r")]
+transform = Transform3D(0, 0, 3, 0, 3, 0, -3, 0, 0, -46, 0, -13.5)
+
+[node name="HallEast27" parent="Surroundings" instance=ExtResource("3_r")]
+transform = Transform3D(0, 0, -3, 0, 3, 0, 3, 0, 0, 46, 0, -13.5)
+
+[node name="HallWest28" parent="Surroundings" instance=ExtResource("3_r")]
+transform = Transform3D(0, 0, 3, 0, 3, 0, -3, 0, 0, -46, 0, -4.5)
+
+[node name="HallEast29" parent="Surroundings" instance=ExtResource("3_r")]
+transform = Transform3D(0, 0, -3, 0, 3, 0, 3, 0, 0, 46, 0, -4.5)
+
+[node name="HallWest30" parent="Surroundings" instance=ExtResource("4_r")]
+transform = Transform3D(0, 0, 3, 0, 3, 0, -3, 0, 0, -46, 0, 4.5)
+
+[node name="HallEast31" parent="Surroundings" instance=ExtResource("4_r")]
+transform = Transform3D(0, 0, -3, 0, 3, 0, 3, 0, 0, 46, 0, 4.5)
+
+[node name="HallWest32" parent="Surroundings" instance=ExtResource("3_r")]
+transform = Transform3D(0, 0, 3, 0, 3, 0, -3, 0, 0, -46, 0, 13.5)
+
+[node name="HallEast33" parent="Surroundings" instance=ExtResource("3_r")]
+transform = Transform3D(0, 0, -3, 0, 3, 0, 3, 0, 0, 46, 0, 13.5)
+
+[node name="HallWest34" parent="Surroundings" instance=ExtResource("3_r")]
+transform = Transform3D(0, 0, 3, 0, 3, 0, -3, 0, 0, -46, 0, 22.5)
+
+[node name="HallEast35" parent="Surroundings" instance=ExtResource("3_r")]
+transform = Transform3D(0, 0, -3, 0, 3, 0, 3, 0, 0, 46, 0, 22.5)
+
+[node name="HallWest36" parent="Surroundings" instance=ExtResource("4_r")]
+transform = Transform3D(0, 0, 3, 0, 3, 0, -3, 0, 0, -46, 0, 31.5)
+
+[node name="HallEast37" parent="Surroundings" instance=ExtResource("4_r")]
+transform = Transform3D(0, 0, -3, 0, 3, 0, 3, 0, 0, 46, 0, 31.5)
+
+[node name="HallWest38" parent="Surroundings" instance=ExtResource("3_r")]
+transform = Transform3D(0, 0, 3, 0, 3, 0, -3, 0, 0, -46, 9, -31.5)
+
+[node name="HallEast39" parent="Surroundings" instance=ExtResource("3_r")]
+transform = Transform3D(0, 0, -3, 0, 3, 0, 3, 0, 0, 46, 9, -31.5)
+
+[node name="HallWest40" parent="Surroundings" instance=ExtResource("4_r")]
+transform = Transform3D(0, 0, 3, 0, 3, 0, -3, 0, 0, -46, 9, -22.5)
+
+[node name="HallEast41" parent="Surroundings" instance=ExtResource("4_r")]
+transform = Transform3D(0, 0, -3, 0, 3, 0, 3, 0, 0, 46, 9, -22.5)
+
+[node name="HallWest42" parent="Surroundings" instance=ExtResource("3_r")]
+transform = Transform3D(0, 0, 3, 0, 3, 0, -3, 0, 0, -46, 9, -13.5)
+
+[node name="HallEast43" parent="Surroundings" instance=ExtResource("3_r")]
+transform = Transform3D(0, 0, -3, 0, 3, 0, 3, 0, 0, 46, 9, -13.5)
+
+[node name="HallWest44" parent="Surroundings" instance=ExtResource("3_r")]
+transform = Transform3D(0, 0, 3, 0, 3, 0, -3, 0, 0, -46, 9, -4.5)
+
+[node name="HallEast45" parent="Surroundings" instance=ExtResource("3_r")]
+transform = Transform3D(0, 0, -3, 0, 3, 0, 3, 0, 0, 46, 9, -4.5)
+
+[node name="HallWest46" parent="Surroundings" instance=ExtResource("4_r")]
+transform = Transform3D(0, 0, 3, 0, 3, 0, -3, 0, 0, -46, 9, 4.5)
+
+[node name="HallEast47" parent="Surroundings" instance=ExtResource("4_r")]
+transform = Transform3D(0, 0, -3, 0, 3, 0, 3, 0, 0, 46, 9, 4.5)
+
+[node name="HallWest48" parent="Surroundings" instance=ExtResource("3_r")]
+transform = Transform3D(0, 0, 3, 0, 3, 0, -3, 0, 0, -46, 9, 13.5)
+
+[node name="HallEast49" parent="Surroundings" instance=ExtResource("3_r")]
+transform = Transform3D(0, 0, -3, 0, 3, 0, 3, 0, 0, 46, 9, 13.5)
+
+[node name="HallWest50" parent="Surroundings" instance=ExtResource("3_r")]
+transform = Transform3D(0, 0, 3, 0, 3, 0, -3, 0, 0, -46, 9, 22.5)
+
+[node name="HallEast51" parent="Surroundings" instance=ExtResource("3_r")]
+transform = Transform3D(0, 0, -3, 0, 3, 0, 3, 0, 0, 46, 9, 22.5)
+
+[node name="HallWest52" parent="Surroundings" instance=ExtResource("4_r")]
+transform = Transform3D(0, 0, 3, 0, 3, 0, -3, 0, 0, -46, 9, 31.5)
+
+[node name="HallEast53" parent="Surroundings" instance=ExtResource("4_r")]
+transform = Transform3D(0, 0, -3, 0, 3, 0, 3, 0, 0, 46, 9, 31.5)
+
+[node name="GiantPillar0" parent="Surroundings" instance=ExtResource("7_r")]
+transform = Transform3D(1.9628, 0, -0.9937, 0, 2.2, 0, 0.9937, 0, 1.9628, -36, 0, -30)
+
+[node name="GiantPillar1" parent="Surroundings" instance=ExtResource("7_r")]
+transform = Transform3D(0.0782, 0, -2.1986, 0, 2.2, 0, 2.1986, 0, 0.0782, -22, 0, -30)
+
+[node name="GiantPillar2" parent="Surroundings" instance=ExtResource("28_r")]
+transform = Transform3D(1.5839, 0, -2.0618, 0, 2.6, 0, 2.0618, 0, 1.5839, 22, 0, -30)
+
+[node name="GiantPillar3" parent="Surroundings" instance=ExtResource("7_r")]
+transform = Transform3D(-0.4209, 0, 2.1594, 0, 2.2, 0, -2.1594, 0, -0.4209, 36, 0, -30)
+
+[node name="GiantPillar4" parent="Surroundings" instance=ExtResource("7_r")]
+transform = Transform3D(2.0853, 0, 0.7011, 0, 2.2, 0, -0.7011, 0, 2.0853, -40, 0, -16)
+
+[node name="GiantPillar5" parent="Surroundings" instance=ExtResource("7_r")]
+transform = Transform3D(-1.1556, 0, -1.872, 0, 2.2, 0, 1.872, 0, -1.1556, -40, 0, -2)
+
+[node name="GiantPillar6" parent="Surroundings" instance=ExtResource("7_r")]
+transform = Transform3D(-1.4553, 0, -1.6499, 0, 2.2, 0, 1.6499, 0, -1.4553, -40, 0, 12)
+
+[node name="GiantPillar7" parent="Surroundings" instance=ExtResource("28_r")]
+transform = Transform3D(1.5426, 0, 2.093, 0, 2.6, 0, -2.093, 0, 1.5426, -40, 0, 26)
+
+[node name="GiantPillar8" parent="Surroundings" instance=ExtResource("7_r")]
+transform = Transform3D(2.1637, 0, -0.3981, 0, 2.2, 0, 0.3981, 0, 2.1637, 40, 0, -16)
+
+[node name="GiantPillar9" parent="Surroundings" instance=ExtResource("7_r")]
+transform = Transform3D(-2.0258, 0, 0.858, 0, 2.2, 0, -0.858, 0, -2.0258, 40, 0, -2)
+
+[node name="GiantPillar10" parent="Surroundings" instance=ExtResource("7_r")]
+transform = Transform3D(-0.8813, 0, 2.0157, 0, 2.2, 0, -2.0157, 0, -0.8813, 40, 0, 12)
+
+[node name="GiantPillar11" parent="Surroundings" instance=ExtResource("7_r")]
+transform = Transform3D(0.3193, 0, -2.1767, 0, 2.2, 0, 2.1767, 0, 0.3193, 40, 0, 26)
+
+[node name="DeepDoorway" parent="Surroundings" instance=ExtResource("31_r")]
+transform = Transform3D(2.4, 0, 0, 0, 2.4, 0, -0, 0, 2.4, 0, 0, -35.2)
+
+[node name="DeepStairs" parent="Surroundings" instance=ExtResource("32_r")]
+transform = Transform3D(2, 0, 0, 0, 2, 0, -0, 0, 2, 0, 0, -31)
+
+[node name="DeepDragonL" parent="Surroundings" instance=ExtResource("8_r")]
+transform = Transform3D(1.6, 0, 0, 0, 1.6, 0, -0, 0, 1.6, -7.5, 0, -34)
+
+[node name="DeepDragonR" parent="Surroundings" instance=ExtResource("8_r")]
+transform = Transform3D(1.6, 0, 0, 0, 1.6, 0, -0, 0, 1.6, 7.5, 0, -34)
+
+[node name="FarFire0" parent="Surroundings" instance=ExtResource("10_r")]
+transform = Transform3D(0.2847, 0, -1.2684, 0, 1.3, 0, 1.2684, 0, 0.2847, -30, 0, -33)
+
+[node name="FarFire1" parent="Surroundings" instance=ExtResource("10_r")]
+transform = Transform3D(-1.1683, 0, 0.5701, 0, 1.3, 0, -0.5701, 0, -1.1683, 30, 0, -33)
+
+[node name="FarFire2" parent="Surroundings" instance=ExtResource("10_r")]
+transform = Transform3D(1.2785, 0, 0.2357, 0, 1.3, 0, -0.2357, 0, 1.2785, -43, 0, -9)
+
+[node name="FarFire3" parent="Surroundings" instance=ExtResource("10_r")]
+transform = Transform3D(0.0951, 0, -1.2965, 0, 1.3, 0, 1.2965, 0, 0.0951, 43, 0, -9)
+
+[node name="FarFire4" parent="Surroundings" instance=ExtResource("10_r")]
+transform = Transform3D(-1.0519, 0, 0.7638, 0, 1.3, 0, -0.7638, 0, -1.0519, -43, 0, 19)
+
+[node name="FarFire5" parent="Surroundings" instance=ExtResource("10_r")]
+transform = Transform3D(0.9234, 0, -0.915, 0, 1.3, 0, 0.915, 0, 0.9234, 43, 0, 19)
+
+[node name="FarFire6" parent="Surroundings" instance=ExtResource("10_r")]
+transform = Transform3D(-1.2255, 0, -0.4338, 0, 1.3, 0, 0.4338, 0, -1.2255, -12, 0, -33)
+
+[node name="FarFire7" parent="Surroundings" instance=ExtResource("10_r")]
+transform = Transform3D(0.3749, 0, 1.2448, 0, 1.3, 0, -1.2448, 0, 0.3749, 12, 0, -33)
+
+[node name="Ruin0" parent="Surroundings" instance=ExtResource("33_r")]
+transform = Transform3D(1.4772, 0, 0.2605, 0, 1.5, 0, -0.2605, 0, 1.4772, -17, 0, -25.5)
+
+[node name="Ruin1" parent="Surroundings" instance=ExtResource("33_r")]
+transform = Transform3D(-1.4772, 0, 0.2605, 0, 1.5, 0, -0.2605, 0, -1.4772, 19, 0, -27)
+
+[node name="Ruin2" parent="Surroundings" instance=ExtResource("34_r")]
+transform = Transform3D(0.2605, 0, 1.4772, 0, 1.5, 0, -1.4772, 0, 0.2605, -33, 0, -12)
+
+[node name="Ruin3" parent="Surroundings" instance=ExtResource("35_r")]
+transform = Transform3D(0, 0, -1.5, 0, 1.5, 0, 1.5, 0, 0, 34, 0, 6)
+
+[node name="Ruin4" parent="Surroundings" instance=ExtResource("36_r")]
+transform = Transform3D(0, 0, 1.5, 0, 1.5, 0, -1.5, 0, 0, -34, 0, 18)
+
+[node name="Ruin5" parent="Surroundings" instance=ExtResource("37_r")]
+transform = Transform3D(0.2605, 0, -1.4772, 0, 1.5, 0, 1.4772, 0, 0.2605, 33, 0, -20)
+
+[node name="Ruin6" parent="Surroundings" instance=ExtResource("25_r")]
+transform = Transform3D(1.5, 0, 0, 0, 1.5, 0, -0, 0, 1.5, -8, 0, -27.5)
+
+[node name="Ruin7" parent="Surroundings" instance=ExtResource("25_r")]
+transform = Transform3D(1.1491, 0, 0.9642, 0, 1.5, 0, -0.9642, 0, 1.1491, 31, 0, 14)
+
+[node name="Ruin8" parent="Surroundings" instance=ExtResource("26_r")]
+transform = Transform3D(1.5, 0, 0, 0, 1.5, 0, -0, 0, 1.5, -31.5, 0, 4)
+
+[node name="Ruin9" parent="Surroundings" instance=ExtResource("30_r")]
+transform = Transform3D(1.5, 0, 0, 0, 1.5, 0, -0, 0, 1.5, -26, 0, -22)
+
+[node name="Ruin10" parent="Surroundings" instance=ExtResource("30_r")]
+transform = Transform3D(0, 0, 1.5, 0, 1.5, 0, -1.5, 0, 0, 8, 0, -29)
+
+[node name="Ruin11" parent="Surroundings" instance=ExtResource("30_r")]
+transform = Transform3D(1.5, 0, 0, 0, 1.5, 0, -0, 0, 1.5, 36, 0, -4)
+
+[node name="Ruin12" parent="Surroundings" instance=ExtResource("21_r")]
+transform = Transform3D(0, 0, 1.5, 0, 1.5, 0, -1.5, 0, 0, -40, 0, -20)
+
+[node name="Ruin13" parent="Surroundings" instance=ExtResource("21_r")]
+transform = Transform3D(0, 0, 1.5, 0, 1.5, 0, -1.5, 0, 0, -40, 0, -15)
+
+[node name="Ruin14" parent="Surroundings" instance=ExtResource("21_r")]
+transform = Transform3D(0, 0, -1.5, 0, 1.5, 0, 1.5, 0, 0, 40, 0, 2)
+
+[node name="Ruin15" parent="Surroundings" instance=ExtResource("38_r")]
+transform = Transform3D(1.5, 0, 0, 0, 1.5, 0, -0, 0, 1.5, -25, 0, -35.4)
+
+[node name="Ruin16" parent="Surroundings" instance=ExtResource("38_r")]
+transform = Transform3D(1.5, 0, 0, 0, 1.5, 0, -0, 0, 1.5, 25, 0, -35.4)
+
+[node name="HangingCage0" parent="Surroundings" instance=ExtResource("20_r")]
+transform = Transform3D(1.0495, 0, 0.5819, 0, 1.2, 0, -0.5819, 0, 1.0495, -15, 6.5, -23)
+
+[node name="HangingCage1" parent="Surroundings" instance=ExtResource("20_r")]
+transform = Transform3D(1.0967, 0, -0.4872, 0, 1.2, 0, 0.4872, 0, 1.0967, -9, 8, -29)
+
+[node name="HangingCage2" parent="Surroundings" instance=ExtResource("20_r")]
+transform = Transform3D(-1.0168, 0, 0.6373, 0, 1.2, 0, -0.6373, 0, -1.0168, 16, 7, -24)
+
+[node name="HangingCage3" parent="Surroundings" instance=ExtResource("20_r")]
+transform = Transform3D(-0.9006, 0, -0.7931, 0, 1.2, 0, 0.7931, 0, -0.9006, -33, 7.5, 0)
+
+[node name="HangingCage4" parent="Surroundings" instance=ExtResource("20_r")]
+transform = Transform3D(0.7732, 0, 0.9177, 0, 1.2, 0, -0.9177, 0, 0.7732, 33, 6, 10)

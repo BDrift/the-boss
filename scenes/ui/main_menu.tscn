@@ -6,7 +6,7 @@
 
 [sub_resource type="Environment" id="env"]
 background_mode = 1
-background_color = Color(0.03, 0.01, 0.02, 1)
+background_color = Color(0.015, 0.006, 0.012, 1)
 ambient_light_source = 2
 ambient_light_color = Color(0.42, 0.36, 0.4, 1)
 ambient_light_energy = 0.6
@@ -22,9 +22,13 @@ glow_bloom = 0.05
 glow_blend_mode = 1
 glow_hdr_threshold = 0.9
 fog_enabled = true
-fog_light_color = Color(0.25, 0.07, 0.06, 1)
-fog_light_energy = 0.6
-fog_density = 0.006
+fog_mode = 1
+fog_light_color = Color(0.035, 0.015, 0.03, 1)
+fog_light_energy = 1.0
+fog_density = 0.92
+fog_depth_curve = 1.4
+fog_depth_begin = 24.0
+fog_depth_end = 62.0
 adjustment_enabled = true
 adjustment_contrast = 1.08
 adjustment_saturation = 1.12

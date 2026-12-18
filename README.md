@@ -110,7 +110,7 @@ project.godot              Project settings and the input keys (Project > Projec
 scenes/
   ui/main_menu.tscn        The main menu (the first scene when you press F5)
   main.tscn                The game: camera, light, arena, boss, wave manager and all UI
-  arena.tscn               The LOOK of the big dungeon (floor tiles, walls, gates, props, lights, lava).
+  arena.tscn               The LOOK of the big dungeon (floor tiles, walls, gates, props, lights, dark hall).
                            Purely visual: edit it freely in the editor (see "Editing the arena" below)
   dungeon/wall_*.tscn      Wall pieces (3 x 3 m) with your wall pictures on the front
   dungeon_arena.tscn       The Blender dungeon in the OLD small size. Not used any more.
@@ -220,6 +220,9 @@ rectangle and the gates in `scripts/arena.gd`, so moving props can't break the g
   Props that burn (torches, fire pits, candles, portals) bring their own flickering light.
 - **Gates and door:** `Gates` holds the hero's door and the four portals. If you move a portal, also
   change `GATES` in `scripts/arena.gd` so the hordes come out where the portal is.
+- **Surroundings:** the dark hall around the arena (giant pillars, far walls, lonely fires, hanging cages,
+  the glowing lava trench and the doorway to the deeper dark). Only for looks. How far you can see into
+  the dark is set by the fog in `main.tscn` (WorldEnvironment > Fog: `Depth Begin` and `Depth End`).
 - Props don't block movement yet: units walk through them. The walkable area is about 52 x 35 m
   (x from -26.2 to 26.2, z from -17.4 to 17.4).
 - `tools/gen_dungeon.py` built this scene the first time. Don't run it again unless you want to start

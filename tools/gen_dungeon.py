@@ -153,6 +153,9 @@ def cell_ints(x, y, z, item, rot):
 HX, HZ = 27.0, 18.0          # half size of the floor (walls stand right outside)
 SOUTH_GATES = [-10.5, 10.5]  # x of the two gates in the south wall
 SOUTH_WALL_SCALE = 0.35      # the south wall is this much of full height (camera looks over it)
+HALL_N = -36.0               # z of the far north wall of the big hall around the arena
+HALL_X = 46.0                # x of the far west/east walls of the big hall
+LAVA_TRENCH_Z = -24.5        # z of the glowing lava trench behind the north wall
 SIDE_GATE_Z = 1.5            # z of the gates in the west and east walls
 Y_ROTATIONS = [0, 16, 10, 22]  # GridMap orientations that only turn around the up axis
 
@@ -263,7 +266,50 @@ def make_arena():
     for i, (name, pos, deg) in enumerate(deco):
         inst(f"{name.title().replace('_', '')}{i}", P + f"{name}.tscn", pos, deg, 1.0, "Props")
 
-    # Lava sea, rock platform and embers (from the old arena)
+    # The deep dungeon around the arena: a huge dark hall with giant pillars,
+    # far walls, a lava trench and a few lonely fires. Seen at the top and sides of the screen.
+    group("Surroundings", "The dark dungeon hall around the arena. Only for looks: move, add or delete anything.")
+    W = "res://scenes/dungeon/"
+    k = 0
+    for row in range(2):  # far north wall, two rows of giant wall pieces (9 m each)
+        for i in range(11):
+            x = -45.0 + 9.0 * i
+            kind = "wall_window" if (i in (2, 8) and row == 1) else "wall_chains" if (i % 3 == 1) else "wall_plain"
+            inst(f"HallNorth{k}", W + f"{kind}.tscn", (x, 9.0 * row, HALL_N), 0, 3.0, "Surroundings"); k += 1
+    for row in range(2):  # far west and east walls
+        for i in range(8):
+            z = HALL_N + 4.5 + 9.0 * i
+            kind = "wall_chains" if (i % 3 == 1) else "wall_plain"
+            inst(f"HallWest{k}", W + f"{kind}.tscn", (-HALL_X, 9.0 * row, z), 90, 3.0, "Surroundings"); k += 1
+            inst(f"HallEast{k}", W + f"{kind}.tscn", (HALL_X, 9.0 * row, z), -90, 3.0, "Surroundings"); k += 1
+    # Giant pillars holding up the darkness
+    pillars = [(x, HALL_N + 6.0) for x in (-36.0, -22.0, 22.0, 36.0)] + \
+              [(sx * (HALL_X - 6.0), z) for sx in (-1, 1) for z in (-16.0, -2.0, 12.0, 26.0)]
+    for i, (x, z) in enumerate(pillars):
+        name = "broken_pillar" if i in (2, 7) else "big_pillar"
+        inst(f"GiantPillar{i}", P + f"{name}.tscn", (x, 0.0, z), random.uniform(0, 360), 2.2 if name == "big_pillar" else 2.6, "Surroundings")
+    # The way down to the deeper dark: a doorway in the far wall, glowing red
+    inst("DeepDoorway", P + "doorway.tscn", (0.0, 0.0, HALL_N + 0.8), 0, 2.4, "Surroundings")
+    inst("DeepStairs", P + "stairs.tscn", (0.0, 0.0, HALL_N + 5.0), 0, 2.0, "Surroundings")
+    for sx in (-1, 1):
+        inst(f"DeepDragon{'L' if sx < 0 else 'R'}", P + "dragon_pillar.tscn", (sx * 7.5, 0.0, HALL_N + 2.0), 0, 1.6, "Surroundings")
+    # Lonely fires far away (each has its own flickering light)
+    for i, (x, z) in enumerate([(-30.0, HALL_N + 3.0), (30.0, HALL_N + 3.0), (-HALL_X + 3.0, -9.0), (HALL_X - 3.0, -9.0),
+                                (-HALL_X + 3.0, 19.0), (HALL_X - 3.0, 19.0), (-12.0, HALL_N + 3.0), (12.0, HALL_N + 3.0)]):
+        inst(f"FarFire{i}", P + "fire_pit.tscn", (x, 0.0, z), random.uniform(0, 360), 1.3, "Surroundings")
+    # Ruins, bones and hanging cages
+    ruins = [("broken_wall", (-17.0, -25.5), 10), ("broken_wall", (19.0, -27.0), 170), ("half_lava_wall", (-33.0, -12.0), 80),
+             ("lava_wall", (34.0, 6.0), -90), ("half_wall", (-34.0, 18.0), 90), ("thick_wall", (33.0, -20.0), -80),
+             ("big_skeleton_pile", (-8.0, -27.5), 0), ("big_skeleton_pile", (31.0, 14.0), 40), ("skeleton_pile", (-31.5, 4.0), 0),
+             ("rock_pile", (-26.0, -22.0), 0), ("rock_pile", (8.0, -29.0), 90), ("rock_pile", (36.0, -4.0), 0),
+             ("standing_coffin", (-40.0, -20.0), 90), ("standing_coffin", (-40.0, -15.0), 90), ("standing_coffin", (40.0, 2.0), -90),
+             ("wall_grate", (-25.0, HALL_N + 0.6), 0), ("wall_grate", (25.0, HALL_N + 0.6), 0)]
+    for i, (name, (x, z), deg) in enumerate(ruins):
+        inst(f"Ruin{i}", P + f"{name}.tscn", (x, 0.0, z), deg, 1.5, "Surroundings")
+    for i, (x, y, z) in enumerate([(-15.0, 6.5, -23.0), (-9.0, 8.0, -29.0), (16.0, 7.0, -24.0), (-33.0, 7.5, 0.0), (33.0, 6.0, 10.0)]):
+        inst(f"HangingCage{i}", P + "cage.tscn", (x, y, z), random.uniform(0, 360), 1.2, "Surroundings")
+
+    # Embers and the dark hall floor
     head = "[gd_scene format=3]\n\n" + "\n".join(
         f'[ext_resource type="{kind}" path="{p}" id="{rid}"]' for p, (rid, kind) in ext.items())
     head += '\n[ext_resource type="Script" path="res://scripts/fx/lava_flow.gd" id="lava_script"]\n'
@@ -276,12 +322,17 @@ roughness = 0.85
 material = SubResource("seal_mat")
 size = Vector2(6, 6)
 
-[sub_resource type="StandardMaterial3D" id="rock_mat"]
-albedo_color = Color(0.1, 0.085, 0.09, 1)
-roughness = 1.0
+[sub_resource type="StandardMaterial3D" id="hall_floor_mat"]
+albedo_color = Color(0.6, 0.54, 0.58, 1)
+albedo_texture = ExtResource("hall_tex")
+uv1_scale = Vector3({f(2 * HALL_X / 3.0)}, {f(80.0 / 3.0)}, 1)
+roughness = 0.95
 
-[sub_resource type="BoxMesh" id="platform_mesh"]
-size = Vector3({f(2 * HX + 4.0)}, 6, {f(2 * HZ + 4.0)})
+[sub_resource type="PlaneMesh" id="hall_floor_mesh"]
+size = Vector2({f(2 * HALL_X)}, 80)
+
+[sub_resource type="PlaneMesh" id="trench_mesh"]
+size = Vector2({f(2 * HALL_X)}, 1.8)
 
 [sub_resource type="FastNoiseLite" id="lava_noise"]
 noise_type = 3
@@ -299,16 +350,13 @@ seamless = true
 color_ramp = SubResource("lava_grad")
 noise = SubResource("lava_noise")
 
-[sub_resource type="StandardMaterial3D" id="lava_mat"]
-albedo_color = Color(0.2, 0.03, 0.0, 1)
+[sub_resource type="StandardMaterial3D" id="trench_mat"]
+albedo_color = Color(0.15, 0.02, 0.0, 1)
 emission_enabled = true
-emission_energy_multiplier = 1.3
+emission_energy_multiplier = 0.7
 emission_texture = SubResource("lava_tex")
-uv1_scale = Vector3(6, 6, 6)
+uv1_scale = Vector3(14, 0.3, 1)
 roughness = 0.4
-
-[sub_resource type="PlaneMesh" id="lava_mesh"]
-size = Vector2(260, 200)
 
 [sub_resource type="StandardMaterial3D" id="ember_mat"]
 shading_mode = 0
@@ -326,20 +374,41 @@ offsets = PackedFloat32Array(0, 0.2, 0.8, 1)
 colors = PackedColorArray(1, 0.6, 0.1, 0, 1, 0.55, 0.1, 1, 1, 0.25, 0.05, 1, 1, 0.1, 0.0, 0)
 '''
     head += '[ext_resource type="Texture2D" path="res://assets/dungeon/textures/floor_demon_seal.webp" id="seal_tex"]\n'
+    head += '[ext_resource type="Texture2D" path="res://assets/dungeon/textures/floor_plain.webp" id="hall_tex"]\n'
     root = f'''[node name="Arena" type="Node3D"]
 editor_description = "The look of the arena, built from Kasper's Trellis models and pictures (tools/gen_dungeon.py made the first version). Purely visual: the walkable size, the hero door and the horde gates are in scripts/arena.gd."
 
-[node name="Lava" type="MeshInstance3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -3.2, 0)
+[node name="HallFloor" type="MeshInstance3D" parent="."]
+editor_description = "The dark stone floor of the big hall around the arena."
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.03, {f(HALL_N + 40.0)})
+mesh = SubResource("hall_floor_mesh")
+surface_material_override/0 = SubResource("hall_floor_mat")
+
+[node name="LavaTrench" type="MeshInstance3D" parent="."]
+editor_description = "A glowing lava trench behind the north wall."
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0, {f(LAVA_TRENCH_Z)})
 cast_shadow = 0
-mesh = SubResource("lava_mesh")
-surface_material_override/0 = SubResource("lava_mat")
+mesh = SubResource("trench_mesh")
+surface_material_override/0 = SubResource("trench_mat")
 script = ExtResource("lava_script")
 
-[node name="Platform" type="MeshInstance3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -3.02, 0)
-mesh = SubResource("platform_mesh")
-surface_material_override/0 = SubResource("rock_mat")
+[node name="Glow0" type="OmniLight3D" parent="LavaTrench"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -30, 1.5, 0)
+light_color = Color(1, 0.35, 0.1, 1)
+light_energy = 1.0
+omni_range = 11.0
+
+[node name="Glow1" type="OmniLight3D" parent="LavaTrench"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, 0)
+light_color = Color(1, 0.35, 0.1, 1)
+light_energy = 1.0
+omni_range = 11.0
+
+[node name="Glow2" type="OmniLight3D" parent="LavaTrench"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 30, 1.5, 0)
+light_color = Color(1, 0.35, 0.1, 1)
+light_energy = 1.0
+omni_range = 11.0
 
 [node name="Embers" type="CPUParticles3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.2, 0)
