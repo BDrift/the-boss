@@ -187,7 +187,7 @@ func _update_phase_text() -> void:
 		_game.Phase.BOSS:
 			# A short reminder in the first rounds.
 			if Features.duel_test_mode:
-				phase_label.text = "Left click x3 COMBO  ·  Right click SLAM (uses the marks)  ·  Q FIRE BEAM  ·  R BONE SPIKES  ·  E LAVA  ·  Space dash  ·  1 Imp Rush\nRolls cost him stamina. Out of stamina or knocked down + 6 marks: SLAM = EXECUTION  ·  F5 reset  F6 adapt  F7 execution setup"
+				phase_label.text = "Left click x3 COMBO  ·  Right click SLAM (uses the marks)  ·  Q / E / R your 3 chosen attacks (swap them at The Altar)  ·  Space dash  ·  1 Imp Rush\nRolls cost him stamina. Out of stamina or knocked down + 6 marks: SLAM = EXECUTION  ·  F5 reset  F6 adapt  F7 execution setup"
 			elif _game.round_number <= 2:
 				phase_label.text = "Demons MARK him. Left click REAP uses the marks (6+ = EXECUTION).\nSpace: dash out of red cones   ·   1-4: orders   ·   Shift: move the main gate to the mouse"
 			else:
@@ -199,8 +199,13 @@ func _update_phase_text() -> void:
 func _spell_text() -> String:
 	var parts: Array[String] = []
 	if Features.duel_test_mode:
-		for spell in [["heavy", "Right click  Slam"], ["beam", "Q  Fire Beam"], ["spikes", "R  Spikes"], ["lava", "E  Lava"], ["dash", "Space  Dash"]]:
-			var left: float = _boss.spell_cooldowns[spell[0]]
+		var spells := [["heavy", "Right click  Slam"]]
+		for i in _boss.attack_slots.size():
+			var id: String = _boss.attack_slots[i]
+			spells.append([id, "%s  %s" % [BossAttacks.KEYS[i], BossAttacks.name_of(id)]])
+		spells.append(["dash", "Space  Dash"])
+		for spell in spells:
+			var left: float = _boss.spell_cooldowns.get(spell[0], 0.0)
 			parts.append("%s: %s" % [spell[1], "READY" if left <= 0.0 else "%.1fs" % left])
 		if _boss.is_recovering():
 			parts.append("RECOVERING")

@@ -1194,6 +1194,13 @@ func _roll_direction(boss: Boss, kind: String) -> Vector2:
 	var options: Array = [across, (across + away).normalized(), away, -across]
 	if kind == "slam" or kind == "dash":
 		options = [away, (away + across).normalized(), (away - across).normalized(), across, -across]
+	elif kind == "earthquake":
+		options = [-away, away, across, -across]  # Into the safe middle, or out.
+	elif kind == "horn_charge":
+		var lane := boss.facing.orthogonal()
+		if lane.dot(away) < 0.0:
+			lane = -lane
+		options = [lane, -lane]
 	var reach := dodge_speed * dodge_duration * Arena.PX
 	for option in options:
 		var dir: Vector2 = option
@@ -1380,14 +1387,14 @@ func _finish_nova() -> void:
 func duel_hit(kind: String, base: float, bonus_by_source: Dictionary, execution: bool) -> float:
 	if is_dead:
 		return 0.0
-	last_hit_blocked = is_rolling()
+	last_hit_blocked = is_rolling() and kind != "wall"
 	if last_hit_blocked:
 		if kind != "beam":
 			Effects.spawn_text(get_parent(), global_position + Vector2(0, -2.4 * Arena.PX), "rolled", Color(0.8, 0.9, 1.0), 52)
 		return 0.0
 	_cancel_duel_actions()  # Any hit breaks his Nova / leap wind-up / slash.
 	var mult := 1.3 if (is_exhausted() or _stagger_left > 0.0) else 1.0
-	if kind != "beam":
+	if kind != "beam" and kind != "wall":
 		Effects.spawn_sparks(get_parent(), global_position + Vector2(0, -0.6 * Arena.PX), Color(0.8, 0.05, 0.08), 14, 5.0, 0.11)
 		Effects.spawn_decal(get_parent(), global_position, 0.5, Color(0.45, 0.02, 0.04, 0.5), 8.0)
 	var bonus := {}

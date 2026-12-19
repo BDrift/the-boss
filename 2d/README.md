@@ -290,7 +290,11 @@ Menu, The Altar, the hero intro card and the 12-round flow are unchanged.
   are in RECOVERY after an attack or looking away. Every roll costs STAMINA (blue bar).
 - **Left click: 3-hit combo** - Cleave, Backhand, overhead Smash (knocks him down). +1 mark per hit.
   Clicks during recovery are buffered so the combo flows.
-- **R: Bone Spikes** - a line of spikes toward the mouse, pins him for a moment.
+- **Q / E / R: 3 free slots.** Start: Fire Beam, Lava, Bone Spikes. Buy more with blood at
+  The Altar (WAR ARSENAL button) and swap them between rounds: Fire Thrust (cone, 2 marks),
+  Horn Charge (damage dash), Earthquake (ring, safe middle), Wing Beat (throws him into
+  walls/lava). See `scripts/boss_attacks.gd`.
+- **Bone Spikes** - a line of spikes toward the mouse, pins him for a moment.
 - **Right click: Ground Slam** - circle at the mouse, uses up all marks, knocks him down.
 - **Q: Fire Beam** - steer it with the mouse (you turn slowly while it burns), marks him.
 - **E: Lava** - pool at the mouse (max 3). It never kills: it closes escape lanes and

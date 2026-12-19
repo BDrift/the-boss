@@ -171,10 +171,8 @@ func _play_duel(boss: Boss, hero: Hero, delta: float) -> void:
 		boss.try_ground_slam()
 	elif dist < 3.2 and boss.can_slam() and _rng.randf() < delta * 5.0:
 		boss.try_slam()
-	elif dist < 8.0 and _rng.randf() < delta * 0.5:
-		boss.try_fire_beam()
-	elif dist < 7.0 and _rng.randf() < delta * 0.4:
-		boss.try_spikes()
+	elif dist < 7.5 and _rng.randf() < delta * 0.9:
+		boss.use_slot(_rng.randi() % 3)
 	if _hordes_shot_taken != _game.round_number and _game.round_time > 8.0:
 		_hordes_shot_taken = _game.round_number
 		take_screenshot("round%d_duel" % _game.round_number)
@@ -191,6 +189,16 @@ func _on_round_screen_visibility() -> void:
 	var round_number: int = _game.round_number
 	await get_tree().create_timer(1.6, true, false, true).timeout
 	await take_screenshot("round%d_altar" % round_number)
+	if Features.duel_test_mode:
+		for id in BossAttacks.ORDER:
+			if _game.boss.buy_attack(id):
+				_game.boss.equip_attack(id, round_number % 3)
+				print("[autotest] bought attack ", id, " -> slots ", _game.boss.attack_slots)
+				break
+		_game.round_screen.open_arsenal()
+		await get_tree().create_timer(0.4, true, false, true).timeout
+		await take_screenshot("round%d_arsenal" % round_number)
+		_game.round_screen.close_arsenal()
 	var rounds_wanted := int(_args.get("rounds", "999"))
 	if round_number >= rounds_wanted:
 		print("[autotest] PASSED: won %d rounds. Counters: %s" % [round_number, _game.hero_counters])
