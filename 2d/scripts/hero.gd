@@ -917,20 +917,20 @@ signal adapted(kind: String)
 
 ## His health in the duel (a share of the normal hero health) and speed multiplier.
 const DUEL_HEALTH := 0.35
-const DUEL_SPEED := 1.35
+const DUEL_SPEED := 1.2
 const DUEL_MARK_LIFE := 6.0
 ## Marks per imp hit in the duel.
 const DUEL_IMP_MARK := 1.0
 const STAMINA_BASE := 100.0
 const STAMINA_PER_ROUND := 6.0
-const ROLL_COST := 30.0
-const ROLL_COOLDOWN := 0.35
-const STAMINA_REGEN := 16.0
-const STAMINA_REGEN_DELAY := 1.0
+const ROLL_COST := 35.0
+const ROLL_COOLDOWN := 0.9
+const STAMINA_REGEN := 12.0
+const STAMINA_REGEN_DELAY := 1.3
 ## Out of stamina: he is EXHAUSTED this long (slow, no rolls, half stamina back after).
 const EXHAUSTED_TIME := 2.2
 ## The distance (meters) he likes to keep while he circles you and shoots.
-const KITE_RANGE := Vector2(4.5, 7.0)
+const KITE_RANGE := Vector2(3.6, 6.0)
 const SHOT_EVERY := Vector2(1.3, 1.9)
 const SHOT_SPEED := 15.0
 const SHOT_DAMAGE := 0.5
@@ -939,9 +939,9 @@ const LIGHT_WINDUP := 0.22
 const LIGHT_REACH := 1.6
 const LIGHT_DAMAGE := 1.3
 ## Seconds before he reacts to your wind-up. Adapted: no delay.
-const REACT_DELAY := Vector2(0.12, 0.3)
-const ROLL_CHANCE := 0.55
-const ROLL_CHANCE_ADAPTED := 0.95
+const REACT_DELAY := Vector2(0.18, 0.42)
+const ROLL_CHANCE := 0.35
+const ROLL_CHANCE_ADAPTED := 0.8
 ## Lava: slower, drains stamina, a little damage (it never kills him by itself).
 const LAVA_SLOW := 0.5
 const LAVA_STAMINA_DRAIN := 30.0
@@ -968,6 +968,21 @@ var _react_left: float = -1.0
 var _react_kind: String = ""
 var _last_kind: String = ""
 var _streak: int = 0
+## New moves: a leap strike from range, and the cleric's Holy Nova (heal, interruptible).
+const LEAP_WINDUP := 0.3
+const LEAP_TIME := 0.5
+const LEAP_DAMAGE := 2.5
+const LEAP_RADIUS := 1.6
+const NOVA_CAST := 0.9
+const NOVA_HEAL := 0.05
+var _leap_cooldown: float = 4.0
+var _leap_left: float = 0.0
+var _leap_windup: float = 0.0
+var _leap_from: Vector2 = Vector2.ZERO
+var _leap_to: Vector2 = Vector2.ZERO
+var _leap_marker: Node2D
+var _nova_cooldown: float = 8.0
+var _nova_left: float = 0.0
 
 
 func has_adapted(kind: String) -> bool:
@@ -987,6 +1002,18 @@ func _duel_process(delta: float) -> void:
 	_update_stamina(delta)
 	var boss := _get_boss()
 
+	_leap_cooldown -= delta
+	_nova_cooldown -= delta
+	if _leap_windup > 0.0 or _leap_left > 0.0:
+		_update_leap(delta, boss)
+		return
+	if _nova_left > 0.0:
+		_nova_left -= delta
+		velocity = consume_knockback(delta)
+		move_and_slide()
+		if _nova_left <= 0.0:
+			_finish_nova()
+		return
 	# A quick slash on its way.
 	if _light_left > 0.0:
 		_light_left -= delta
@@ -1029,6 +1056,9 @@ func _duel_process(delta: float) -> void:
 	# Is the boss OPEN? In recovery after an attack, or looking away from him.
 	var looking_away := boss.facing.dot(-to_boss.normalized()) < 0.1
 	var open := boss.is_recovering() or (looking_away and not boss.is_beaming())
+	# The berserker doesn't wait for openings when he is hurt.
+	if hero_class == "berserker" and health < max_health * 0.5 and not boss.is_beaming():
+		open = open or randf() < delta * 1.5
 	var desired := Vector2.ZERO
 	_retreat_left -= delta
 	if _retreat_left > 0.0:
@@ -1046,9 +1076,20 @@ func _duel_process(delta: float) -> void:
 		desired = to_boss.normalized() * speed * 1.25
 	else:
 		desired = _kite(boss, to_boss, dist, speed, delta)
+		# LEAP STRIKE from range (the knight loves it). A red circle shows where he lands.
+		var leap_cd := 5.0 if hero_class == "knight" or hero_class == "berserker" else 9.0
+		if _leap_cooldown <= 0.0 and dist > 3.0 and dist < 8.5 and not is_exhausted() and randf() < delta * 1.2:
+			_leap_cooldown = leap_cd
+			_start_leap(boss)
+			return
+		# HOLY NOVA (cleric): heals, but any hit interrupts it.
+		if hero_class == "cleric" and _nova_cooldown <= 0.0 and health < max_health * 0.8 and dist > 4.0:
+			_nova_cooldown = 10.0
+			_start_nova()
+			return
 		_shot_left -= delta
 		if _shot_left <= 0.0 and dist < 10.0 and not is_exhausted():
-			_shot_left = randf_range(SHOT_EVERY.x, SHOT_EVERY.y)
+			_shot_left = randf_range(SHOT_EVERY.x, SHOT_EVERY.y) * (0.7 if hero_class == "ranger" else 1.0)
 			_shoot(boss)
 	desired += _avoid_lava() * speed
 	velocity = _smart_steer(desired, delta) + consume_knockback(delta)
@@ -1088,7 +1129,14 @@ func _shoot(boss: Boss) -> void:
 	var aim := boss.global_position + boss.velocity * 0.35 + Vector2(0, -0.6 * Arena.PX)
 	var from := global_position + Vector2(0, -0.8 * Arena.PX)
 	play_attack_animation(0.1)
-	_DuelBolt.fire(get_parent(), from, (aim - from).normalized(), damage * DAMAGE_VS_BOSS * SHOT_DAMAGE, SHOT_SPEED)
+	var dir := (aim - from).normalized()
+	# Sometimes a VOLLEY: three bolts in a fan (rangers do it more often).
+	if randf() < (0.5 if hero_class == "ranger" else 0.25):
+		for angle in [-14.0, 0.0, 14.0]:
+			_DuelBolt.fire(get_parent(), from, dir.rotated(deg_to_rad(angle)), damage * DAMAGE_VS_BOSS * SHOT_DAMAGE * 0.8, SHOT_SPEED * 0.9)
+		Effects.spawn_sparks(get_parent(), from, Color(1, 0.9, 0.6), 8, 3.0, 0.08)
+		return
+	_DuelBolt.fire(get_parent(), from, dir, damage * DAMAGE_VS_BOSS * SHOT_DAMAGE, SHOT_SPEED)
 
 
 # ---------------------------------------------------------------- Rolling
@@ -1111,6 +1159,8 @@ func _try_roll(boss: Boss, kind: String, adapted_roll: bool) -> void:
 	_react_left = -1.0
 	if boss == null or is_dead or is_rolling() or is_exhausted() or _stagger_left > 0.0:
 		return
+	if _leap_left > 0.0 or _leap_windup > 0.0 or _nova_left > 0.0:
+		return  # Committed to a move: this is when you can catch him.
 	if _dodge_cooldown_left > 0.0 or stamina < ROLL_COST:
 		return
 	if not adapted_roll and not boss.in_danger(kind, global_position, body_radius + 0.4):
@@ -1127,6 +1177,7 @@ func _try_roll(boss: Boss, kind: String, adapted_roll: bool) -> void:
 	_dodge_cooldown_left = ROLL_COOLDOWN
 	_spend_stamina(ROLL_COST)
 	Effects.spawn_ring(get_parent(), global_position, 0.6, Color(0.8, 0.9, 1.0, 0.4), 0.25)
+	Effects.spawn_sparks(get_parent(), global_position, Color(0.6, 0.55, 0.5), 10, 3.0, 0.12)
 
 
 ## Away from the danger, and never into a wall or lava. ZERO = trapped.
@@ -1252,6 +1303,73 @@ func _cancel_duel_actions() -> void:
 	_light_left = 0.0
 	if is_instance_valid(_light_tele):
 		_light_tele.queue_free()
+	if _nova_left > 0.0:
+		_nova_left = 0.0
+		Effects.spawn_text(get_parent(), global_position + Vector2(0, -3.0 * Arena.PX), "NOVA BROKEN", Color(1, 0.9, 0.5), 50, true)
+	if _leap_windup > 0.0:
+		_leap_windup = 0.0
+		if is_instance_valid(_leap_marker):
+			_leap_marker.queue_free()
+
+
+# ---------------------------------------------------------------- Leap strike
+
+func _start_leap(boss: Boss) -> void:
+	_leap_windup = LEAP_WINDUP
+	_leap_from = global_position
+	_leap_to = Arena.clamp_position(boss.global_position, body_radius)
+	play_attack_animation(LEAP_WINDUP + LEAP_TIME)
+	var ring := GroundCircle.new()
+	ring.radius = LEAP_RADIUS * Arena.PX
+	ring.color = Color(1, 0.15, 0.1, 0.3)
+	get_parent().add_child(ring)
+	ring.global_position = _leap_to
+	_leap_marker = ring
+	Effects.spawn_sparks(get_parent(), global_position, Color(0.7, 0.65, 0.6), 12, 4.0, 0.12)
+
+
+func _update_leap(delta: float, boss: Boss) -> void:
+	if _leap_windup > 0.0:
+		_leap_windup -= delta
+		velocity = Vector2.ZERO
+		if _leap_windup <= 0.0:
+			_leap_left = LEAP_TIME
+		return
+	_leap_left -= delta
+	var t := 1.0 - clampf(_leap_left / LEAP_TIME, 0.0, 1.0)
+	global_position = _leap_from.lerp(_leap_to, t)
+	if model:
+		model.position = Vector2(0, -sin(t * PI) * 2.5 * Arena.PX)
+	if _leap_left > 0.0:
+		return
+	if model:
+		model.position = Vector2.ZERO
+	if is_instance_valid(_leap_marker):
+		_leap_marker.queue_free()
+	Effects.spawn_ring(get_parent(), _leap_to, LEAP_RADIUS, Color(1, 0.6, 0.3, 0.85), 0.35)
+	Effects.spawn_sparks(get_parent(), _leap_to, Color(0.75, 0.7, 0.6), 24, 7.0, 0.14)
+	Effects.spawn_decal(get_parent(), _leap_to, 1.0, Color(0.1, 0.07, 0.05, 0.45), 6.0)
+	Effects.shake_camera(get_viewport(), 0.2, 0.18)
+	_retreat_left = 0.6
+	if boss and not boss.is_dead and boss.in_arena and not boss.is_dashing():
+		if Arena.meters(boss.global_position, _leap_to) <= LEAP_RADIUS + boss.body_radius:
+			boss.take_damage(damage * DAMAGE_VS_BOSS * LEAP_DAMAGE, "hero")
+			Effects.hit_stop(get_tree(), 0.06)
+			Effects.spawn_text(get_parent(), boss.global_position + Vector2(0, -4.0 * Arena.PX), "LEAP STRIKE", Color(1, 0.4, 0.3), 46)
+
+
+# ---------------------------------------------------------------- Holy Nova (cleric)
+
+func _start_nova() -> void:
+	_nova_left = NOVA_CAST
+	Effects.spawn_ring(get_parent(), global_position, 2.2, Color(1, 0.9, 0.5, 0.4), NOVA_CAST)
+	Effects.spawn_text(get_parent(), global_position + Vector2(0, -3.0 * Arena.PX), "HOLY NOVA - hit him to stop it!", Color(1, 0.9, 0.5), 40, true)
+
+
+func _finish_nova() -> void:
+	heal(max_health * NOVA_HEAL)
+	Effects.spawn_ring(get_parent(), global_position, 3.0, Color(1, 0.95, 0.6, 0.8), 0.4)
+	Effects.spawn_sparks(get_parent(), global_position, Color(1, 0.95, 0.6), 30, 6.0, 0.12)
 
 
 # ---------------------------------------------------------------- Your hits
@@ -1267,7 +1385,11 @@ func duel_hit(kind: String, base: float, bonus_by_source: Dictionary, execution:
 		if kind != "beam":
 			Effects.spawn_text(get_parent(), global_position + Vector2(0, -2.4 * Arena.PX), "rolled", Color(0.8, 0.9, 1.0), 52)
 		return 0.0
+	_cancel_duel_actions()  # Any hit breaks his Nova / leap wind-up / slash.
 	var mult := 1.3 if (is_exhausted() or _stagger_left > 0.0) else 1.0
+	if kind != "beam":
+		Effects.spawn_sparks(get_parent(), global_position + Vector2(0, -0.6 * Arena.PX), Color(0.8, 0.05, 0.08), 14, 5.0, 0.11)
+		Effects.spawn_decal(get_parent(), global_position, 0.5, Color(0.45, 0.02, 0.04, 0.5), 8.0)
 	var bonus := {}
 	for source in bonus_by_source:
 		bonus[source] = float(bonus_by_source[source]) * mult
@@ -1278,6 +1400,10 @@ func knock_down(seconds: float) -> void:
 	_cancel_heavy_strike()
 	_cancel_duel_actions()
 	_dodge_time_left = 0.0
+	if _leap_left > 0.0:
+		_leap_left = 0.0
+		if model:
+			model.position = Vector2.ZERO
 	_stagger_left = maxf(_stagger_left, seconds)
 
 
@@ -1346,6 +1472,10 @@ func debug_reset() -> void:
 	_exhausted_left = 0.0
 	_scars_taken = 0
 	_heavy_cooldown_left = 2.5
+	_leap_left = 0.0
+	_nova_left = 0.0
+	if model:
+		model.position = Vector2.ZERO
 	global_position = Arena.hero_door() + Vector2(0, 4.0 * Arena.PX)
 
 
@@ -1367,6 +1497,7 @@ class _DuelBolt extends Node2D:
 		bolt.global_position = from
 
 	func _draw() -> void:
+		draw_line(Vector2(-60, 0), Vector2(-14, 0), Color(1.0, 0.9, 0.6, 0.25), 2.0)
 		draw_line(Vector2(-14, 0), Vector2(12, 0), Color(0.95, 0.85, 0.5), 3.0)
 		draw_colored_polygon(PackedVector2Array([Vector2(18, 0), Vector2(10, -5), Vector2(10, 5)]), Color(0.9, 0.9, 0.95))
 

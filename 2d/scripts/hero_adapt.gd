@@ -13,8 +13,8 @@ class_name HeroAdapt
 const ADAPT_AFTER := 3
 const MAX_SLOTS := 3
 
-## Your attack types: "cleave" (left click), "slam" (right click), "beam" (Q),
-## "dash" (Space), "imps" (Imp Rush). He counts the attacks you START, hit or miss.
+## Your attack types: "cleave" (left click 1-2), "smash" (left click 3rd hit),
+## "slam" (right click), "beam" (Q), "spikes" (R), "dash" (Space), "imps" (Imp Rush). He counts the attacks you START, hit or miss.
 const INFO := {
 	"cleave": {
 		"name": "Out of Reach",
@@ -22,6 +22,20 @@ const INFO := {
 		"from": "your Cleaves",
 		"effect": "Keeps further away and rolls the moment you start a Cleave. Cut him off first.",
 		"color": Color(1.0, 0.6, 0.4),
+	},
+	"smash": {
+		"name": "Combo Reader",
+		"short": "X",
+		"from": "your Smash finishers",
+		"effect": "Rolls out the moment the third hit of your combo starts. Stop at two hits.",
+		"color": Color(1.0, 0.55, 0.9),
+	},
+	"spikes": {
+		"name": "Light Feet",
+		"short": "P",
+		"from": "your Bone Spikes",
+		"effect": "Rolls sideways off the spike line at once. Fire it where he will roll to.",
+		"color": Color(0.9, 0.85, 0.7),
 	},
 	"slam": {
 		"name": "Ground Sense",

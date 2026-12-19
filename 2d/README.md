@@ -282,10 +282,15 @@ It prints each round's damage breakdown and what the hero learned, and stops aft
 a BIG, slow boss against a SMALL, fast hero (set it to `false` for the old horde fight).
 Menu, The Altar, the hero intro card and the 12-round flow are unchanged.
 
+- Hero moves: bolts (sometimes a 3-bolt volley), LEAP STRIKE from range (red circle shows
+  where he lands), quick slash, heavy strike. Knight/berserker leap more, ranger shoots more,
+  cleric casts Holy Nova (heal, any hit breaks it). He can't roll while leaping or casting.
 - The hero never stands still: he circles you at range, shoots bolts (they fly straight,
   dodge them), tries to get behind you, ROLLS out of your attacks and DIVES IN when you
   are in RECOVERY after an attack or looking away. Every roll costs STAMINA (blue bar).
-- **Left click: Cleave** - wide arc in front of you, +1 mark.
+- **Left click: 3-hit combo** - Cleave, Backhand, overhead Smash (knocks him down). +1 mark per hit.
+  Clicks during recovery are buffered so the combo flows.
+- **R: Bone Spikes** - a line of spikes toward the mouse, pins him for a moment.
 - **Right click: Ground Slam** - circle at the mouse, uses up all marks, knocks him down.
 - **Q: Fire Beam** - steer it with the mouse (you turn slowly while it burns), marks him.
 - **E: Lava** - pool at the mouse (max 3). It never kills: it closes escape lanes and

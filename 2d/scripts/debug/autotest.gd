@@ -173,6 +173,8 @@ func _play_duel(boss: Boss, hero: Hero, delta: float) -> void:
 		boss.try_slam()
 	elif dist < 8.0 and _rng.randf() < delta * 0.5:
 		boss.try_fire_beam()
+	elif dist < 7.0 and _rng.randf() < delta * 0.4:
+		boss.try_spikes()
 	if _hordes_shot_taken != _game.round_number and _game.round_time > 8.0:
 		_hordes_shot_taken = _game.round_number
 		take_screenshot("round%d_duel" % _game.round_number)
