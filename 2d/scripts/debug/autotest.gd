@@ -93,6 +93,9 @@ func _play_boss(delta: float) -> void:
 		boss.ai_move_input = Vector2.ZERO
 		return
 	boss.aim_point = hero.global_position
+	if Features.duel_test_mode:
+		_play_duel(boss, hero, delta)
+		return
 	var to_hero := _flat(hero.global_position - boss.global_position)
 	var dist := to_hero.length()
 	# His heavy strike is coming: dash out of the cone (a good player does this ~75 % of the time).
@@ -137,6 +140,47 @@ func _play_boss(delta: float) -> void:
 		take_screenshot("round%d_execute" % _game.round_number)
 
 
+## Hunt duel bot: lava ahead of him, cleave when close, beam at mid range,
+## slam when he is exhausted / down or carries marks, dash out of his heavy strike.
+var _duel_lava_timer := 0.0
+
+
+func _play_duel(boss: Boss, hero: Hero, delta: float) -> void:
+	var to_hero := _flat(hero.global_position - boss.global_position)
+	var dist := boss.edge_distance_to(hero)
+	if hero.is_winding_up():
+		if not _dodge_roll_done:
+			_dodge_roll_done = true
+			if _rng.randf() < 0.35:
+				_game.horde_control.give_order("imp")
+			elif _rng.randf() < 0.7:
+				var side: Vector2 = to_hero.orthogonal().normalized() * (1.0 if _rng.randf() < 0.5 else -1.0)
+				boss.aim_point = boss.global_position + (side - to_hero.normalized()) * Arena.PX
+				boss.try_dash()
+				boss.aim_point = hero.global_position
+	else:
+		_dodge_roll_done = false
+	boss.ai_move_input = to_hero.normalized() if dist > 2.0 else Vector2.ZERO
+	_duel_lava_timer -= delta
+	if _duel_lava_timer <= 0.0 and dist < 9.0:
+		_duel_lava_timer = 4.0
+		boss.aim_point = hero.global_position + hero.velocity * 0.6
+		boss.try_lava()
+		boss.aim_point = hero.global_position
+	if (hero.is_exhausted() or hero.is_staggered() or hero.mark_count() >= 4.0) and dist < 6.0:
+		boss.try_ground_slam()
+	elif dist < 3.2 and boss.can_slam() and _rng.randf() < delta * 5.0:
+		boss.try_slam()
+	elif dist < 7.5 and _rng.randf() < delta * 0.9:
+		boss.use_slot(_rng.randi() % 3)
+	if _hordes_shot_taken != _game.round_number and _game.round_time > 8.0:
+		_hordes_shot_taken = _game.round_number
+		take_screenshot("round%d_duel" % _game.round_number)
+	if _fight_shot_taken != _game.round_number and (boss.is_beaming() or hero.is_exhausted()):
+		_fight_shot_taken = _game.round_number
+		take_screenshot("round%d_hunt" % _game.round_number)
+
+
 # ---------------------------------------------------------------- Screens
 
 func _on_round_screen_visibility() -> void:
@@ -145,6 +189,16 @@ func _on_round_screen_visibility() -> void:
 	var round_number: int = _game.round_number
 	await get_tree().create_timer(1.6, true, false, true).timeout
 	await take_screenshot("round%d_altar" % round_number)
+	if Features.duel_test_mode:
+		for id in BossAttacks.ORDER:
+			if _game.boss.buy_attack(id):
+				_game.boss.equip_attack(id, round_number % 3)
+				print("[autotest] bought attack ", id, " -> slots ", _game.boss.attack_slots)
+				break
+		_game.round_screen.open_arsenal()
+		await get_tree().create_timer(0.4, true, false, true).timeout
+		await take_screenshot("round%d_arsenal" % round_number)
+		_game.round_screen.close_arsenal()
 	var rounds_wanted := int(_args.get("rounds", "999"))
 	if round_number >= rounds_wanted:
 		print("[autotest] PASSED: won %d rounds. Counters: %s" % [round_number, _game.hero_counters])

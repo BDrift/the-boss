@@ -94,6 +94,12 @@ func _physics_process(delta: float) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if not active or controlled_by_ai:
 		return
+	if Features.duel_test_mode:
+		# Duel test: only ONE command (key 1, Imp Rush). No other orders, no Shift Gates.
+		if event.is_action_pressed("summon_1"):
+			give_order("imp")
+			get_viewport().set_input_as_handled()
+		return
 	for i in MinionData.ORDER.size():
 		if event.is_action_pressed("summon_%d" % (i + 1)):
 			give_order(MinionData.ORDER[i])
@@ -107,6 +113,8 @@ func _unhandled_input(event: InputEvent) -> void:
 # ---------------------------------------------------------------- Orders
 
 func get_cost(troop_type: String) -> float:
+	if Features.duel_test_mode:
+		return 0.0
 	return ORDERS[troop_type]["cost"] * maxf(1.0 - _boss.bonus("order_cost") / 100.0, 0.3)
 
 
@@ -116,6 +124,8 @@ func can_order(troop_type: String) -> bool:
 
 ## The boss roars at one demon type. Returns how many demons heard it.
 func give_order(troop_type: String) -> int:
+	if Features.duel_test_mode:
+		return _imp_rush() if troop_type == "imp" else 0
 	if not can_order(troop_type):
 		return 0
 	var info: Dictionary = ORDERS[troop_type]
@@ -149,6 +159,8 @@ func give_order(troop_type: String) -> int:
 # ---------------------------------------------------------------- Shift Gates
 
 func can_shift() -> bool:
+	if Features.duel_test_mode:
+		return false
 	return active and shift_cooldown <= 0.0 and _pending_gate < 0 and not _boss.is_dead
 
 
@@ -219,3 +231,35 @@ class _GateMarker extends Node2D:
 			var fast := 0.5 + 0.5 * sin(_t * 18.0)
 			draw_line(Vector2.ZERO, to, Color(1, 0.15, 0.05, 0.35 + 0.4 * fast), 6.0)
 			draw_arc(to, 2.2 * Arena.PX, 0, TAU, 40, Color(1, 0.2, 0.05, 0.5 + 0.5 * fast), 6.0)
+
+
+# ---------------------------------------------------------------- Duel test: Imp Rush
+const IMP_RUSH_COOLDOWN := 6.0
+const IMP_RUSH_SPAWN := 3
+
+
+## Key 1 in the duel: up to 3 fresh imps burst out next to the boss (max Features.DUEL_MAX_IMPS
+## in the arena) and ALL imps rush the hero. Time it with his wind-ups: imp hits interrupt him.
+func _imp_rush() -> int:
+	if not active or not _boss.in_arena or _boss.is_dead or cooldowns["imp"] > 0.0:
+		return 0
+	cooldowns["imp"] = IMP_RUSH_COOLDOWN
+	var alive := Minion.all_alive(_boss.get_tree()).size()
+	for i in mini(IMP_RUSH_SPAWN, Features.DUEL_MAX_IMPS - alive):
+		var offset := Vector2.from_angle(randf() * TAU) * 1.6 * Arena.PX
+		_boss.spawn_one("imp", Arena.clamp_position(_boss.global_position + offset, 0.4))
+	var count := 0
+	for node in Minion.all_alive(_boss.get_tree()):
+		var m := node as Minion
+		if m.is_dead or m.minion_type != "imp":
+			continue
+		m.give_order(ORDERS["imp"]["order"], ORDERS["imp"]["time"])
+		count += 1
+	orders_given += 1
+	var hero := _boss.get_tree().get_first_node_in_group("hero") as Hero
+	if hero:
+		hero.register_attack("imps")
+	var parent := _boss.get_parent()
+	Effects.spawn_ring(parent, _boss.global_position, 3.0, Color(1, 0.3, 0.1, 0.6), 0.35)
+	Effects.spawn_text(parent, _boss.global_position + Vector2(0, -3.5 * Arena.PX), "IMP RUSH!", Color(1, 0.55, 0.25), 52, true)
+	return count

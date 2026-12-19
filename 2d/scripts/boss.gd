@@ -18,6 +18,8 @@ signal landed
 signal rage_changed(current: float)
 ## A Reap hit the hero: how many marks it used, and if it was an Execution.
 signal reaped(marks: float, execution: bool)
+## Duel test: the boss starts an attack ("reap" or "heavy"), so the hero can react.
+signal attack_started(kind: String, windup: float)
 
 @export_group("Movement")
 @export var move_speed: float = 4.0
@@ -108,7 +110,8 @@ var on_sideline: bool = false
 ## BLOOD: the money of this run (round_extras.gd). Dying demons give it.
 var blood: float = 0.0
 
-var spell_cooldowns: Dictionary = {"fire_rain": 0.0, "fear_roar": 0.0, "dash": 0.0, "breath": 0.0}
+var spell_cooldowns: Dictionary = {"fire_rain": 0.0, "fear_roar": 0.0, "dash": 0.0, "breath": 0.0, "heavy": 0.0, "beam": 0.0, "lava": 0.0, "spikes": 0.0,
+	"fire_thrust": 0.0, "horn_charge": 0.0, "earthquake": 0.0, "wing_beat": 0.0}
 ## The rage meter, 0 - 100 (see the "Rage" group above).
 var rage: float = 0.0
 ## Seconds of enrage left, and how strong it is (0 - 1, from the rage at landing).
@@ -209,7 +212,8 @@ func add_rage(amount: float) -> void:
 	rage_changed.emit(rage)
 	if rage >= 100.0 and in_arena:
 		enrage_power = 1.0
-		enrage_left = enrage_max_seconds
+		enrage_left = DUEL_ENRAGE_TIME if Features.duel_test_mode else enrage_max_seconds
+		Sfx.play(self, "roar", 2.0)
 		Effects.spawn_text(_units_parent, global_position + Vector2(0, -5.0 * Arena.PX), "ENRAGED!", Color(1, 0.15, 0.1), 74)
 		Effects.spawn_ring(_units_parent, global_position, 4.0, Color(1, 0.1, 0.05, 0.55), 0.5)
 		Effects.shake_camera(get_viewport(), 0.3, 0.35)
@@ -220,7 +224,7 @@ func _update_enrage(delta: float) -> void:
 		return
 	enrage_left = maxf(enrage_left - delta, 0.0)
 	# The meter drains while the enrage lasts.
-	rage = 100.0 * enrage_power * enrage_left / maxf(enrage_max_seconds * enrage_power, 0.01)
+	rage = 100.0 * enrage_power * enrage_left / maxf((DUEL_ENRAGE_TIME if Features.duel_test_mode else enrage_max_seconds) * enrage_power, 0.01)
 	rage_changed.emit(rage)
 	_enrage_spark_timer -= delta
 	if _enrage_spark_timer <= 0.0:
@@ -253,7 +257,10 @@ func _physics_process(delta: float) -> void:
 
 	if not controlled_by_ai:
 		aim_point = get_mouse_ground_point()
-	face_towards(aim_point)
+	if Features.duel_test_mode:
+		_duel_update(delta)
+	else:
+		face_towards(aim_point)
 
 	var input := ai_move_input
 	if not controlled_by_ai:
@@ -261,13 +268,33 @@ func _physics_process(delta: float) -> void:
 	var speed := get_move_speed()
 	if _is_slamming:
 		speed *= 0.3
-	velocity = input * speed * Arena.PX
+	if Features.duel_test_mode:
+		speed *= _duel_speed_mult()
+		velocity = velocity.move_toward(input * speed * Arena.PX, ACCEL * Arena.PX * get_physics_process_delta_time()) if _stun_left <= 0.0 else Vector2.ZERO
+	else:
+		velocity = input * speed * Arena.PX
 	move_and_slide()
 	global_position = Arena.clamp_position(global_position, body_radius)
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if is_dead or controlled_by_ai or not in_arena:
+		return
+	if Features.duel_test_mode:
+		# Duel test: left click Reap, right click Heavy Break, Space dash. Nothing else.
+		# Hunt duel: left click Cleave, right click Slam, Q Fire Beam, E Lava, Space dash.
+		if event.is_action_pressed("attack"):
+			try_slam()
+		elif event.is_action_pressed("boss_dash"):
+			try_dash()
+		elif event.is_action_pressed("boss_breath"):
+			try_ground_slam()
+		elif event.is_action_pressed("spell_1"):
+			use_slot(0)
+		elif event.is_action_pressed("spell_2"):
+			use_slot(1)
+		elif event.is_action_pressed("boss_spikes"):
+			use_slot(2)
 		return
 	if event.is_action_pressed("attack"):
 		try_slam()
@@ -285,6 +312,11 @@ func _unhandled_input(event: InputEvent) -> void:
 # ---------------------------------------------------------------- Entering / leaving
 
 func leave_arena() -> void:
+	if Features.duel_test_mode and is_inside_tree():
+		if _beam_left > 0.0:
+			_end_beam()
+		_recovery = 0.0
+		clear_lava()
 	on_sideline = false
 	in_arena = false
 	visible = false
@@ -343,6 +375,8 @@ func can_slam() -> bool:
 
 
 func get_slam_cooldown_ratio() -> float:
+	if Features.duel_test_mode:
+		return _slam_cooldown_left / CLEAVE_COOLDOWN
 	return _slam_cooldown_left / get_slam_cooldown()
 
 
@@ -351,6 +385,9 @@ func get_slam_center() -> Vector2:
 
 
 func try_slam() -> void:
+	if Features.duel_test_mode:
+		_cleave()
+		return
 	if not can_slam():
 		return
 	_is_slamming = true
@@ -511,6 +548,8 @@ func _on_troop_died(unit: Unit) -> void:
 
 func take_damage(amount: float, source: String, is_poison: bool = false) -> void:
 	super(amount, source, is_poison)
+	if Features.duel_test_mode and source == "hero" and amount > 0.0:
+		Sfx.play(self, "bolt_hit", -3.0, 0.8)
 	if not is_dead and not _second_wind_used and bonus("second_wind") > 0.0 and health < max_health * 0.25:
 		_second_wind_used = true
 		heal(max_health * bonus("second_wind") / 100.0)
@@ -555,6 +594,11 @@ func spawn_one(minion_type: String, pos: Vector2) -> Minion:
 
 ## Space = Demon Dash, right click = Hellfire Breath. Added here so project.godot needs no change.
 static func _add_input_actions() -> void:
+	if not InputMap.has_action("boss_spikes"):
+		InputMap.add_action("boss_spikes")
+		var r := InputEventKey.new()
+		r.physical_keycode = KEY_R
+		InputMap.action_add_event("boss_spikes", r)
 	if not InputMap.has_action("boss_dash"):
 		InputMap.add_action("boss_dash")
 		var key := InputEventKey.new()
@@ -571,7 +615,14 @@ static func _add_input_actions() -> void:
 func try_dash() -> void:
 	if spell_cooldowns["dash"] > 0.0 or not in_arena or is_dead or _stun_left > 0.0:
 		return
-	spell_cooldowns["dash"] = dash_cooldown
+	if Features.duel_test_mode and _dashing:
+		return
+	if Features.duel_test_mode and cancel_attack():
+		Effects.spawn_text(_units_parent, global_position + Vector2(0, -4.0 * Arena.PX), "CANCEL", Color(0.85, 0.85, 0.9), 34)
+	spell_cooldowns["dash"] = dash_cooldown * (0.75 if Features.duel_test_mode else 1.0)
+	if Features.duel_test_mode:
+		attack_started.emit("dash", 0.0)
+		Sfx.play(self, "whoosh_big", -2.0, 1.2)
 	var dir := (aim_point - global_position).normalized()
 	if dir == Vector2.ZERO:
 		dir = facing
@@ -583,12 +634,20 @@ func try_dash() -> void:
 	for i in steps:
 		global_position = start.lerp(goal, float(i + 1) / steps)
 		Effects.spawn_ring(_units_parent, global_position, 1.0, Color(1, 0.25, 0.05, 0.35), 0.25)
+		if Features.duel_test_mode and i % 2 == 0:
+			Effects.spawn_decal(_units_parent, global_position, 0.6, Color(0.9, 0.3, 0.05, 0.45), 1.5)
+			Effects.spawn_sparks(_units_parent, global_position, Color(1, 0.5, 0.1), 5, 3.0, 0.12)
 		if not hit:
 			for hero in get_tree().get_nodes_in_group("hero"):
 				var unit := hero as Unit
 				if not unit.is_dead and edge_distance_to(unit) < 0.6:
 					hit = true
-					unit.take_damage(dash_damage * mult("slam_damage"), "boss")
+					if Features.duel_test_mode and unit is Hero:
+						var dealt := (unit as Hero).duel_hit("dash", dash_damage * mult("slam_damage"), {}, false)
+						if dealt > 0.0:
+							(unit as Hero).add_mark("boss", 1.0)
+					else:
+						unit.take_damage(dash_damage * mult("slam_damage"), "boss")
 					unit.apply_knockback(dir * 14.0)
 					Effects.hit_stop(get_tree(), 0.06)
 					Effects.spawn_sparks(_units_parent, unit.global_position, Color(1, 0.4, 0.1), 24, 7.0, 0.14)
@@ -711,6 +770,7 @@ func _reap(center: Vector2, radius: float, damage: float) -> int:
 
 
 func _execution_juice(hero: Hero) -> void:
+	Sfx.play(self, "execution", 3.0)
 	blood += execution_blood
 	add_rage(execution_rage)
 	Effects.hit_stop(get_tree(), 0.14)
@@ -728,3 +788,943 @@ var _dashing: bool = false
 ## True while the Demon Dash is moving (the hero's heavy strike misses a dashing boss).
 func is_dashing() -> bool:
 	return _dashing
+
+
+# ================================================================ HUNT DUEL
+# (Features.duel_test_mode) The boss is BIG and HEAVY: he turns slowly, every attack
+# is aimed and telegraphed, and after it he is stuck in RECOVERY for a moment (the
+# hero dives in then). Miss and you are open.
+#   Left click  CLEAVE      3-hit combo (Cleave, Backhand, Smash), +1 mark per hit.
+#   R           BONE SPIKES a line of spikes toward the mouse, pins him.
+#   Right click GROUND SLAM circle at the mouse (in range). Uses up the marks.
+#               EXECUTION: 6+ marks AND the hero is exhausted or knocked down.
+#   Q           FIRE BEAM   a long beam you steer with the mouse (slowly), marks him.
+#   E           LAVA        a pool at the mouse. Hurts only a little: it closes his
+#               escape lanes and drains his stamina when he stands in it.
+## Radians per second the boss can turn: fast while walking, slow only while attacking.
+## No turning in wind-ups. (Dec 19: "he moves far too clumsy and stiff".)
+const TURN_RATE := 16.0
+const RECOVERY_TURN_RATE := 3.0
+const BEAM_TURN_RATE := 1.4
+## Walking: a bit faster than the old boss, with quick (not floaty) acceleration.
+const DUEL_MOVE_MULT := 1.2
+const ACCEL := 14.0
+## RAGE in the duel: fills when you HIT him, drains when you stay passive.
+## Full = ENRAGED: bigger, faster wind-ups, larger attacks.
+const RAGE_PER_HP_PERCENT := 3.5
+const RAGE_IDLE_DELAY := 2.5
+const RAGE_DRAIN := 9.0
+const DUEL_ENRAGE_TIME := 8.0
+const ENRAGE_SIZE := 0.3
+const ENRAGE_SPEEDUP := 0.25
+## (Cleave numbers: see COMBO below.)
+const CLEAVE_COOLDOWN := 1.2
+const SLAM_WINDUP := 0.7
+const SLAM_RECOVERY := 0.8
+const SLAM_COOLDOWN := 3.0
+const SLAM_DAMAGE := 130.0
+const SLAM_RANGE := 6.0
+const SLAM_RADIUS := 2.6
+const SLAM_KNOCKDOWN := 1.0
+const BEAM_WINDUP := 0.4
+const BEAM_TIME := 1.8
+const BEAM_RECOVERY := 0.7
+const BEAM_COOLDOWN := 8.0
+const BEAM_LENGTH := 10.0
+const BEAM_WIDTH := 0.7
+const BEAM_DPS := 90.0
+const LAVA_COOLDOWN := 3.5
+const LAVA_RANGE := 10.0
+const LAVA_RADIUS := 1.7
+const LAVA_LIFE := 9.0
+const LAVA_MAX := 3
+## The mark bonus is multiplied by this on an EXECUTION.
+const DUEL_EXECUTION_MULT := 2.5
+
+## Where the current ground slam will land (pixels).
+var slam_target: Vector2 = Vector2.ZERO
+var _committed: float = 0.0  # wind-up: can't turn
+var _recovery: float = 0.0   # after an attack: can't move or turn
+var _beam_left: float = 0.0
+var _beam_tick: float = 0.0
+var _beam_mark: float = 0.0
+var _beam_node: Node2D
+
+
+func is_recovering() -> bool:
+	return _recovery > 0.0
+
+
+func recovery_left() -> float:
+	return _recovery
+
+
+func is_beaming() -> bool:
+	return _beam_left > 0.0
+
+
+func _duel_speed_mult() -> float:
+	if _recovery > 0.0:
+		return 0.0
+	if _beam_left > 0.0:
+		return 0.25
+	return DUEL_MOVE_MULT
+
+
+## Attack size (1 = normal, bigger when ENRAGED) and wind-up length (shorter when enraged).
+func _rs() -> float:
+	return 1.0 + ENRAGE_SIZE * enrage_factor()
+
+
+func _rw() -> float:
+	return 1.0 - ENRAGE_SPEEDUP * enrage_factor()
+
+
+## Every attack gets an id. A dash during the wind-up CANCELS it (the id changes).
+var _attack_id: int = 0
+var _rage_idle: float = 0.0
+var _step_timer: float = 0.0
+var _smooth_vel: Vector2 = Vector2.ZERO
+
+
+func _begin_attack() -> int:
+	_attack_id += 1
+	return _attack_id
+
+
+func cancel_attack() -> bool:
+	if not (_is_slamming or _committed > 0.0 or _recovery > 0.0 or _beam_left > 0.0) or _dashing:
+		return false
+	_attack_id += 1
+	_is_slamming = false
+	_committed = 0.0
+	if _beam_left > 0.0:
+		_end_beam()
+	_recovery = 0.0
+	_buffered = false
+	return true
+
+
+## You hit him: rage builds up (main.gd calls this).
+func on_duel_hit(hero_percent: float) -> void:
+	_rage_idle = 0.0
+	if enrage_left <= 0.0:
+		add_rage(RAGE_PER_HP_PERCENT * hero_percent)
+
+
+## The weight of a swing: the body stretches into the blow, then settles.
+func _swing_punch() -> void:
+	if model == null:
+		return
+	var tween := model.create_tween()
+	tween.tween_property(model, "scale", Vector2(1.12, 0.9), 0.05)
+	tween.tween_property(model, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	Sfx.play(self, "swing" if _rs() < 1.1 else "whoosh_big", -4.0, 0.9)
+
+
+func _duel_update(delta: float) -> void:
+	_committed = maxf(_committed - delta, 0.0)
+	_recovery = maxf(_recovery - delta, 0.0)
+	_combo_window = maxf(_combo_window - delta, 0.0)
+	if _combo_window <= 0.0 and not _is_slamming:
+		_combo = 0
+	if _buffered and _can_attack() and _slam_cooldown_left <= 0.0:
+		_cleave()
+	var rate := TURN_RATE
+	if _beam_left > 0.0:
+		rate = BEAM_TURN_RATE
+	if _recovery > 0.0:
+		rate = RECOVERY_TURN_RATE
+	if _committed > 0.0:
+		rate = 0.0
+	# Rage drains while you are passive; enraged he grows.
+	_rage_idle += delta
+	if enrage_left <= 0.0 and _rage_idle > RAGE_IDLE_DELAY and rage > 0.0:
+		rage = maxf(rage - RAGE_DRAIN * delta, 0.0)
+		rage_changed.emit(rage)
+	var target_scale := Vector2.ONE * (1.0 + 0.2 * enrage_factor())
+	scale = scale.lerp(target_scale, minf(delta * 5.0, 1.0))
+	modulate = modulate.lerp(Color(1.25, 0.8, 0.75) if enrage_factor() > 0.0 else Color.WHITE, minf(delta * 4.0, 1.0))
+	# Weight: he leans into the way he walks, and his feet kick up dust (no screen shake).
+	_smooth_vel = _smooth_vel.lerp(velocity, minf(delta * 8.0, 1.0))
+	if model:
+		var lean := clampf(_smooth_vel.x / (get_move_speed() * Arena.PX), -1.0, 1.0) * 0.12
+		model.rotation = lerpf(model.rotation, lean, minf(delta * 10.0, 1.0))
+	if _smooth_vel.length() > Arena.PX:
+		_step_timer -= delta
+		if _step_timer <= 0.0:
+			_step_timer = 0.32
+			Effects.spawn_sparks(_units_parent, global_position + Vector2(randf_range(-0.6, 0.6), 0.4) * Arena.PX, Color(0.45, 0.4, 0.36), 4, 1.5, 0.12)
+	var want := aim_point - global_position
+	if want.length() > 2.0 and rate > 0.0:
+		var angle := facing.angle()
+		var diff := wrapf(want.angle() - angle, -PI, PI)
+		angle += clampf(diff, -rate * delta, rate * delta)
+		facing = Vector2.from_angle(angle)
+		if model and model.has_method("set_facing"):
+			model.set_facing(facing)
+	if _beam_left > 0.0:
+		_update_beam(delta)
+
+
+## Is "point" (pixels) inside the attack "kind" right now? The hero uses this to roll.
+func in_danger(kind: String, point: Vector2, margin: float) -> bool:
+	var to := point - global_position
+	var dist := to.length() / Arena.PX
+	match kind:
+		"cleave", "smash":
+			var cone: Dictionary = _current_cone if _is_slamming or _recovery > 0.0 else COMBO[_combo if _combo_window > 0.0 else 0]
+			return dist <= float(cone["reach"]) * _rs() + body_radius + margin and (dist < 0.5 or facing.dot(to.normalized()) >= cos(deg_to_rad(float(cone["half"]) + 8.0)))
+		"fire_thrust":
+			return dist <= (THRUST_REACH * _rs()) + body_radius + margin and (dist < 0.5 or facing.dot(to.normalized()) >= cos(deg_to_rad(THRUST_HALF + 6.0)))
+		"wing_beat":
+			return dist <= (WING_REACH * _rs()) + body_radius + margin and (dist < 0.5 or facing.dot(to.normalized()) >= cos(deg_to_rad(WING_HALF + 6.0)))
+		"earthquake":
+			return dist >= QUAKE_INNER - margin * 0.5 and dist <= (QUAKE_OUTER * _rs()) + margin
+		"horn_charge":
+			var rel := point - _horn_from
+			var along_h := rel.dot(_horn_dir) / Arena.PX
+			var off_h := absf(rel.dot(_horn_dir.orthogonal())) / Arena.PX
+			return along_h > -0.5 and along_h < (HORN_DISTANCE * _rs()) + margin and off_h < body_radius + 0.5 + margin
+		"spikes":
+			var seg := _spike_end - _spike_start
+			var t := clampf((point - _spike_start).dot(seg) / maxf(seg.length_squared(), 1.0), 0.0, 1.0)
+			return point.distance_to(_spike_start + seg * t) / Arena.PX <= SPIKE_RADIUS + margin
+		"slam":
+			return Arena.meters(point, slam_target) <= (SLAM_RADIUS * _rs()) + margin
+		"beam":
+			var along := to.dot(facing) / Arena.PX
+			var off := absf(to.dot(facing.orthogonal())) / Arena.PX
+			return along > 0.0 and along < BEAM_LENGTH + margin and off < (BEAM_WIDTH * _rs()) + margin
+		"dash":
+			var along_d := to.dot(facing) / Arena.PX
+			var off_d := absf(to.dot(facing.orthogonal())) / Arena.PX
+			return along_d > -0.5 and along_d < dash_distance + margin and off_d < body_radius + margin
+	return false
+
+
+func _duel_hero() -> Hero:
+	var hero := get_tree().get_first_node_in_group("hero") as Hero
+	return hero if hero and not hero.is_dead else null
+
+
+func _can_attack() -> bool:
+	return in_arena and not is_dead and _stun_left <= 0.0 and not _is_slamming and _recovery <= 0.0 and _beam_left <= 0.0
+
+
+# ---------------------------------------------------------------- Cleave combo (left click)
+## Left click again right after a hit for a COMBO: 1 Cleave (wide), 2 Backhand (fast,
+## sweeps back), 3 Overhead SMASH (narrow, long reach, knocks him down, long recovery).
+## Clicks during a recovery are remembered (buffered), so the combo flows.
+const COMBO := [
+	{"kind": "cleave", "name": "", "windup": 0.32, "recovery": 0.3, "half": 70.0, "reach": 3.8, "damage": 70.0, "sweep": 1.0},
+	{"kind": "cleave", "name": "BACKHAND", "windup": 0.2, "recovery": 0.3, "half": 80.0, "reach": 3.6, "damage": 60.0, "sweep": -1.0},
+	{"kind": "smash", "name": "SMASH", "windup": 0.45, "recovery": 0.75, "half": 28.0, "reach": 5.2, "damage": 140.0, "sweep": 0.0},
+]
+const COMBO_WINDOW := 0.55
+var _combo: int = 0
+var _combo_window: float = 0.0
+var _buffered: bool = false
+var _current_cone: Dictionary = COMBO[0]
+
+
+func _cleave() -> void:
+	if not _can_attack():
+		if _combo_window > 0.0 or _is_slamming or _recovery > 0.0:
+			_buffered = true
+		return
+	_buffered = false
+	var step := _combo if _combo_window > 0.0 else 0
+	var move: Dictionary = COMBO[step]
+	_current_cone = move
+	_combo = (step + 1) % COMBO.size()
+	_is_slamming = true
+	var my_attack := _begin_attack()
+	var windup: float = float(move["windup"]) * _rw()
+	_slam_cooldown_left = windup + float(move["recovery"])
+	_committed = windup
+	attack_started.emit(move["kind"], windup)
+	play_attack_animation(windup)
+	if move["name"] != "":
+		Effects.spawn_text(_units_parent, global_position + Vector2(0, -4.2 * Arena.PX), move["name"], Color(1, 0.7, 0.4), 40)
+	var tele := Hero._Telegraph.new()
+	tele.dir = facing
+	tele.reach = (float(move["reach"]) * _rs() + body_radius) * Arena.PX
+	tele.half_angle = deg_to_rad(move["half"])
+	tele.total = windup
+	tele.modulate = Color(1.0, 0.75, 0.4, 0.8) if step < 2 else Color(1.0, 0.5, 1.0, 0.9)
+	_units_parent.add_child(tele)
+	tele.global_position = global_position
+	await get_tree().create_timer(windup, false).timeout
+	if is_instance_valid(tele):
+		tele.queue_free()
+	if my_attack != _attack_id:
+		return
+	_is_slamming = false
+	if is_dead or not in_arena:
+		return
+	_recovery = move["recovery"]
+	_swing_punch()
+	_combo_window = float(move["recovery"]) + COMBO_WINDOW if step < 2 else 0.0
+	var reach: float = float(move["reach"]) * _rs()
+	var slash_dir := facing.rotated(deg_to_rad(12.0 * float(move["sweep"])))
+	Effects.spawn_slash(_units_parent, global_position, slash_dir, reach + body_radius, move["half"], Color(1, 0.6, 0.4) if step < 2 else Color(1, 0.55, 0.9))
+	if step == 2:
+		var tip := global_position + facing * (reach * 0.8) * Arena.PX
+		Effects.spawn_ring(_units_parent, tip, 1.4, Color(1, 0.5, 0.9, 0.8), 0.3)
+		Effects.spawn_sparks(_units_parent, tip, Color(0.8, 0.7, 0.6), 22, 6.0, 0.14)
+		Effects.spawn_decal(_units_parent, tip, 0.9, Color(0.1, 0.07, 0.05, 0.5), 6.0)
+		Effects.shake_camera(get_viewport(), 0.25, 0.2)
+	var hero := _duel_hero()
+	if hero and in_danger(move["kind"], hero.global_position, hero.body_radius):
+		var dmg := float(move["damage"]) * maxf(mult("slam_damage"), 0.2) * (1.0 + enrage_slam_bonus * enrage_factor())
+		var exhausted := hero.is_exhausted()
+		var dealt := hero.duel_hit(move["kind"], dmg, {}, false)
+		if dealt > 0.0:
+			hero.add_mark("boss", 1.0)
+			hero.apply_knockback((hero.global_position - global_position).normalized() * (10.0 if step == 2 else 6.0))
+			Effects.hit_stop(get_tree(), 0.07 if step == 2 else 0.04)
+			Sfx.play(self, "heavy" if step == 2 else "hit")
+			Effects.shake_camera(get_viewport(), 0.12, 0.12)
+			if step == 2 or exhausted:
+				hero.knock_down(0.7 if step == 2 else 0.6)
+
+
+# ---------------------------------------------------------------- Ground slam (right click)
+
+func get_heavy_break_ratio() -> float:
+	return spell_cooldowns["heavy"] / SLAM_COOLDOWN
+
+
+func try_ground_slam() -> void:
+	if spell_cooldowns["heavy"] > 0.0 or not _can_attack():
+		return
+	spell_cooldowns["heavy"] = SLAM_COOLDOWN
+	_is_slamming = true
+	var my_attack := _begin_attack()
+	_committed = (SLAM_WINDUP * _rw())
+	var to_aim := (aim_point - global_position).limit_length(SLAM_RANGE * Arena.PX)
+	slam_target = Arena.clamp_position(global_position + to_aim, 0.5)
+	attack_started.emit("slam", (SLAM_WINDUP * _rw()))
+	var ring := GroundCircle.new()
+	ring.radius = (SLAM_RADIUS * _rs()) * Arena.PX
+	ring.color = Color(1, 0.35, 0.1, 0.28)
+	_units_parent.add_child(ring)
+	ring.global_position = slam_target
+	Effects.spawn_ring(_units_parent, slam_target, (SLAM_RADIUS * _rs()), Color(1, 0.75, 0.2, 0.5), (SLAM_WINDUP * _rw()))
+	play_attack_animation((SLAM_WINDUP * _rw()))
+	await get_tree().create_timer((SLAM_WINDUP * _rw()), false).timeout
+	if is_instance_valid(ring):
+		ring.queue_free()
+	if my_attack != _attack_id:
+		return
+	_is_slamming = false
+	if is_dead or not in_arena:
+		return
+	_recovery = SLAM_RECOVERY
+	_swing_punch()
+	Effects.spawn_ring(_units_parent, slam_target, (SLAM_RADIUS * _rs()), Color(1, 0.75, 0.2, 0.9), 0.35)
+	Sfx.play(self, "heavy", 2.0)
+	Effects.spawn_sparks(_units_parent, slam_target, Color(1.0, 0.6, 0.2), 30, 8.0, 0.15)
+	Effects.spawn_decal(_units_parent, slam_target, (SLAM_RADIUS * _rs()) * 0.8, Color(0.15, 0.08, 0.05, 0.5), 6.0)
+	Effects.spawn_ring(_units_parent, slam_target, (SLAM_RADIUS * _rs()) * 1.7, Color(1, 0.85, 0.5, 0.35), 0.5)
+	Effects.spawn_sparks(_units_parent, slam_target, Color(0.7, 0.65, 0.55), 26, 10.0, 0.18)
+	Effects.shake_camera(get_viewport(), 0.28, 0.22)
+	var hero := _duel_hero()
+	if hero == null or Arena.meters(hero.global_position, slam_target) > (SLAM_RADIUS * _rs()) + hero.body_radius:
+		return
+	# EXECUTION needs setup: enough marks AND he is exhausted or already knocked down.
+	var was_open := hero.is_exhausted() or hero.is_staggered()
+	if hero.is_rolling():
+		hero.duel_hit("slam", 0.0, {}, false)
+		return
+	var marks := hero.consume_marks()
+	var count: float = marks["count"]
+	var execution := was_open and count >= Hero.EXECUTE_AT
+	var base := SLAM_DAMAGE * maxf(mult("slam_damage"), 0.2) * (1.0 + enrage_slam_bonus * enrage_factor())
+	var bonus_total := base * reap_bonus_per_mark * count * (DUEL_EXECUTION_MULT if execution else 1.0)
+	var by_source := {}
+	for source in marks["by_source"]:
+		by_source[source] = bonus_total * float(marks["by_source"][source]) / maxf(count, 0.001)
+	var total := hero.duel_hit("slam", base, by_source, execution)
+	hero.apply_knockback((hero.global_position - slam_target).normalized() * (14.0 if execution else 8.0))
+	hero.knock_down(SLAM_KNOCKDOWN)
+	Effects.hit_stop(get_tree(), 0.07)
+	reaped.emit(count, execution and total > 0.0)
+	if execution and total > 0.0:
+		_execution_juice(hero)
+	elif count >= 1.0 and total > 0.0:
+		Effects.spawn_text(_units_parent, hero.global_position + Vector2(0, -3.2 * Arena.PX), "SLAM x%d" % floori(count), Color(1.0, 0.6, 0.25), 50, true)
+
+
+# ---------------------------------------------------------------- Fire beam (Q)
+
+func try_fire_beam() -> void:
+	if spell_cooldowns["beam"] > 0.0 or not _can_attack():
+		return
+	spell_cooldowns["beam"] = BEAM_COOLDOWN
+	_is_slamming = true
+	var my_attack := _begin_attack()
+	_committed = (BEAM_WINDUP * _rw())
+	attack_started.emit("beam", (BEAM_WINDUP * _rw()))
+	Effects.spawn_ring(_units_parent, global_position, 1.8, Color(1, 0.5, 0.1, 0.5), (BEAM_WINDUP * _rw()))
+	play_attack_animation((BEAM_WINDUP * _rw()))
+	await get_tree().create_timer((BEAM_WINDUP * _rw()), false).timeout
+	if my_attack != _attack_id:
+		return
+	_is_slamming = false
+	if is_dead or not in_arena:
+		return
+	_beam_left = BEAM_TIME
+	_beam_tick = 0.0
+	_beam_mark = 0.0
+	_beam_node = _Beam.new()
+	_beam_node.boss = self
+	_units_parent.add_child(_beam_node)
+
+
+func _update_beam(delta: float) -> void:
+	_beam_left -= delta
+	if is_instance_valid(_beam_node):
+		_beam_node.global_position = global_position + Vector2(0, -0.8 * Arena.PX)
+	if _beam_left <= 0.0:
+		_end_beam()
+		return
+	_beam_tick -= delta
+	_beam_mark -= delta
+	if _beam_tick > 0.0:
+		return
+	_beam_tick = 0.1
+	if randf() < 0.3:
+		Sfx.play(self, "fire", -8.0, 1.3)
+	var tip := global_position + facing * randf_range(2.0, BEAM_LENGTH) * Arena.PX
+	Effects.spawn_sparks(_units_parent, tip, Color(1, randf_range(0.4, 0.8), 0.1), 4, 3.0, 0.12)
+	if randf() < 0.35:
+		Effects.spawn_decal(_units_parent, Arena.clamp_position(tip), 0.45, Color(0.08, 0.04, 0.02, 0.5), 5.0)
+	var hero := _duel_hero()
+	if hero and in_danger("beam", hero.global_position, hero.body_radius):
+		var dealt := hero.duel_hit("beam", BEAM_DPS * 0.1 * maxf(mult("slam_damage"), 0.2), {}, false)
+		if dealt > 0.0 and _beam_mark <= 0.0:
+			_beam_mark = 0.5
+			hero.add_mark("boss", 1.0)
+
+
+func _end_beam() -> void:
+	_beam_left = 0.0
+	_recovery = BEAM_RECOVERY
+	if is_instance_valid(_beam_node):
+		_beam_node.queue_free()
+
+
+class _Beam extends Node2D:
+	var boss: Boss
+	var _t: float = 0.0
+
+	func _ready() -> void:
+		z_index = 30
+
+	func _process(delta: float) -> void:
+		_t += delta
+		queue_redraw()
+
+	func _draw() -> void:
+		if boss == null:
+			return
+		var end := boss.facing * BEAM_LENGTH * Arena.PX
+		var w := (BEAM_WIDTH * boss._rs()) * Arena.PX
+		draw_line(Vector2.ZERO, end, Color(1.0, 0.3, 0.05, 0.35), w * 2.0)
+		draw_line(Vector2.ZERO, end, Color(1.0, 0.6, 0.15, 0.8), w * (1.0 + 0.15 * sin(_t * 30.0)))
+		draw_line(Vector2.ZERO, end, Color(1.0, 0.95, 0.7, 0.95), w * 0.35)
+
+
+# ---------------------------------------------------------------- Bone Spikes (R)
+## A line of spikes bursts out of the ground from you toward the mouse, one after
+## another. A hit marks him and pins him for a moment (set up a Slam!).
+const SPIKE_WINDUP := 0.3
+const SPIKE_COUNT := 7
+const SPIKE_GAP := 1.1
+const SPIKE_STEP := 0.07
+const SPIKE_RADIUS := 0.9
+const SPIKE_DAMAGE := 50.0
+const SPIKE_PIN := 0.6
+const SPIKE_RECOVERY := 0.45
+const SPIKE_COOLDOWN := 5.0
+var _spike_start: Vector2 = Vector2.ZERO
+var _spike_end: Vector2 = Vector2.ZERO
+
+
+func try_spikes() -> void:
+	if spell_cooldowns["spikes"] > 0.0 or not _can_attack():
+		return
+	spell_cooldowns["spikes"] = SPIKE_COOLDOWN
+	_is_slamming = true
+	var my_attack := _begin_attack()
+	_committed = (SPIKE_WINDUP * _rw())
+	var dir := facing
+	_spike_start = global_position + dir * (body_radius + 0.6) * Arena.PX
+	_spike_end = _spike_start + dir * SPIKE_GAP * ((SPIKE_COUNT + int(3.0 * enrage_factor())) - 1) * Arena.PX
+	attack_started.emit("spikes", (SPIKE_WINDUP * _rw()))
+	play_attack_animation((SPIKE_WINDUP * _rw()))
+	var points: Array = []
+	for i in (SPIKE_COUNT + int(3.0 * enrage_factor())):
+		var p := Arena.clamp_position(_spike_start + dir * SPIKE_GAP * i * Arena.PX, 0.3)
+		points.append(p)
+		Effects.spawn_ring(_units_parent, p, SPIKE_RADIUS, Color(0.9, 0.85, 0.7, 0.35), (SPIKE_WINDUP * _rw()) + SPIKE_STEP * i)
+	await get_tree().create_timer((SPIKE_WINDUP * _rw()), false).timeout
+	if my_attack != _attack_id:
+		return
+	_is_slamming = false
+	if is_dead or not in_arena:
+		return
+	_recovery = SPIKE_RECOVERY
+	_swing_punch()
+	var hit := false
+	for p in points:
+		Sfx.play(self, "spikes", -6.0)
+		var spike := _Spike.new()
+		_units_parent.add_child(spike)
+		spike.global_position = p
+		Effects.spawn_sparks(_units_parent, p, Color(0.85, 0.8, 0.7), 8, 5.0, 0.1)
+		var hero := _duel_hero()
+		if hero and not hit and Arena.meters(hero.global_position, p) <= SPIKE_RADIUS + hero.body_radius:
+			hit = true
+			var dealt := hero.duel_hit("spikes", SPIKE_DAMAGE * maxf(mult("slam_damage"), 0.2), {}, false)
+			if dealt > 0.0:
+				hero.add_mark("boss", 1.0)
+				hero.knock_down(SPIKE_PIN)
+				Effects.hit_stop(get_tree(), 0.05)
+				Effects.spawn_text(_units_parent, hero.global_position + Vector2(0, -3.0 * Arena.PX), "PINNED", Color(0.9, 0.85, 0.7), 50, true)
+		await get_tree().create_timer(SPIKE_STEP, false).timeout
+		if is_dead or not in_arena:
+			return
+	Effects.shake_camera(get_viewport(), 0.12, 0.15)
+	if hit:
+		Sfx.play(self, "hit")
+
+
+class _Spike extends Node2D:
+	var _t: float = 0.0
+
+	func _ready() -> void:
+		z_index = 5
+
+	func _process(delta: float) -> void:
+		_t += delta
+		if _t > 0.9:
+			queue_free()
+			return
+		queue_redraw()
+
+	func _draw() -> void:
+		var up := clampf(_t / 0.08, 0.0, 1.0) * clampf((0.9 - _t) / 0.3, 0.0, 1.0)
+		var h := 1.4 * Arena.PX * up
+		for k in 3:
+			var x := (k - 1) * 0.3 * Arena.PX
+			draw_colored_polygon(PackedVector2Array([Vector2(x - 8, 0), Vector2(x + 8, 0), Vector2(x * 1.3, -h * (1.0 if k == 1 else 0.7))]), Color(0.88, 0.84, 0.74))
+		draw_circle(Vector2.ZERO, 0.5 * Arena.PX * up, Color(0.15, 0.1, 0.08, 0.4))
+
+
+# ---------------------------------------------------------------- The 3 free slots (Q / E / R)
+## What sits on Q, E and R, and every attack you own (see boss_attacks.gd).
+var attack_slots: Array = BossAttacks.START.duplicate()
+var owned_attacks: Array = BossAttacks.START.duplicate()
+
+
+func use_slot(index: int) -> void:
+	if index < 0 or index >= attack_slots.size():
+		return
+	match String(attack_slots[index]):
+		"beam": try_fire_beam()
+		"lava": try_lava()
+		"spikes": try_spikes()
+		"fire_thrust": try_fire_thrust()
+		"horn_charge": try_horn_charge()
+		"earthquake": try_earthquake()
+		"wing_beat": try_wing_beat()
+
+
+func buy_attack(id: String) -> bool:
+	if owned_attacks.has(id) or not BossAttacks.INFO.has(id):
+		return false
+	var cost: int = BossAttacks.INFO[id]["cost"]
+	if blood < cost:
+		return false
+	blood -= cost
+	owned_attacks.append(id)
+	return true
+
+
+## Puts an owned attack on a slot. If it already sits on another slot, the two swap.
+func equip_attack(id: String, slot: int) -> void:
+	if not owned_attacks.has(id) or slot < 0 or slot >= attack_slots.size():
+		return
+	var old: int = attack_slots.find(id)
+	if old >= 0:
+		attack_slots[old] = attack_slots[slot]
+	attack_slots[slot] = id
+
+
+# ---------------------------------------------------------------- Fire Thrust
+const THRUST_WINDUP := 0.28
+const THRUST_RECOVERY := 0.45
+const THRUST_COOLDOWN := 4.0
+const THRUST_REACH := 5.0
+const THRUST_HALF := 32.0
+const THRUST_DAMAGE := 85.0
+
+
+func try_fire_thrust() -> void:
+	if spell_cooldowns["fire_thrust"] > 0.0 or not _can_attack():
+		return
+	spell_cooldowns["fire_thrust"] = THRUST_COOLDOWN
+	_is_slamming = true
+	var my_attack := _begin_attack()
+	_committed = (THRUST_WINDUP * _rw())
+	attack_started.emit("fire_thrust", (THRUST_WINDUP * _rw()))
+	play_attack_animation((THRUST_WINDUP * _rw()))
+	var tele := Hero._Telegraph.new()
+	tele.dir = facing
+	tele.reach = ((THRUST_REACH * _rs()) + body_radius) * Arena.PX
+	tele.half_angle = deg_to_rad(THRUST_HALF)
+	tele.total = (THRUST_WINDUP * _rw())
+	tele.modulate = Color(1.0, 0.65, 0.2, 0.9)
+	_units_parent.add_child(tele)
+	tele.global_position = global_position
+	await get_tree().create_timer((THRUST_WINDUP * _rw()), false).timeout
+	if is_instance_valid(tele):
+		tele.queue_free()
+	if my_attack != _attack_id:
+		return
+	_is_slamming = false
+	if is_dead or not in_arena:
+		return
+	_recovery = THRUST_RECOVERY
+	_swing_punch()
+	Sfx.play(self, "fire")
+	for i in 14:
+		var a := facing.angle() + deg_to_rad(randf_range(-THRUST_HALF, THRUST_HALF))
+		var p := global_position + Vector2.from_angle(a) * randf_range(1.5, (THRUST_REACH * _rs()) + body_radius) * Arena.PX
+		Effects.spawn_sparks(_units_parent, p, Color(1, randf_range(0.35, 0.8), 0.1), 5, 4.0, 0.16)
+	for i in 3:
+		Effects.spawn_decal(_units_parent, Arena.clamp_position(global_position + facing * (2.0 + 1.2 * i) * Arena.PX), 0.6, Color(0.08, 0.04, 0.02, 0.5), 6.0)
+	Effects.shake_camera(get_viewport(), 0.12, 0.12)
+	var hero := _duel_hero()
+	if hero and in_danger("fire_thrust", hero.global_position, hero.body_radius):
+		Sfx.play(self, "hit", -2.0, 1.2)
+		var dealt := hero.duel_hit("fire_thrust", THRUST_DAMAGE * maxf(mult("slam_damage"), 0.2), {}, false)
+		if dealt > 0.0:
+			hero.add_mark("boss", 2.0)
+			hero.apply_knockback((hero.global_position - global_position).normalized() * 5.0)
+			Effects.spawn_text(_units_parent, hero.global_position + Vector2(0, -3.0 * Arena.PX), "BURNING", Color(1, 0.55, 0.15), 46, true)
+
+
+# ---------------------------------------------------------------- Horn Charge
+const HORN_WINDUP := 0.35
+const HORN_DISTANCE := 8.0
+const HORN_TIME := 0.3
+const HORN_RECOVERY := 0.6
+const HORN_COOLDOWN := 6.0
+const HORN_DAMAGE := 100.0
+var _horn_from: Vector2 = Vector2.ZERO
+var _horn_dir: Vector2 = Vector2.DOWN
+
+
+func try_horn_charge() -> void:
+	if spell_cooldowns["horn_charge"] > 0.0 or not _can_attack():
+		return
+	spell_cooldowns["horn_charge"] = HORN_COOLDOWN
+	_is_slamming = true
+	var my_attack := _begin_attack()
+	_committed = (HORN_WINDUP * _rw()) + HORN_TIME
+	_horn_from = global_position
+	_horn_dir = facing
+	attack_started.emit("horn_charge", (HORN_WINDUP * _rw()))
+	play_attack_animation((HORN_WINDUP * _rw()))
+	var tele := _LaneTele.new()
+	tele.dir = _horn_dir
+	tele.length = (HORN_DISTANCE * _rs()) * Arena.PX
+	tele.width = (body_radius + 0.3) * 2.0 * Arena.PX
+	tele.total = (HORN_WINDUP * _rw())
+	_units_parent.add_child(tele)
+	tele.global_position = global_position
+	await get_tree().create_timer((HORN_WINDUP * _rw()), false).timeout
+	if is_instance_valid(tele):
+		tele.queue_free()
+	if my_attack != _attack_id:
+		return
+	if is_dead or not in_arena:
+		_is_slamming = false
+		return
+	var start := global_position
+	var goal := Arena.clamp_position(start + _horn_dir * (HORN_DISTANCE * _rs()) * Arena.PX, body_radius)
+	var steps := 12
+	var hit := false
+	_dashing = true
+	for i in steps:
+		global_position = start.lerp(goal, float(i + 1) / steps)
+		if i % 2 == 0:
+			Effects.spawn_sparks(_units_parent, global_position, Color(0.7, 0.6, 0.5), 6, 4.0, 0.14)
+		var hero := _duel_hero()
+		if hero and not hit and edge_distance_to(hero) < 0.7:
+			hit = true
+			var dealt := hero.duel_hit("horn_charge", HORN_DAMAGE * maxf(mult("slam_damage"), 0.2), {}, false)
+			if dealt > 0.0:
+				hero.add_mark("boss", 1.0)
+				var side := _horn_dir.orthogonal() * (1.0 if _horn_dir.orthogonal().dot(hero.global_position - global_position) >= 0.0 else -1.0)
+				var push := (_horn_dir + side).normalized()
+				Effects.hit_stop(get_tree(), 0.07)
+				Sfx.play(self, "heavy")
+				Effects.spawn_sparks(_units_parent, hero.global_position, Color(0.8, 0.1, 0.1), 20, 7.0, 0.14)
+				_throw_hero(hero, push, 4.0, "GORED")
+		await get_tree().physics_frame
+		if is_dead:
+			break
+	_dashing = false
+	_is_slamming = false
+	_recovery = HORN_RECOVERY
+	_swing_punch()
+	Effects.shake_camera(get_viewport(), 0.2, 0.18)
+	Effects.spawn_ring(_units_parent, global_position, 1.8, Color(0.85, 0.3, 0.3, 0.6), 0.3)
+
+
+## Throws the hero "meters" along "dir". Into a wall or lava he is knocked down.
+func _throw_hero(hero: Hero, dir: Vector2, meters: float, wall_text: String) -> void:
+	var land := hero.global_position + dir * meters * Arena.PX
+	hero.apply_knockback(dir * meters * 5.0)
+	if Arena.clamp_position(land, hero.body_radius) != land:
+		hero.knock_down(1.0)
+		hero.duel_hit("wall", 40.0, {}, false)
+		Sfx.play(self, "heavy", 1.0, 1.2)
+		Effects.spawn_text(_units_parent, hero.global_position + Vector2(0, -3.4 * Arena.PX), wall_text + " - INTO THE WALL", Color(1, 0.6, 0.4), 52, true)
+		Effects.shake_camera(get_viewport(), 0.25, 0.2)
+	elif hero._lava_at(land):
+		hero.knock_down(0.8)
+		hero._spend_stamina(40.0)
+		Effects.spawn_text(_units_parent, hero.global_position + Vector2(0, -3.4 * Arena.PX), "INTO THE LAVA", Color(1, 0.45, 0.1), 52, true)
+
+
+class _LaneTele extends Node2D:
+	var dir: Vector2 = Vector2.DOWN
+	var length: float = 300.0
+	var width: float = 100.0
+	var total: float = 0.35
+	var _t: float = 0.0
+
+	func _ready() -> void:
+		z_index = -1
+		rotation = dir.angle()
+
+	func _process(delta: float) -> void:
+		_t += delta
+		queue_redraw()
+
+	func _draw() -> void:
+		var p := clampf(_t / maxf(total, 0.01), 0.0, 1.0)
+		draw_rect(Rect2(0, -width / 2.0, length, width), Color(0.85, 0.1, 0.1, 0.16))
+		draw_rect(Rect2(0, -width / 2.0, length * p, width), Color(1.0, 0.2, 0.15, 0.35))
+		draw_rect(Rect2(0, -width / 2.0, length, width), Color(1, 0.3, 0.2, 0.85), false, 2.0)
+
+
+# ---------------------------------------------------------------- Earthquake
+const QUAKE_WINDUP := 0.6
+const QUAKE_INNER := 2.3
+const QUAKE_OUTER := 5.8
+const QUAKE_RECOVERY := 0.6
+const QUAKE_COOLDOWN := 7.0
+const QUAKE_DAMAGE := 80.0
+
+
+func try_earthquake() -> void:
+	if spell_cooldowns["earthquake"] > 0.0 or not _can_attack():
+		return
+	spell_cooldowns["earthquake"] = QUAKE_COOLDOWN
+	_is_slamming = true
+	var my_attack := _begin_attack()
+	_committed = (QUAKE_WINDUP * _rw())
+	attack_started.emit("earthquake", (QUAKE_WINDUP * _rw()))
+	play_attack_animation((QUAKE_WINDUP * _rw()))
+	var tele := _RingTele.new()
+	tele.inner = (QUAKE_INNER) * Arena.PX
+	tele.outer = ((QUAKE_OUTER * _rs())) * Arena.PX
+	tele.total = (QUAKE_WINDUP * _rw())
+	_units_parent.add_child(tele)
+	tele.global_position = global_position
+	await get_tree().create_timer((QUAKE_WINDUP * _rw()), false).timeout
+	if is_instance_valid(tele):
+		tele.queue_free()
+	if my_attack != _attack_id:
+		return
+	_is_slamming = false
+	if is_dead or not in_arena:
+		return
+	_recovery = QUAKE_RECOVERY
+	_swing_punch()
+	Effects.shake_camera(get_viewport(), 0.4, 0.35)
+	Sfx.play(self, "quake", 2.0)
+	Effects.spawn_ring(_units_parent, global_position, (QUAKE_OUTER * _rs()), Color(0.9, 0.7, 0.4, 0.8), 0.4)
+	Effects.spawn_ring(_units_parent, global_position, QUAKE_INNER, Color(0.9, 0.7, 0.4, 0.5), 0.3)
+	for i in 16:
+		var p := global_position + Vector2.from_angle(TAU * i / 16.0) * randf_range(QUAKE_INNER + 0.5, (QUAKE_OUTER * _rs())) * Arena.PX
+		Effects.spawn_sparks(_units_parent, p, Color(0.65, 0.55, 0.45), 6, 6.0, 0.16)
+		if i % 3 == 0:
+			Effects.spawn_decal(_units_parent, Arena.clamp_position(p), 0.7, Color(0.1, 0.07, 0.05, 0.5), 7.0)
+	var hero := _duel_hero()
+	if hero and in_danger("earthquake", hero.global_position, hero.body_radius):
+		var dealt := hero.duel_hit("earthquake", QUAKE_DAMAGE * maxf(mult("slam_damage"), 0.2), {}, false)
+		if dealt > 0.0:
+			hero.add_mark("boss", 1.0)
+			hero.knock_down(0.6)
+			Effects.hit_stop(get_tree(), 0.05)
+
+
+class _RingTele extends Node2D:
+	var inner: float = 100.0
+	var outer: float = 250.0
+	var total: float = 0.6
+	var _t: float = 0.0
+
+	func _ready() -> void:
+		z_index = -1
+
+	func _process(delta: float) -> void:
+		_t += delta
+		queue_redraw()
+
+	func _draw() -> void:
+		var p := clampf(_t / maxf(total, 0.01), 0.0, 1.0)
+		var mid := (inner + outer) / 2.0
+		draw_arc(Vector2.ZERO, mid, 0, TAU, 64, Color(0.85, 0.5, 0.2, 0.18 + 0.25 * p), outer - inner)
+		draw_arc(Vector2.ZERO, outer, 0, TAU, 64, Color(1, 0.6, 0.3, 0.9), 2.0)
+		draw_arc(Vector2.ZERO, inner, 0, TAU, 48, Color(0.5, 1.0, 0.6, 0.8), 2.0)
+
+
+# ---------------------------------------------------------------- Wing Beat
+const WING_WINDUP := 0.25
+const WING_RECOVERY := 0.4
+const WING_COOLDOWN := 5.0
+const WING_REACH := 5.0
+const WING_HALF := 60.0
+const WING_DAMAGE := 30.0
+const WING_THROW := 5.0
+
+
+func try_wing_beat() -> void:
+	if spell_cooldowns["wing_beat"] > 0.0 or not _can_attack():
+		return
+	spell_cooldowns["wing_beat"] = WING_COOLDOWN
+	_is_slamming = true
+	var my_attack := _begin_attack()
+	_committed = (WING_WINDUP * _rw())
+	attack_started.emit("wing_beat", (WING_WINDUP * _rw()))
+	play_attack_animation((WING_WINDUP * _rw()))
+	var tele := Hero._Telegraph.new()
+	tele.dir = facing
+	tele.reach = ((WING_REACH * _rs()) + body_radius) * Arena.PX
+	tele.half_angle = deg_to_rad(WING_HALF)
+	tele.total = (WING_WINDUP * _rw())
+	tele.modulate = Color(0.6, 0.6, 1.0, 0.8)
+	_units_parent.add_child(tele)
+	tele.global_position = global_position
+	await get_tree().create_timer((WING_WINDUP * _rw()), false).timeout
+	if is_instance_valid(tele):
+		tele.queue_free()
+	if my_attack != _attack_id:
+		return
+	_is_slamming = false
+	if is_dead or not in_arena:
+		return
+	_recovery = WING_RECOVERY
+	_swing_punch()
+	Effects.spawn_slash(_units_parent, global_position, facing, (WING_REACH * _rs()) + body_radius, WING_HALF, Color(0.75, 0.75, 1.0))
+	for i in 10:
+		var a := facing.angle() + deg_to_rad(randf_range(-WING_HALF, WING_HALF))
+		Effects.spawn_sparks(_units_parent, global_position + Vector2.from_angle(a) * randf_range(1.5, (WING_REACH * _rs())) * Arena.PX, Color(0.75, 0.7, 0.9), 4, 7.0, 0.1)
+	var hero := _duel_hero()
+	if hero and in_danger("wing_beat", hero.global_position, hero.body_radius):
+		var dealt := hero.duel_hit("wing_beat", WING_DAMAGE * maxf(mult("slam_damage"), 0.2), {}, false)
+		if not hero.last_hit_blocked:
+			var away := (hero.global_position - global_position).normalized()
+			_throw_hero(hero, away, WING_THROW, "WING BEAT")
+
+
+# ---------------------------------------------------------------- Lava (E)
+
+func try_lava() -> void:
+	if spell_cooldowns["lava"] > 0.0 or not in_arena or is_dead or _stun_left > 0.0:
+		return
+	spell_cooldowns["lava"] = LAVA_COOLDOWN
+	var pools := get_tree().get_nodes_in_group("lava")
+	if pools.size() >= LAVA_MAX:
+		pools[0].queue_free()
+		pools[0].remove_from_group("lava")
+	var to_aim := (aim_point - global_position).limit_length(LAVA_RANGE * Arena.PX)
+	var pool := _LavaPool.new()
+	pool.radius_px = LAVA_RADIUS * Arena.PX
+	pool.life = LAVA_LIFE
+	_units_parent.add_child(pool)
+	pool.global_position = Arena.clamp_position(global_position + to_aim, LAVA_RADIUS * 0.5)
+	Effects.spawn_sparks(_units_parent, pool.global_position, Color(1, 0.45, 0.1), 18, 5.0, 0.14)
+	Sfx.play(self, "lava")
+
+
+func clear_lava() -> void:
+	for pool in get_tree().get_nodes_in_group("lava"):
+		pool.remove_from_group("lava")
+		pool.queue_free()
+
+
+class _LavaPool extends Node2D:
+	var radius_px: float = 80.0
+	var life: float = 9.0
+	var _t: float = 0.0
+
+	func _ready() -> void:
+		add_to_group("lava")
+		z_index = -2
+
+	var _ember: float = 0.0
+
+	func _process(delta: float) -> void:
+		_t += delta
+		if _t >= life:
+			remove_from_group("lava")
+			queue_free()
+			return
+		_ember -= delta
+		if _ember <= 0.0:
+			_ember = 0.3
+			var p := global_position + Vector2.from_angle(randf() * TAU) * randf() * radius_px * 0.8
+			Effects.spawn_sparks(get_parent(), p, Color(1, randf_range(0.4, 0.7), 0.1), 3, 2.0, 0.1)
+		queue_redraw()
+
+	func _draw() -> void:
+		var fade := clampf((life - _t) / 1.0, 0.0, 1.0) * clampf(_t / 0.3, 0.0, 1.0)
+		draw_circle(Vector2.ZERO, radius_px, Color(0.45, 0.06, 0.02, 0.75 * fade))
+		draw_circle(Vector2.ZERO, radius_px * (0.75 + 0.05 * sin(_t * 4.0)), Color(0.95, 0.35, 0.05, 0.6 * fade))
+		draw_circle(Vector2.ZERO, radius_px * 0.4, Color(1.0, 0.7, 0.2, 0.5 * fade))
+		draw_arc(Vector2.ZERO, radius_px, 0, TAU, 40, Color(1, 0.5, 0.1, 0.9 * fade), 2.0)
+
+
+## F5: full health and mana, no cooldowns, no lava.
+func debug_reset() -> void:
+	health = max_health
+	health_changed.emit(health, max_health)
+	mana = max_mana
+	mana_changed.emit(mana, max_mana)
+	_slam_cooldown_left = 0.0
+	_stun_left = 0.0
+	_is_slamming = false
+	_recovery = 0.0
+	_committed = 0.0
+	if _beam_left > 0.0:
+		_end_beam()
+	_recovery = 0.0
+	_combo = 0
+	_combo_window = 0.0
+	_buffered = false
+	for spell in spell_cooldowns:
+		spell_cooldowns[spell] = 0.0
+	rage = 0.0
+	enrage_left = 0.0
+	rage_changed.emit(rage)
+	clear_lava()

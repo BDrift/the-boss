@@ -275,3 +275,39 @@ mostly one family, `--passive` to let the boss stand still (tests the game over 
 `--give=fire_rain,fear_roar` to start with some upgrades. The test never changes your save file.
 
 It prints each round's damage breakdown and what the hero learned, and stops after 6 rounds or at game over.
+
+## Hunt duel (Dec 19)
+
+`scripts/features.gd` -> `duel_test_mode = true` turns the arena fight into a hunt:
+a BIG, slow boss against a SMALL, fast hero (set it to `false` for the old horde fight).
+Menu, The Altar, the hero intro card and the 12-round flow are unchanged.
+
+- Hero moves: bolts (sometimes a 3-bolt volley), LEAP STRIKE from range (red circle shows
+  where he lands), quick slash, heavy strike. Knight/berserker leap more, ranger shoots more,
+  cleric casts Holy Nova (heal, any hit breaks it). He can't roll while leaping or casting.
+- The hero never stands still: he circles you at range, shoots bolts (they fly straight,
+  dodge them), tries to get behind you, ROLLS out of your attacks and DIVES IN when you
+  are in RECOVERY after an attack or looking away. Every roll costs STAMINA (blue bar).
+- **Left click: 3-hit combo** - Cleave, Backhand, overhead Smash (knocks him down). +1 mark per hit.
+  Clicks during recovery are buffered so the combo flows.
+- **Q / E / R: 3 free slots.** Start: Fire Beam, Lava, Bone Spikes. Buy more with blood at
+  The Altar (WAR ARSENAL button) and swap them between rounds: Fire Thrust (cone, 2 marks),
+  Horn Charge (damage dash), Earthquake (ring, safe middle), Wing Beat (throws him into
+  walls/lava). See `scripts/boss_attacks.gd`.
+- **Bone Spikes** - a line of spikes toward the mouse, pins him for a moment.
+- **Right click: Ground Slam** - circle at the mouse, uses up all marks, knocks him down.
+- **Q: Fire Beam** - steer it with the mouse (you turn slowly while it burns), marks him.
+- **E: Lava** - pool at the mouse (max 3). It never kills: it closes escape lanes and
+  drains his stamina. **Space: dash**, **1: Imp Rush** (imps interrupt his wind-ups).
+- The boss turns slowly, can't turn during a wind-up and can't move during recovery.
+- **EXECUTION**: 6+ marks AND he is exhausted or knocked down, then Slam.
+- **He adapts** (3-slot strip under his health): start the same attack 3 times in a row
+  and he rolls away from it the instant you start it. Never immune. See `scripts/hero_adapt.gd`.
+- Feel (Dec 19): the boss turns fast while walking (slow only while attacking), leans into
+  his steps, and **Space dash cancels** an attack or recovery. No screen shake on steps.
+- **RAGE** fills when you hit him and drains when you are passive. Full = ENRAGED (8 s):
+  bigger boss, larger attacks, shorter wind-ups.
+- **Hero phase 2** at half health: SECOND WIND - a front shield (3 charges, regrows) and
+  SWORD RAIN around you. Slam, Smash, Earthquake and Spikes go through the shield.
+- **Sound**: generated in code (`scripts/sfx.gd`), no sound files.
+- Debug: **F5** reset fight, **F6** force an adaptation, **F7** set up an Execution.
