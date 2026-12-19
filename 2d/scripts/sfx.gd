@@ -9,11 +9,21 @@ const VOICES := 12
 static var _streams: Dictionary = {}
 static var _players: Array = []
 static var _next: int = 0
+## The same sound twice within this many ms is skipped (no phasing, no stacking).
+const MIN_GAP_MS := 45
+static var _last_play: Dictionary = {}
+## Every sound is normalised to this peak, and a limiter on the Master bus
+## catches several loud ones at once (Execution + hit + slam), so nothing clips.
+const PEAK := 0.8
 
 
 static func play(from: Node, id: String, volume_db: float = 0.0, pitch: float = 1.0) -> void:
 	if from == null or not from.is_inside_tree():
 		return
+	var now := Time.get_ticks_msec()
+	if now - int(_last_play.get(id, -1000)) < MIN_GAP_MS:
+		return
+	_last_play[id] = now
 	if _players.is_empty() or not is_instance_valid(_players[0]):
 		_make_pool(from.get_tree())
 	if not _streams.has(id):
@@ -33,6 +43,7 @@ static func play(from: Node, id: String, volume_db: float = 0.0, pitch: float = 
 
 static func _make_pool(tree: SceneTree) -> void:
 	_players.clear()
+	_add_limiter()
 	var holder := Node.new()
 	holder.name = "SfxPool"
 	holder.process_mode = Node.PROCESS_MODE_ALWAYS
@@ -41,6 +52,17 @@ static func _make_pool(tree: SceneTree) -> void:
 		var p := AudioStreamPlayer.new()
 		holder.add_child(p)
 		_players.append(p)
+
+
+static func _add_limiter() -> void:
+	var bus := AudioServer.get_bus_index("Master")
+	for i in AudioServer.get_bus_effect_count(bus):
+		if AudioServer.get_bus_effect(bus, i) is AudioEffectHardLimiter:
+			return
+	var limiter := AudioEffectHardLimiter.new()
+	limiter.ceiling_db = -1.0
+	limiter.pre_gain_db = 0.0
+	AudioServer.add_bus_effect(bus, limiter)
 
 
 # ---------------------------------------------------------------- Synthesis
@@ -71,18 +93,26 @@ static func _generate(id: String) -> AudioStreamWAV:
 ## "smooth" (0..1) low-passes the noise: higher = darker, softer noise.
 static func _build(length: float, fn: Callable, smooth: float = 0.5) -> AudioStreamWAV:
 	var count := int(length * RATE)
-	var data := PackedByteArray()
-	data.resize(count * 2)
+	var samples := PackedFloat32Array()
+	samples.resize(count)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 1234
 	var n := 0.0
+	var peak := 0.0001
 	for i in count:
 		var t := float(i) / RATE
 		n = lerpf(rng.randf_range(-1.0, 1.0), n, smooth)
 		var v: float = fn.call(t, n)
-		# Short fade out so nothing clicks at the end.
-		v *= clampf((length - t) / 0.02, 0.0, 1.0)
-		data.encode_s16(i * 2, int(clampf(v, -1.0, 1.0) * 32000.0))
+		# Short fade in and out so nothing clicks.
+		v *= clampf((length - t) / 0.02, 0.0, 1.0) * clampf(t / 0.002, 0.0, 1.0)
+		samples[i] = v
+		peak = maxf(peak, absf(v))
+	# Normalise: the loudest point is exactly PEAK (never hard-clipped).
+	var gain := PEAK / peak
+	var data := PackedByteArray()
+	data.resize(count * 2)
+	for i in count:
+		data.encode_s16(i * 2, int(samples[i] * gain * 32767.0))
 	var s := AudioStreamWAV.new()
 	s.format = AudioStreamWAV.FORMAT_16_BITS
 	s.mix_rate = RATE

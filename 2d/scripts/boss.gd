@@ -1092,6 +1092,14 @@ func _cleave() -> void:
 
 # ---------------------------------------------------------------- Ground slam (right click)
 
+## Cooldown left as 0..1 (for the HUD key strip).
+func cooldown_ratio(id: String) -> float:
+	var total := {"heavy": SLAM_COOLDOWN, "beam": BEAM_COOLDOWN, "lava": LAVA_COOLDOWN, "spikes": SPIKE_COOLDOWN,
+		"fire_thrust": THRUST_COOLDOWN, "horn_charge": HORN_COOLDOWN, "earthquake": QUAKE_COOLDOWN,
+		"wing_beat": WING_COOLDOWN, "dash": dash_cooldown * 0.75}
+	return spell_cooldowns.get(id, 0.0) / maxf(float(total.get(id, 1.0)), 0.1)
+
+
 func get_heavy_break_ratio() -> float:
 	return spell_cooldowns["heavy"] / SLAM_COOLDOWN
 
@@ -1520,9 +1528,11 @@ class _LaneTele extends Node2D:
 
 	func _draw() -> void:
 		var p := clampf(_t / maxf(total, 0.01), 0.0, 1.0)
-		draw_rect(Rect2(0, -width / 2.0, length, width), Color(0.85, 0.1, 0.1, 0.16))
-		draw_rect(Rect2(0, -width / 2.0, length * p, width), Color(1.0, 0.2, 0.15, 0.35))
-		draw_rect(Rect2(0, -width / 2.0, length, width), Color(1, 0.3, 0.2, 0.85), false, 2.0)
+		draw_rect(Rect2(0, -width / 2.0, length, width), Color(0.85, 0.1, 0.1, 0.08))
+		draw_rect(Rect2(0, -width / 2.0, length * p, width), Color(1.0, 0.2, 0.15, 0.14 + 0.12 * p))
+		draw_line(Vector2(length * p, -width / 2.0), Vector2(length * p, width / 2.0), Color(1, 0.55, 0.35, 0.9), 4.0)
+		draw_line(Vector2(0, -width / 2.0), Vector2(length, -width / 2.0), Color(1, 0.3, 0.2, 0.85), 2.0)
+		draw_line(Vector2(0, width / 2.0), Vector2(length, width / 2.0), Color(1, 0.3, 0.2, 0.85), 2.0)
 
 
 # ---------------------------------------------------------------- Earthquake
@@ -1593,7 +1603,8 @@ class _RingTele extends Node2D:
 	func _draw() -> void:
 		var p := clampf(_t / maxf(total, 0.01), 0.0, 1.0)
 		var mid := (inner + outer) / 2.0
-		draw_arc(Vector2.ZERO, mid, 0, TAU, 64, Color(0.85, 0.5, 0.2, 0.18 + 0.25 * p), outer - inner)
+		draw_arc(Vector2.ZERO, mid, 0, TAU, 64, Color(0.85, 0.5, 0.2, 0.08 + 0.12 * p), outer - inner)
+		draw_arc(Vector2.ZERO, lerpf(inner, outer, p), 0, TAU, 64, Color(1, 0.7, 0.4, 0.5 + 0.4 * p), 4.0)
 		draw_arc(Vector2.ZERO, outer, 0, TAU, 64, Color(1, 0.6, 0.3, 0.9), 2.0)
 		draw_arc(Vector2.ZERO, inner, 0, TAU, 48, Color(0.5, 1.0, 0.6, 0.8), 2.0)
 

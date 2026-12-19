@@ -39,12 +39,14 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _build(round_number: int, hero: Hero) -> void:
+	# Read in 2 seconds: 1) NAME, 2) what he remembers (sigils), 3) ONE line of counterplay.
+	# Everything else (stats, horde, how to fight) is small, below, or folded away.
 	var game = get_parent()
 	_root = Control.new()
 	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(_root)
 	var dim := ColorRect.new()
-	dim.color = Color(UiStyle.ABYSS, 0.72)
+	dim.color = Color(UiStyle.ABYSS, 0.78)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_root.add_child(dim)
 	_root.add_child(UiStyle.vignette(0.95))
@@ -53,80 +55,127 @@ func _build(round_number: int, hero: Hero) -> void:
 	_root.add_child(center)
 	var panel := PanelContainer.new()
 	panel.add_theme_stylebox_override("panel", UiStyle.panel_box(UiStyle.IRON_LIGHT, Color(UiStyle.ABYSS_2, 0.97)))
-	panel.custom_minimum_size = Vector2(980, 0)
+	panel.custom_minimum_size = Vector2(940, 0)
 	center.add_child(panel)
 	var page := VBoxContainer.new()
-	page.add_theme_constant_override("separation", 12)
+	page.add_theme_constant_override("separation", 10)
 	panel.add_child(page)
+	var reveal: Array = []
 
-	# Header: round, name, class.
+	# 1. WHO.
 	var over := UiStyle.overline("Round %d / %d   ·   %s" % [round_number, ChampionList.FINAL_ROUND,
-		"A hero enters your dungeon" if round_number <= 1 else "The hero returns, stronger"], UiStyle.BLOOD_BRIGHT)
+		"A hero arrives" if round_number <= 1 else "The hero returns"], UiStyle.BLOOD_BRIGHT)
 	over.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	page.add_child(over)
-	var title := UiStyle.title(game.hero_full_name().to_upper(), 44, UiStyle.BONE_BRIGHT)
+	var title := UiStyle.title(game.hero_full_name().to_upper(), 48, UiStyle.BONE_BRIGHT)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	page.add_child(title)
+	reveal.append(title)
 	var class_info: Dictionary = ChampionList.CLASSES[hero.hero_class]
-	var sub_text := "The %s  ·  %s" % [class_info["name"], class_info["text"]]
+	var sub_text: String = String(class_info["name"]).to_upper()
 	if not hero.traits.is_empty():
-		sub_text = ChampionList.hero_title(hero.round_number, hero.traits) + "   ·   " + sub_text
-	var sub := UiStyle.body(sub_text, 16, UiStyle.GOLD if not hero.traits.is_empty() else UiStyle.MUTED)
+		sub_text = ChampionList.hero_title(hero.round_number, hero.traits).to_upper() + "   ·   " + sub_text
+	var sub := UiStyle.overline(sub_text, UiStyle.GOLD if not hero.traits.is_empty() else UiStyle.MUTED)
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	page.add_child(sub)
-	page.add_child(UiStyle.divider(700))
 
-	# Two columns: what he remembers / his strength.
-	var cols := HBoxContainer.new()
-	cols.add_theme_constant_override("separation", 40)
-	page.add_child(cols)
-	var left := VBoxContainer.new()
-	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	left.add_theme_constant_override("separation", 8)
-	left.add_child(UiStyle.overline("He remembers"))
-	var all := hero.innate.duplicate()
-	all.merge(hero.counters, true)
-	left.add_child(UiWidgets.memory_strip(all, game.last_learned))
-	for counter in all:
-		var info: Dictionary = HeroCounters.INFO[counter]
-		var line := UiStyle.body("%s - %s" % [info["name"], info["effect"]], 14, UiStyle.BONE)
-		line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		line.custom_minimum_size = Vector2(520, 0)
-		left.add_child(line)
-	if not game.hero_scars.is_empty():
-		var scars := UiStyle.body("Scars: " + "; ".join(game.hero_scars.slice(-3)), 13, Color(0.8, 0.45, 0.45))
-		scars.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		scars.custom_minimum_size = Vector2(520, 0)
-		left.add_child(scars)
-	cols.add_child(left)
-	var right := VBoxContainer.new()
-	right.custom_minimum_size = Vector2(300, 0)
-	right.add_theme_constant_override("separation", 6)
-	right.add_child(UiStyle.overline("His strength"))
-	right.add_child(_stat_row("Health", "%d" % hero.max_health))
-	right.add_child(_stat_row("Damage", "%.0f" % hero.damage))
-	right.add_child(_stat_row("Dodge", "%d%%" % roundi(hero.dodge_chance * 100.0)))
+	# 2. WHAT HE REMEMBERS.
+	var mem := VBoxContainer.new()
+	mem.add_theme_constant_override("separation", 4)
+	var mem_head := UiStyle.overline("He remembers")
+	mem_head.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	mem.add_child(mem_head)
+	if Features.duel_test_mode:
+		var names := []
+		for kind in game.hero_adaptations:
+			names.append(HeroAdapt.display_name(kind))
+		var line := UiStyle.title("  ·  ".join(names) if not names.is_empty() else "Nothing yet", 20, UiStyle.BONE if not names.is_empty() else UiStyle.MUTED, false)
+		line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		mem.add_child(line)
+	else:
+		var all := hero.innate.duplicate()
+		all.merge(hero.counters, true)
+		var strip := UiWidgets.memory_strip(all, game.last_learned)
+		strip.alignment = BoxContainer.ALIGNMENT_CENTER
+		mem.add_child(strip)
+	page.add_child(mem)
+	reveal.append(mem)
+
+	# 3. ONE LINE OF COUNTERPLAY.
+	var tip_box := PanelContainer.new()
+	tip_box.add_theme_stylebox_override("panel", UiStyle.panel_box(UiStyle.GOLD.darkened(0.35), Color(UiStyle.ABYSS, 0.9)))
+	var tip := UiStyle.body(_counterplay(hero, game), 18, UiStyle.BONE_BRIGHT)
+	tip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	tip.custom_minimum_size = Vector2(860, 0)
+	tip_box.add_child(tip)
+	page.add_child(tip_box)
+	reveal.append(tip_box)
+
+	# Details: small and quiet.
+	var stats := [ "Health %d" % hero.max_health, "Damage %.0f" % hero.damage ]
+	if not Features.duel_test_mode:
+		stats.append("Dodge %d%%" % roundi(hero.dodge_chance * 100.0))
 	if game.hero_veteran > 0:
-		right.add_child(_stat_row("Veteran", "+%d%%" % roundi(Hero.VETERAN_BONUS * 100 * game.hero_veteran)))
+		stats.append("Veteran +%d%%" % roundi(Hero.VETERAN_BONUS * 100 * game.hero_veteran))
 	for t in hero.traits:
-		var info: Dictionary = ChampionList.TRAITS[t]
-		var line := UiStyle.body("%s - %s" % [info["name"], info["text"]], 13, UiStyle.GOLD)
-		line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		line.custom_minimum_size = Vector2(300, 0)
-		right.add_child(line)
-	cols.add_child(right)
+		stats.append(ChampionList.TRAITS[t]["name"])
+	var stat_line := UiStyle.body("   ·   ".join(stats), 13, UiStyle.MUTED)
+	stat_line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	page.add_child(stat_line)
+	if not game.hero_scars.is_empty():
+		var scars := UiStyle.body("Scars: " + "; ".join(game.hero_scars.slice(-2)), 12, Color(0.75, 0.45, 0.45))
+		scars.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		scars.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		scars.custom_minimum_size = Vector2(860, 0)
+		page.add_child(scars)
+	if not Features.duel_test_mode:
+		page.add_child(_horde_row(round_number))
 
-	page.add_child(UiStyle.divider(700))
-	page.add_child(_horde_row(round_number))
-	if round_number <= 2:
-		page.add_child(_how_to_fight())
+	# How to fight: open in round 1, folded away after that.
+	var guide := _how_to_fight() if not Features.duel_test_mode else _horde_row(round_number)
+	guide.visible = round_number <= 1
+	var toggle := UiStyle.quiet_button("How to fight  (%s)" % ("hide" if guide.visible else "show"), 13)
+	toggle.focus_mode = Control.FOCUS_NONE
+	toggle.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	toggle.pressed.connect(func():
+		guide.visible = not guide.visible
+		toggle.text = "How to fight  (%s)" % ("hide" if guide.visible else "show"))
+	page.add_child(toggle)
+	page.add_child(guide)
 
 	var button := UiStyle.cta_button("ENTER THE ARENA", 340)
 	button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	button.pressed.connect(confirm)
 	page.add_child(button)
+
+	# Reveal in order: name, memory, counterplay.
+	for i in reveal.size():
+		var c: Control = reveal[i]
+		c.modulate.a = 0.0
+		var tw := c.create_tween()
+		tw.tween_interval(0.12 + 0.18 * i)
+		tw.tween_property(c, "modulate:a", 1.0, 0.25)
+
+
+## ONE sentence: how to beat THIS hero.
+func _counterplay(hero: Hero, game) -> String:
+	if Features.duel_test_mode:
+		var line := ""
+		match hero.hero_class:
+			"knight": line = "He LEAPS at you from range: step out of the red circle, then punish the landing."
+			"ranger": line = "He shoots VOLLEYS from afar: cut off his lanes with lava and close in."
+			"cleric": line = "He HEALS with Holy Nova: any hit breaks it - stay on him."
+			"berserker": line = "Hurt, he RUSHES you: bait him into your Smash."
+			_: line = "He rolls out of your attacks: drain his stamina, then Slam."
+		if not game.hero_adaptations.is_empty():
+			line += "  He reads your %s - use something else." % HeroAdapt.display_name(game.hero_adaptations.back())
+		return line
+	var newest: String = game.last_learned
+	if newest != "" and HeroCounters.INFO.has(newest):
+		return "He carries %s now - lean on other demons than the ones it counters." % HeroCounters.INFO[newest]["name"]
+	return "Let your demons MARK him, then Reap. Dash out of his red cone."
 
 
 func _stat_row(label: String, value: String) -> HBoxContainer:
@@ -142,7 +191,7 @@ func _stat_row(label: String, value: String) -> HBoxContainer:
 func _horde_row(round_number: int) -> Control:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 6)
-	var head := UiStyle.overline("Your horde")
+	var head := UiStyle.overline("How to fight" if Features.duel_test_mode else "Your horde")
 	head.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(head)
 	var wm: WaveManager = get_parent().wave_manager

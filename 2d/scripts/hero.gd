@@ -879,12 +879,18 @@ class _Telegraph extends Node2D:
 		return pts
 
 	func _draw() -> void:
+		# Layered and see-through: a faint area, a filling sweep, a bright LEADING EDGE
+		# (it reaches the rim exactly when the hit lands) and a crisp outline.
 		var p := clampf(_t / maxf(total, 0.01), 0.0, 1.0)
-		draw_colored_polygon(_cone(reach), Color(0.85, 0.08, 0.1, 0.16))
-		draw_colored_polygon(_cone(reach * p), Color(1.0, 0.15, 0.1, 0.32 + 0.25 * p))
-		var outline := _cone(reach)
-		outline.append(Vector2.ZERO)
-		draw_polyline(outline, Color(1, 0.3, 0.2, 0.85), 2.0)
+		draw_colored_polygon(_cone(reach), Color(0.85, 0.08, 0.1, 0.08))
+		draw_colored_polygon(_cone(reach * p), Color(1.0, 0.15, 0.1, 0.12 + 0.12 * p))
+		var a0 := dir.angle() - half_angle
+		var a1 := dir.angle() + half_angle
+		draw_arc(Vector2.ZERO, reach * p, a0, a1, 24, Color(1.0, 0.55, 0.35, 0.55 + 0.4 * p), 4.0, true)
+		draw_arc(Vector2.ZERO, reach, a0, a1, 32, Color(1, 0.35, 0.25, 0.9), 2.0, true)
+		draw_arc(Vector2.ZERO, reach * 0.66, a0, a1, 24, Color(1, 0.3, 0.2, 0.25), 1.0, true)
+		draw_line(Vector2.ZERO, Vector2.from_angle(a0) * reach, Color(1, 0.3, 0.2, 0.7), 1.5, true)
+		draw_line(Vector2.ZERO, Vector2.from_angle(a1) * reach, Color(1, 0.3, 0.2, 0.7), 1.5, true)
 
 
 # ---------------------------------------------------------------- Memory (visible counters)

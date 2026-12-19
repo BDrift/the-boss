@@ -26,6 +26,11 @@ var _game
 var _memory_row: HBoxContainer
 var _marks_bar: Control
 var _guard_bar: Control
+## Bottom-left: ONE compact strip with every key, its name and its cooldown.
+var _strip: Control
+## The long controls text (H toggles it). Shown by itself for the first seconds of round 1.
+var _show_help: bool = false
+var _help_auto_left: float = 0.0
 var _adapt_strip: Control
 
 
@@ -43,6 +48,26 @@ func setup(game, boss: Boss) -> void:
 	_on_mana_changed(boss.mana, boss.max_mana)
 	_build_minion_buttons()
 	_restyle()
+	# HUD discipline: the left panel is bars only. Keys + cooldowns live in the bottom strip.
+	$BossPanel/SlamRow.visible = false
+	spell_label.visible = false
+	if Features.duel_test_mode:
+		mana_bar.visible = false  # No mana in the duel.
+	_strip = _AbilityStrip.new()
+	_strip.hud = self
+	_strip.anchor_top = 1.0
+	_strip.anchor_bottom = 1.0
+	_strip.offset_left = 20.0
+	_strip.offset_top = -92.0
+	_strip.offset_right = 640.0
+	_strip.offset_bottom = -18.0
+	add_child(_strip)
+	# The order / Imp Rush buttons move to the bottom RIGHT, so nothing overlaps the key strip.
+	minion_buttons.anchor_left = 1.0
+	minion_buttons.anchor_right = 1.0
+	minion_buttons.offset_left = -700.0
+	minion_buttons.offset_right = -20.0
+	minion_buttons.alignment = BoxContainer.ALIGNMENT_END
 	if Features.duel_test_mode:
 		($BossPanel/SlamRow/SlamText as Label).text = "Cleave (left click)"
 
@@ -66,9 +91,12 @@ func _restyle() -> void:
 	phase_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	_help_auto_left = maxf(_help_auto_left - delta, 0.0)
 	if _game and _game.phase == _game.Phase.BOSS:
 		_update_phase_text()
+	if _strip:
+		_strip.visible = _game != null and _game.phase == _game.Phase.BOSS
 	if _boss == null:
 		return
 	slam_bar.value = 1.0 - _boss.get_slam_cooldown_ratio()
@@ -124,6 +152,8 @@ func _build_minion_buttons() -> void:
 
 func _on_round_started(round_number: int, hero: Hero) -> void:
 	_hero = hero
+	# The long controls text shows by itself only at the start of round 1 (H brings it back).
+	_help_auto_left = 10.0 if round_number == 1 else 0.0
 	round_label.text = "Round %d / %d" % [round_number, ChampionList.FINAL_ROUND]
 	if not hero.traits.is_empty():
 		round_label.text += "   " + ChampionList.hero_title(round_number, hero.traits)
@@ -182,16 +212,22 @@ func _on_phase_changed(_phase) -> void:
 	_update_phase_text()
 
 
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and (event as InputEventKey).keycode == KEY_H:
+		_show_help = not _show_help
+		_help_auto_left = 0.0
+
+
 func _update_phase_text() -> void:
+	var help := _show_help or _help_auto_left > 0.0
 	match _game.phase:
 		_game.Phase.BOSS:
-			# A short reminder in the first rounds.
-			if Features.duel_test_mode:
+			if not help:
+				phase_label.text = "" if Features.duel_test_mode else "Main gate: %s" % _game.horde_control.gate_name()
+			elif Features.duel_test_mode:
 				phase_label.text = "Left click x3 combo  ·  Right click Slam  ·  Q / E / R your attacks  ·  Space dash (cancels)  ·  1 Imp Rush\nHit him to build RAGE  ·  Out of stamina or knocked down + 6 marks: SLAM = EXECUTION  ·  F5 reset  F6 adapt  F7 setup"
-			elif _game.round_number <= 2:
-				phase_label.text = "Demons MARK him. Left click REAP uses the marks (6+ = EXECUTION).\nSpace: dash out of red cones   ·   1-4: orders   ·   Shift: move the main gate to the mouse"
 			else:
-				phase_label.text = "Main gate: %s" % _game.horde_control.gate_name()
+				phase_label.text = "Demons MARK him. Left click REAP uses the marks (6+ = EXECUTION).\nSpace: dash out of red cones   ·   1-4: orders   ·   Shift: move the main gate to the mouse"
 		_:
 			phase_label.text = ""
 
@@ -217,6 +253,72 @@ func _spell_text() -> String:
 			var left: float = _boss.spell_cooldowns[spell[0]]
 			parts.append("%s: %s" % [spell[1], "READY" if left <= 0.0 else "%ds" % ceili(left)])
 	return "    ".join(parts)
+
+
+## The abilities for the strip: [key, name, cooldown 0..1 (0 = ready), seconds left, color].
+func abilities() -> Array:
+	var list := []
+	if _boss == null:
+		return list
+	if Features.duel_test_mode:
+		list.append(["LMB", "Combo", _boss.get_slam_cooldown_ratio(), 0.0, UiStyle.BONE])
+		list.append(["RMB", "Slam", _boss.cooldown_ratio("heavy"), _boss.spell_cooldowns["heavy"], UiStyle.GOLD])
+		for i in _boss.attack_slots.size():
+			var id: String = _boss.attack_slots[i]
+			list.append([BossAttacks.KEYS[i], BossAttacks.name_of(id), _boss.cooldown_ratio(id), _boss.spell_cooldowns.get(id, 0.0), BossAttacks.color_of(id)])
+		list.append(["SPC", "Dash", _boss.cooldown_ratio("dash"), _boss.spell_cooldowns["dash"], UiStyle.BONE])
+	else:
+		list.append(["LMB", "Reap", _boss.get_slam_cooldown_ratio(), 0.0, UiStyle.BONE])
+		list.append(["RMB", "Hellfire", _boss.spell_cooldowns["breath"] / maxf(_boss.breath_cooldown, 0.1), _boss.spell_cooldowns["breath"], Color(1, 0.55, 0.2)])
+		list.append(["SPC", "Dash", _boss.spell_cooldowns["dash"] / maxf(_boss.dash_cooldown, 0.1), _boss.spell_cooldowns["dash"], UiStyle.BONE])
+		if _boss.has_spell("fire_rain"):
+			list.append(["Q", "Fire Rain", _boss.get_spell_cooldown_ratio("fire_rain"), _boss.spell_cooldowns["fire_rain"], Color(1, 0.45, 0.15)])
+		if _boss.has_spell("fear_roar"):
+			list.append(["E", "Fear Roar", _boss.get_spell_cooldown_ratio("fear_roar"), _boss.spell_cooldowns["fear_roar"], Color(0.75, 0.5, 1.0)])
+		var hc: HordeControl = _game.horde_control
+		list.append(["SHIFT", "Gates", hc.shift_cooldown / HordeControl.SHIFT_COOLDOWN, hc.shift_cooldown, UiStyle.BLOOD_BRIGHT])
+	return list
+
+
+## Bottom-left key strip: [key] name, a dark sweep while it recharges, blood, and H for help.
+class _AbilityStrip extends Control:
+	var hud
+	const W := 74.0
+	const H := 62.0
+	const GAP := 6.0
+
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _process(_delta: float) -> void:
+		queue_redraw()
+
+	func _draw() -> void:
+		if hud == null:
+			return
+		var items: Array = hud.abilities()
+		var x := 0.0
+		var font: Font = UiStyle.title_bold
+		var body: Font = UiStyle.body_font
+		for it in items:
+			var r := Rect2(Vector2(x, 0), Vector2(W, H))
+			var ratio := clampf(float(it[2]), 0.0, 1.0)
+			var col: Color = it[4]
+			draw_rect(r, Color(UiStyle.ABYSS_2, 0.9))
+			if ratio > 0.0:
+				draw_rect(Rect2(r.position, Vector2(W, H * ratio)), Color(0, 0, 0, 0.55))
+			draw_rect(Rect2(r.position + Vector2(0, H - 3), Vector2(W, 3)), Color(col, 0.9 if ratio <= 0.0 else 0.25))
+			draw_rect(r, Color(UiStyle.IRON_LIGHT, 0.9) if ratio > 0.0 else Color(col.lerp(UiStyle.BONE, 0.5), 0.7), false, 1.0)
+			draw_string(font, r.position + Vector2(6, 16), String(it[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, UiStyle.MUTED)
+			draw_string(body, r.position + Vector2(6, H - 10), String(it[1]), HORIZONTAL_ALIGNMENT_LEFT, W - 8, 12, UiStyle.BONE if ratio <= 0.0 else UiStyle.MUTED)
+			if ratio > 0.0 and float(it[3]) > 0.0:
+				draw_string(font, r.position + Vector2(0, 36), "%.1f" % float(it[3]) if float(it[3]) < 10.0 else "%d" % int(it[3]), HORIZONTAL_ALIGNMENT_CENTER, W, 15, UiStyle.BONE_BRIGHT)
+			x += W + GAP
+		# Blood (the run currency) and the help key.
+		var br := Rect2(Vector2(x + 6, 0), Vector2(70, H))
+		draw_string(font, br.position + Vector2(0, 16), "BLOOD", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, UiStyle.MUTED)
+		draw_string(font, br.position + Vector2(0, 42), str(int(hud._boss.blood)), HORIZONTAL_ALIGNMENT_LEFT, -1, 20, UiStyle.BLOOD_BRIGHT)
+		draw_string(body, br.position + Vector2(0, H - 4), "H  help", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, UiStyle.MUTED)
 
 
 ## Duel test: guard bar and the 3-slot adaptation strip, right under the hero's health.

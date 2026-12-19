@@ -22,6 +22,7 @@ extends Node2D
 
 ## Loaded pictures, shared by all units of the same kind: kind -> {"frames", "meta"}.
 static var _cache: Dictionary = {}
+static var _warned: Dictionary = {}
 
 var _sprite: AnimatedSprite2D
 var _gear_layer: Node2D
@@ -46,6 +47,10 @@ func _ready() -> void:
 		_radius = unit.body_radius * Arena.PX
 	var data := _load(kind)
 	if data.is_empty():
+		# Never hide a missing render silently: say so once per figure.
+		if not _warned.has(kind):
+			_warned[kind] = true
+			push_warning("SpriteModel: no 8-way renders for '%s' in res://sprites/figures/%s/ - showing the placeholder drawing." % [kind, kind])
 		_use_placeholder()
 		return
 	_meta = data["meta"]
@@ -83,10 +88,13 @@ static func _load(figure: String) -> Dictionary:
 		frames.remove_animation("default")
 		var size: Array = meta["frame_size"]
 		var directions := int(meta["directions"])
+		if directions != 8:
+			push_warning("SpriteModel: '%s' has %d directions, expected 8." % [figure, directions])
 		for anim_name in meta["animations"]:
 			var anim: Dictionary = meta["animations"][anim_name]
 			var texture := load(folder + String(anim["file"])) as Texture2D
 			if texture == null:
+				push_warning("SpriteModel: '%s' is missing the '%s' sheet (%s)." % [figure, anim_name, anim["file"]])
 				continue
 			var count := int(anim["frames"])
 			for d in directions:
@@ -152,7 +160,15 @@ func _draw() -> void:
 	var r := _radius
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2(1.0, 0.45))
 	var shrink := 1.0 / (1.0 + lift / maxf(Arena.PX, 1.0) * 0.4)
-	draw_circle(Vector2.ZERO, r * 1.1 * shrink, Color(0, 0, 0, 0.38))
+	# Grounded contact shadow: a wide soft halo and a dark core right under the feet.
+	draw_circle(Vector2.ZERO, r * 1.45 * shrink, Color(0, 0, 0, 0.16))
+	draw_circle(Vector2.ZERO, r * 1.1 * shrink, Color(0, 0, 0, 0.24))
+	draw_circle(Vector2.ZERO, r * 0.7 * shrink, Color(0, 0, 0, 0.35))
+	# The two main figures get a thin ground ring, so you find them at a glance.
+	if kind == "hero":
+		draw_arc(Vector2.ZERO, r * 1.35, 0, TAU, 40, Color(UiStyle.BONE, 0.45), 2.0, true)
+	elif kind == "boss" and get_parent() is Unit:
+		draw_arc(Vector2.ZERO, r * 1.3, 0, TAU, 48, Color(UiStyle.BLOOD_BRIGHT, 0.35), 2.5, true)
 	draw_set_transform(Vector2.ZERO)
 
 
