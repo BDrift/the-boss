@@ -25,7 +25,7 @@ var _buttons: Array[Button] = []
 var _game
 var _memory_row: HBoxContainer
 var _marks_bar: Control
-var _guard_bar: Control
+var _stamina_bar: Control
 ## Bottom-left: ONE compact strip with every key, its name and its cooldown.
 var _strip: Control
 ## The long controls text (H toggles it). Shown by itself for the first seconds of round 1.
@@ -321,25 +321,25 @@ class _AbilityStrip extends Control:
 		draw_string(body, br.position + Vector2(0, H - 4), "H  help", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, UiStyle.MUTED)
 
 
-## Duel test: guard bar and the 3-slot adaptation strip, right under the hero's health.
+## Duel test: stamina bar and the 3-slot adaptation strip, right under the hero's health.
 func _setup_duel_bars(hero: Hero) -> void:
 	if _marks_bar == null:
 		_marks_bar = _MarksBar.new()
 		_marks_bar.custom_minimum_size = Vector2(0, 26)
 		hero_health_bar.add_sibling(_marks_bar)
-		_guard_bar = _GuardBar.new()
-		_guard_bar.custom_minimum_size = Vector2(0, 16)
-		hero_health_bar.add_sibling(_guard_bar)
+		_stamina_bar = _StaminaBar.new()
+		_stamina_bar.custom_minimum_size = Vector2(0, 16)
+		hero_health_bar.add_sibling(_stamina_bar)
 		_adapt_strip = _AdaptStrip.new()
 		_adapt_strip.custom_minimum_size = Vector2(0, 40)
 		hero_health_bar.add_sibling(_adapt_strip)
 	_marks_bar.hero = hero
-	_guard_bar.hero = hero
+	_stamina_bar.hero = hero
 	_adapt_strip.hero = hero
 
 
 ## The hero's STAMINA (blue). Every roll costs some. Empty = EXHAUSTED: he can't roll.
-class _GuardBar extends Control:
+class _StaminaBar extends Control:
 	var hero: Hero
 
 	func _process(_delta: float) -> void:

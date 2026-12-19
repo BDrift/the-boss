@@ -13,8 +13,13 @@ class_name HeroAdapt
 const ADAPT_AFTER := 3
 const MAX_SLOTS := 3
 
-## Your attack types: "cleave" (left click 1-2), "smash" (left click 3rd hit),
-## "slam" (right click), "beam" (Q), "spikes" (R), "dash" (Space), "imps" (Imp Rush). He counts the attacks you START, hit or miss.
+## Your attack types: "cleave" (left click 1-2), "smash" (left click 3rd hit), "slam" (right click),
+## the War Arsenal attacks in your Q / E / R slots ("beam", "spikes", "fire_thrust", "horn_charge",
+## "earthquake", "wing_beat"), "dash" (Space) and "imps" (Imp Rush).
+## He counts the attacks you START, hit or miss.
+## LAVA is left out on purpose: it never hits him directly (it never kills, it only blocks
+## lanes and drains stamina), so there is nothing for him to roll away from. Spamming Lava
+## does not make him adapt.
 const INFO := {
 	"cleave": {
 		"name": "Out of Reach",

@@ -15,6 +15,15 @@ static var _last_play: Dictionary = {}
 ## Every sound is normalised to this peak, and a limiter on the Master bus
 ## catches several loud ones at once (Execution + hit + slam), so nothing clips.
 const PEAK := 0.8
+## No single sound is played louder than this (PEAK 0.8 = -1.9 dB, so +1.5 dB stays below 0 dB).
+const MAX_VOLUME_DB := 1.5
+## Big moments (an EXECUTION) own the mix: the hit/slam sounds of the same impact are
+## cut, and other sounds in the next DUCK_MS play DUCK_DB quieter, so they don't pile up.
+const PRIORITY := ["execution"]
+const DUCK_MS := 260
+const DUCK_DB := -14.0
+static var _duck_until: int = 0
+static var _started: Dictionary = {}
 
 
 static func play(from: Node, id: String, volume_db: float = 0.0, pitch: float = 1.0) -> void:
@@ -35,14 +44,24 @@ static func play(from: Node, id: String, volume_db: float = 0.0, pitch: float = 
 	_next = (_next + 1) % _players.size()
 	if not p.is_inside_tree():
 		return  # The pool joins the tree at the end of this frame.
+	var vol := minf(volume_db, MAX_VOLUME_DB)
+	if PRIORITY.has(id):
+		for other in _players:
+			if other != p and is_instance_valid(other) and other.playing and now - int(_started.get(other, -1000)) < 80:
+				other.stop()
+		_duck_until = now + DUCK_MS
+	elif now < _duck_until:
+		vol += DUCK_DB
+	_started[p] = now
 	p.stream = _streams[id]
-	p.volume_db = volume_db
+	p.volume_db = vol
 	p.pitch_scale = pitch * randf_range(0.93, 1.07)
 	p.play()
 
 
 static func _make_pool(tree: SceneTree) -> void:
 	_players.clear()
+	_started.clear()
 	_add_limiter()
 	var holder := Node.new()
 	holder.name = "SfxPool"

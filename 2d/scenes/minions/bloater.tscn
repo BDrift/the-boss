@@ -18,4 +18,5 @@ minion_type = "bloater"
 [node name="Model" type="Node2D" parent="."]
 script = ExtResource("2_model")
 kind = "brute"
+stands_in_for = "bloater"
 figure_scale = 0.7

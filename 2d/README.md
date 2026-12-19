@@ -280,7 +280,9 @@ It prints each round's damage breakdown and what the hero learned, and stops aft
 
 `scripts/features.gd` -> `duel_test_mode = true` turns the arena fight into a hunt:
 a BIG, slow boss against a SMALL, fast hero (set it to `false` for the old horde fight).
-Menu, The Altar, the hero intro card and the 12-round flow are unchanged.
+The 12-round flow, The Altar and the hero memory are the same in both modes. In the duel,
+The Altar only offers cards that work there (no mana, horde, brute, gargoyle, spell cards;
+see `DUEL_OFF_TAGS` / `DUEL_OFF_IDS` in `scripts/upgrade_list.gd`), and "Reap" cards use duel wording.
 
 - Hero moves: bolts (sometimes a 3-bolt volley), LEAP STRIKE from range (red circle shows
   where he lands), quick slash, heavy strike. Knight/berserker leap more, ranger shoots more,
@@ -311,3 +313,25 @@ Menu, The Altar, the hero intro card and the 12-round flow are unchanged.
   SWORD RAIN around you. Slam, Smash, Earthquake and Spikes go through the shield.
 - **Sound**: generated in code (`scripts/sfx.gd`), no sound files.
 - Debug: **F5** reset fight, **F6** force an adaptation, **F7** set up an Execution.
+- Lava never makes him adapt (it never hits him directly).
+
+### Screen and feel (polish, Dec 19)
+
+- **HUD**: one compact ability strip bottom-left (key, name, cooldown sweep, blood). **H** shows
+  or hides the full controls text (it shows by itself for the first 10 s of round 1). Order
+  buttons sit bottom-right. Soul teal is only used for souls, gold for Executions and rarity.
+- **Arena**: low-contrast floor with a dark vignette, flickering brazier/gate light, layered
+  contact shadows and a thin ring under the hero and the boss.
+- **Telegraphs**: layered, see-through rings and arcs with a moving edge (no flat solid discs);
+  the lava pool is layered too. Floating texts (REAP, EXECUTION, rolled...) stack upward and
+  sideways instead of on top of each other, and fade faster.
+- **A Hero Arrives**: name, what he remembers and ONE counterplay tip; "How to fight" is folded
+  away (highlighted in round 1).
+- **Sound**: every sound is normalised to the same peak, never louder than +1.5 dB, the same
+  sound can't stack within 45 ms, an EXECUTION cuts the hit sounds of the same impact and ducks
+  the rest, and a limiter sits on the Master bus.
+- **Missing renders**: a figure without 8-way renders in `sprites/figures/<kind>/` shows the
+  placeholder drawing and prints a warning in the Godot output. Hellhound, spitter, bloater,
+  shade and the companions (priest, archer) have no 3D model yet: they BORROW the renders of
+  imp, minion, brute, gargoyle and hero (tinted and scaled, `stands_in_for` on their Model) and
+  print a warning once. Put renders in `sprites/figures/<name>/` and they are used automatically.

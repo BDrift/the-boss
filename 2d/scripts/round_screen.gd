@@ -149,8 +149,10 @@ func _headline() -> Control:
 		effect.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		effect.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		box.add_child(effect)
-	var stats := UiStyle.body("Slain in %d s   ·   %d Executions   ·   War spoils: +%d mana next round" % [
-		roundi(_data.get("time", 0.0)), _data.get("executions", 0), _data.get("spoils", 0)], 14, UiStyle.MUTED)
+	var stats_text := "Slain in %d s   ·   %d Executions" % [roundi(_data.get("time", 0.0)), _data.get("executions", 0)]
+	if not Features.duel_test_mode:  # No mana in the duel.
+		stats_text += "   ·   War spoils: +%d mana next round" % _data.get("spoils", 0)
+	var stats := UiStyle.body(stats_text, 14, UiStyle.MUTED)
 	stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(stats)
 	return box

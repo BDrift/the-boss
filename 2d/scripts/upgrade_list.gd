@@ -22,6 +22,8 @@ class_name UpgradeList
 ##   "requires" (optional) The id of an upgrade you must already have.
 ##   "counts"   (optional) How many cards of its family it counts as (pacts count as 2).
 ##   "unlock_round" (optional) Only offered from this round on (for the newer demons).
+##   "duel_text" (optional) Card text used in the hunt duel (Features.duel_test_mode), where
+##              the attacks are Combo/Slam/Q-E-R instead of Reap.
 ##
 ## PACTS are big "choose your style" cards with a drawback. You can only ever
 ## have ONE pact per run, so picking one decides your build.
@@ -37,10 +39,17 @@ const RARITY_COLOR := {
 	"pact": Color(1.0, 0.3, 0.2),
 }
 
+## HUNT DUEL (Features.duel_test_mode): these cards do nothing in the duel (only imps,
+## no mana, no horde, Q/E/R are your War Arsenal), so The Altar, the shop and chests
+## never offer them there. The horde game still offers all of them.
+const DUEL_OFF_TAGS := ["mana", "spell", "brute", "flyer", "beast", "fire"]
+const DUEL_OFF_IDS := ["earthquake", "fury", "vampiric_slam", "executioner", "imp_nest", "imp_swarm",
+	"venom", "minion_armor", "minion_claws", "extra_wave"]
+
 const ALL := [
 	# ---------------------------------------------------------------- Boss (common)
 	{"id": "thick_hide", "title": "Thick Hide", "text": "Boss max health +{v}%.", "rarity": "common", "tag": "boss", "stat": "boss_health", "value": 15, "max": 5},
-	{"id": "heavy_fists", "title": "Heavy Fists", "text": "Reap damage +{v}%.", "rarity": "common", "tag": "boss", "stat": "slam_damage", "value": 15, "max": 5},
+	{"id": "heavy_fists", "title": "Heavy Fists", "text": "Reap damage +{v}%.", "duel_text": "All your attacks deal +{v}% damage.", "rarity": "common", "tag": "boss", "stat": "slam_damage", "value": 15, "max": 5},
 	{"id": "earthquake", "title": "Earthquake", "text": "Reap area +{v}%.", "rarity": "common", "tag": "boss", "stat": "slam_radius", "value": 10, "max": 4},
 	{"id": "fury", "title": "Fury", "text": "Reap cooldown -{v}%.", "rarity": "common", "tag": "boss", "stat": "slam_cooldown", "value": 8, "max": 4},
 	{"id": "long_strides", "title": "Long Strides", "text": "Boss moves {v}% faster.", "rarity": "common", "tag": "boss", "stat": "boss_speed", "value": 10, "max": 3},
@@ -88,13 +97,13 @@ const ALL := [
 	{"id": "inferno", "title": "Inferno", "text": "Fire Rain deals +{v}% damage.", "rarity": "epic", "tag": "spell", "stat": "fire_rain_power", "value": 50, "max": 2, "requires": "fire_rain"},
 	{"id": "terror", "title": "Terror", "text": "Fear Roar lasts +{v} second longer.", "rarity": "epic", "tag": "spell", "stat": "fear_duration", "value": 1, "max": 2, "requires": "fear_roar"},
 	{"id": "second_wind", "title": "Second Wind", "text": "Once per round, heal {v}% when you drop below 25% health.", "rarity": "epic", "tag": "boss", "stat": "second_wind", "value": 40, "max": 1},
-	{"id": "demon_lord", "title": "Demon Lord", "text": "Boss max health +{v}% and Reap damage +{v}%.", "rarity": "epic", "tag": "boss", "stat": "boss_health,slam_damage", "value": 25, "max": 1},
+	{"id": "demon_lord", "title": "Demon Lord", "text": "Boss max health +{v}% and Reap damage +{v}%.", "duel_text": "Boss max health +{v}% and all your attacks deal +{v}% damage.", "rarity": "epic", "tag": "boss", "stat": "boss_health,slam_damage", "value": 25, "max": 1},
 	# ---------------------------------------------------------------- Pacts (only ONE per run, each counts as 2 cards of its family)
-	{"id": "pact_imp_king", "title": "Pact: Imp King", "text": "The horde is mostly imps, and imps deal +40% damage.\nAll other demons come much less often.", "rarity": "pact", "tag": "swarm", "counts": 2, "max": 1,
+	{"id": "pact_imp_king", "title": "Pact: Imp King", "text": "The horde is mostly imps, and imps deal +40% damage.\nAll other demons come much less often.", "duel_text": "Imps deal +40% damage.", "rarity": "pact", "tag": "swarm", "counts": 2, "max": 1,
 		"stat": "imp_cost,imp_damage,minion_cost,brute_cost,gargoyle_cost", "values": [50, 40, -50, -50, -50]},
-	{"id": "pact_plague_lord", "title": "Pact: Plague Lord", "text": "ALL troops poison the hero (4 per second).\nYour Reap deals 30% LESS damage.", "rarity": "pact", "tag": "poison", "counts": 2, "max": 1,
+	{"id": "pact_plague_lord", "title": "Pact: Plague Lord", "text": "ALL troops poison the hero (4 per second).\nYour Reap deals 30% LESS damage.", "duel_text": "Imps poison the hero (4 per second).\nYour attacks deal 30% LESS damage.", "rarity": "pact", "tag": "poison", "counts": 2, "max": 1,
 		"stat": "troop_poison,slam_damage", "values": [4, -30]},
-	{"id": "pact_tyrant", "title": "Pact: Tyrant", "text": "Boss health +50% and Reap damage +50%.\nThe horde comes 30% SLOWER.", "rarity": "pact", "tag": "boss", "counts": 2, "max": 1,
+	{"id": "pact_tyrant", "title": "Pact: Tyrant", "text": "Boss health +50% and Reap damage +50%.\nThe horde comes 30% SLOWER.", "duel_text": "Boss health +50% and all your attacks deal +50% damage.", "rarity": "pact", "tag": "boss", "counts": 2, "max": 1,
 		"stat": "boss_health,slam_damage,horde_rate", "values": [50, 50, -30]},
 	{"id": "pact_titan_keeper", "title": "Pact: Titan Keeper", "text": "Brutes come in pairs, have +25% health and come more often.\nImps and minions come much less often.", "rarity": "pact", "tag": "brute", "counts": 2, "max": 1,
 		"stat": "brute_count,brute_health,brute_cost,imp_cost,minion_cost", "values": [1, 25, 50, -50, -50]},

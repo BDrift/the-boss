@@ -11,6 +11,11 @@ extends Node2D
 ## If the pictures are missing, the old placeholder drawing is shown instead.
 
 @export_enum("boss", "hero", "imp", "minion", "brute", "gargoyle") var kind: String = "imp"
+## The figure this model really is, when it BORROWS the renders of "kind" because it has no
+## 8-way renders of its own yet (e.g. a hellhound drawn with the imp renders, tinted).
+## Never silent: a warning says so once. Put renders in res://sprites/figures/<stands_in_for>/
+## and they are used automatically.
+@export var stands_in_for: String = ""
 ## Makes the figure bigger or smaller on screen (1 = the same size as in the 3D game).
 @export var figure_scale: float = 1.0
 ## Size of the shadow in pixels when the Model is not inside a unit (e.g. the main menu).
@@ -45,7 +50,15 @@ func _ready() -> void:
 	var unit := get_parent() as Unit
 	if unit:
 		_radius = unit.body_radius * Arena.PX
-	var data := _load(kind)
+	var data := {}
+	if stands_in_for != "":
+		data = _load(stands_in_for)
+		if data.is_empty():
+			if not _warned.has(stands_in_for):
+				_warned[stands_in_for] = true
+				push_warning("SpriteModel: '%s' has no 8-way renders of its own (res://sprites/figures/%s/) - borrowing the '%s' renders." % [stands_in_for, stands_in_for, kind])
+	if data.is_empty():
+		data = _load(kind)
 	if data.is_empty():
 		# Never hide a missing render silently: say so once per figure.
 		if not _warned.has(kind):
@@ -81,7 +94,7 @@ static func _load(figure: String) -> Dictionary:
 		return _cache[figure]
 	var folder := "res://sprites/figures/%s/" % figure
 	var result := {}
-	var text := FileAccess.get_file_as_string(folder + "sprite.json")
+	var text := FileAccess.get_file_as_string(folder + "sprite.json") if FileAccess.file_exists(folder + "sprite.json") else ""
 	var meta = JSON.parse_string(text) if text != "" else null
 	if meta is Dictionary:
 		var frames := SpriteFrames.new()

@@ -133,15 +133,20 @@ func _build(round_number: int, hero: Hero) -> void:
 	if not Features.duel_test_mode:
 		page.add_child(_horde_row(round_number))
 
-	# How to fight: open in round 1, folded away after that.
+	# How to fight: always folded away, so the card reads in 2 seconds (name, memory, tip).
+	# In round 1 the button is highlighted, and the HUD shows the controls for the first 10 s.
 	var guide := _how_to_fight() if not Features.duel_test_mode else _horde_row(round_number)
-	guide.visible = round_number <= 1
-	var toggle := UiStyle.quiet_button("How to fight  (%s)" % ("hide" if guide.visible else "show"), 13)
+	guide.visible = false
+	var first := round_number <= 1
+	var toggle_text := "How to fight  -  first run? Read this  (%s)" if first else "How to fight  (%s)"
+	var toggle := UiStyle.quiet_button(toggle_text % "show", 14 if first else 13)
+	if first:
+		toggle.add_theme_color_override("font_color", UiStyle.BONE_BRIGHT)
 	toggle.focus_mode = Control.FOCUS_NONE
 	toggle.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	toggle.pressed.connect(func():
 		guide.visible = not guide.visible
-		toggle.text = "How to fight  (%s)" % ("hide" if guide.visible else "show"))
+		toggle.text = toggle_text % ("hide" if guide.visible else "show"))
 	page.add_child(toggle)
 	page.add_child(guide)
 

@@ -49,6 +49,7 @@ static func create(kind_name: String, the_hero: Hero, round_number: int) -> Comp
 	model.name = "Model"
 	model.set_script(load("res://scripts/sprite_model.gd"))
 	model.set("kind", "hero")
+	model.set("stands_in_for", kind_name)  # No priest/archer renders yet: borrows the hero's (warns once).
 	model.set("figure_scale", 0.8)
 	c.add_child(model)
 	c.modulate = info["tint"]

@@ -281,8 +281,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if is_dead or controlled_by_ai or not in_arena:
 		return
 	if Features.duel_test_mode:
-		# Duel test: left click Reap, right click Heavy Break, Space dash. Nothing else.
-		# Hunt duel: left click Cleave, right click Slam, Q Fire Beam, E Lava, Space dash.
+		# Hunt duel: left click combo, right click Ground Slam, Q / E / R War Arsenal slots, Space dash.
 		if event.is_action_pressed("attack"):
 			try_slam()
 		elif event.is_action_pressed("boss_dash"):
@@ -1100,10 +1099,6 @@ func cooldown_ratio(id: String) -> float:
 	return spell_cooldowns.get(id, 0.0) / maxf(float(total.get(id, 1.0)), 0.1)
 
 
-func get_heavy_break_ratio() -> float:
-	return spell_cooldowns["heavy"] / SLAM_COOLDOWN
-
-
 func try_ground_slam() -> void:
 	if spell_cooldowns["heavy"] > 0.0 or not _can_attack():
 		return
@@ -1709,11 +1704,21 @@ class _LavaPool extends Node2D:
 		queue_redraw()
 
 	func _draw() -> void:
+		# Layered and see-through (no flat solid disc): dark crust, molten edge band,
+		# a few slow molten blobs, a crisp rim and a faint heat halo outside it.
 		var fade := clampf((life - _t) / 1.0, 0.0, 1.0) * clampf(_t / 0.3, 0.0, 1.0)
-		draw_circle(Vector2.ZERO, radius_px, Color(0.45, 0.06, 0.02, 0.75 * fade))
-		draw_circle(Vector2.ZERO, radius_px * (0.75 + 0.05 * sin(_t * 4.0)), Color(0.95, 0.35, 0.05, 0.6 * fade))
-		draw_circle(Vector2.ZERO, radius_px * 0.4, Color(1.0, 0.7, 0.2, 0.5 * fade))
-		draw_arc(Vector2.ZERO, radius_px, 0, TAU, 40, Color(1, 0.5, 0.1, 0.9 * fade), 2.0)
+		var r := radius_px
+		draw_circle(Vector2.ZERO, r * 1.12, Color(1.0, 0.35, 0.05, 0.07 * fade))
+		draw_circle(Vector2.ZERO, r, Color(0.28, 0.04, 0.02, 0.42 * fade))
+		var band := r * (0.16 + 0.02 * sin(_t * 3.0))
+		draw_arc(Vector2.ZERO, r - band * 0.5, 0, TAU, 48, Color(0.95, 0.32, 0.05, 0.45 * fade), band)
+		for i in 5:
+			var a := float(i) * TAU / 5.0 + _t * 0.35 * (1.0 if i % 2 == 0 else -0.7)
+			var d := r * (0.3 + 0.12 * sin(_t * 0.9 + float(i) * 1.7))
+			var br := r * (0.13 + 0.04 * sin(_t * 2.2 + float(i)))
+			draw_circle(Vector2.from_angle(a) * d, br, Color(1.0, 0.55, 0.12, 0.3 * fade))
+		draw_arc(Vector2.ZERO, r * 0.62, 0, TAU, 40, Color(1.0, 0.6, 0.2, 0.18 * fade), 1.5)
+		draw_arc(Vector2.ZERO, r, 0, TAU, 48, Color(1.0, 0.62, 0.22, 0.85 * fade), 2.0)
 
 
 ## F5: full health and mana, no cooldowns, no lava.
