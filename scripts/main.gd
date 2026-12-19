@@ -134,7 +134,7 @@ func start_round(number: int, skip_planning: bool = false) -> void:
 	units.add_child(hero)
 	hero.global_position = Arena.HERO_DOOR
 	hero.face_towards(Vector3.ZERO, true)
-	hero.setup(round_number, hero_counters)
+	hero.setup(round_number, hero_counters, forced_hero_type)
 	# Elite round: the hero brings ONE companion (priest or archer, taking turns).
 	companion_kind = ""
 	if number % ProgressionList.ELITE_EVERY == 0:
@@ -234,9 +234,19 @@ func _debug_key(key: Key) -> bool:
 		KEY_F7, KEY_0:
 			if is_instance_valid(hero):
 				hero.knock_down(true)
+		KEY_F8, KEY_7:
+			# The next hero type (Knight -> Archer -> Priest), the round starts over.
+			if is_instance_valid(hero) and DuelSettings.enabled():
+				var types: Array = HeroTypes.ORDER
+				forced_hero_type = types[(types.find(hero.hero_type) + 1) % types.size()]
+				reset_round()
 		_:
 			return false
 	return true
+
+
+## Debug key F8: play this hero type ("" = the round's own type).
+var forced_hero_type: String = ""
 
 
 ## F5: the same round starts over at once (fresh hero, full boss health).
@@ -262,6 +272,8 @@ func force_adaptation() -> void:
 		return
 	var moves := ["slash", "break", "dash"]
 	var move: String = boss.action_history.back() if boss.action_history.size() > 0 else moves[_forced_adapt % 3]
+	if not Hero.STANCE_FOR_MOVE.has(move):
+		move = moves[_forced_adapt % 3]
 	if Hero.STANCE_FOR_MOVE.get(move, "") == hero.stance:
 		_forced_adapt += 1
 		move = moves[_forced_adapt % 3]

@@ -73,6 +73,111 @@ extends Resource
 @export var counter_damage: float = 35.0
 @export var counter_windup: float = 0.42
 
+@export_group("Hero types and phases")
+## Which hero comes: "rotate" = Knight in round 1, Archer in round 2, Priest
+## in round 3, Knight again in round 4... Or always the same type.
+## (Debug key F8 or 7 switches to the next type at once.)
+@export_enum("rotate", "knight", "archer", "priest") var hero_type: String = "rotate"
+## Below this much health (0.66 = 66 %) he unlocks his PHASE 2 attacks.
+@export_range(0.1, 1.0) var phase2_at: float = 0.66
+## Below this much health he is ENRAGED: faster combos, but LONGER openings.
+@export_range(0.0, 1.0) var enraged_at: float = 0.33
+## ENRAGED: his warnings fill this much faster (0.8 = 20 % less time)...
+@export_range(0.4, 1.0) var enraged_windup_mult: float = 0.8
+## ...his combos are this many attacks longer...
+@export_range(0, 3) var enraged_extra_combo: int = 1
+## ...and his OPEN window after a combo lasts this much longer.
+@export_range(1.0, 3.0) var enraged_open_mult: float = 1.4
+
+@export_group("He reads your dodges")
+## After this many dashes in the same direction (out of your last 4) he
+## starts to aim where you dodge to. Mix your dodges and he forgets.
+@export_range(2, 4) var read_dodge_after: int = 3
+## How far (meters) towards your favourite side he aims.
+@export var read_dodge_offset: float = 2.8
+
+@export_group("Knight attacks (phase 2)")
+## CHAIN STRIKE: two quick small cones, then a slow HEAVY one. Dash too early
+## and the heavy blow catches you.
+@export var chain_damage: float = 28.0
+@export var chain_heavy_damage: float = 70.0
+@export var chain_range: float = 3.6
+@export var chain_quick_windup: float = 0.38
+@export var chain_heavy_windup: float = 1.0
+## SHIELD CHARGE: a long red stripe, then he runs along it with his shield.
+@export var charge_damage: float = 60.0
+@export var charge_length: float = 12.0
+@export var charge_width: float = 2.0
+@export var charge_windup: float = 0.85
+## SHIELD THROW: a boomerang that flies out and back. While it is out he
+## has NO SHIELD: he can't block!
+@export var throw_damage: float = 35.0
+@export var throw_range: float = 11.0
+@export var throw_windup: float = 0.6
+@export var throw_flight_seconds: float = 1.4
+
+@export_group("Archer attacks")
+## Archers keep this far away from you (meters). Close in!
+@export var archer_keep_distance: float = 8.0
+## PIERCING SHOT: a red line, then an arrow flies along it.
+@export var shot_damage: float = 30.0
+@export var shot_length: float = 17.0
+@export var shot_width: float = 1.3
+@export var shot_windup: float = 0.75
+## TRIPLE SHOT (phase 2): three lines in a fan.
+@export var triple_spread_degrees: float = 24.0
+## DISENGAGE (phase 2): a red circle at his feet, he flips back and it explodes.
+@export var disengage_distance: float = 6.0
+@export var disengage_damage: float = 40.0
+@export var disengage_radius: float = 2.6
+@export var disengage_windup: float = 0.55
+
+@export_group("Priest attacks")
+## Priests stay at this distance.
+@export var priest_keep_distance: float = 5.0
+## LIGHT RAIN (and the archer's ARROW RAIN): several small circles; find the gaps.
+@export var rain_damage: float = 34.0
+@export_range(2, 10) var rain_circles: int = 5
+@export var rain_radius: float = 1.6
+@export var rain_spread: float = 4.5
+@export var rain_windup: float = 1.0
+## HOLY RING: a ring grows out from him. DASH THROUGH IT (the dash makes you safe).
+@export var ring_damage: float = 45.0
+@export var ring_max_radius: float = 11.0
+@export var ring_speed: float = 6.5
+@export var ring_width: float = 0.9
+@export var ring_windup: float = 0.7
+## HEALING SIGIL (phase 2): a golden sigil that heals him until you break it.
+@export var sigil_health: float = 150.0
+## Healing per second, as a part of his max health (0.015 = 1.5 %).
+@export var sigil_heal_per_second: float = 0.015
+@export var sigil_cooldown: float = 14.0
+
+@export_group("Boss attacks you buy (War Table, keys 1 2 3)")
+## FIRE BREATH: a cone of fire. Never blocked (it burns around his shield).
+@export var fire_breath_damage_per_second: float = 70.0
+@export var fire_breath_seconds: float = 1.0
+@export var fire_breath_range: float = 6.5
+@export var fire_breath_arc_degrees: float = 60.0
+@export var fire_breath_cooldown: float = 7.0
+## HORN CHARGE: you rush forward. A hit staggers him (OPEN).
+@export var horn_charge_damage: float = 65.0
+@export var horn_charge_distance: float = 9.0
+@export var horn_charge_windup: float = 0.3
+@export var horn_charge_stagger: float = 1.1
+@export var horn_charge_cooldown: float = 6.0
+## EARTHQUAKE: the ground erupts around you and knocks him DOWN.
+@export var earthquake_damage: float = 50.0
+@export var earthquake_radius: float = 6.0
+@export var earthquake_windup: float = 0.6
+@export var earthquake_cooldown: float = 12.0
+## WING GUST: blows him away and CANCELS his attack (push him into your brute!).
+@export var wing_gust_damage: float = 15.0
+@export var wing_gust_range: float = 7.0
+@export var wing_gust_arc_degrees: float = 90.0
+@export var wing_gust_push: float = 24.0
+@export var wing_gust_cooldown: float = 6.0
+
 @export_group("Fast Slash (left click)")
 @export var slash_damage: float = 30.0
 @export var slash_range: float = 3.6

@@ -42,6 +42,14 @@ func _ready() -> void:
 	hide()
 	start_button.pressed.connect(confirm)
 	reroll_button.pressed.connect(reroll)
+	if DuelSettings.enabled():
+		# The duel has no horde: other words on the table.
+		start_button.text = "Start the duel!"
+		mix_bar.get_parent().visible = false
+		var hint := get_node_or_null("Center/Panel/VBox/Hint") as Label
+		if hint:
+			hint.text = "Buy NEW ATTACKS for your 3 slots (keys 1, 2, 3) - there are 4, so choose your build - or make your moves stronger.\n" + \
+				"Dodge his red warnings, punish him when he is OPEN, mix your moves (3 of the same and he adapts)."
 
 
 ## Opens the War Table for a new round.
@@ -142,10 +150,20 @@ func _process(delta: float) -> void:
 ## Picks random items for the table (rarer ones less often, never maxed-out ones).
 func _roll_offers() -> void:
 	var pool: Array = []
-	for item in WarTableList.ALL:
+	for item in WarTableList.items():
 		if _boss.upgrade_level(item["id"]) < item["max"]:
+			# Duel: no new attacks once your 3 slots are full.
+			if item.has("attack") and _boss.attack_slots.size() >= 3:
+				continue
 			pool.append(item)
 	offers = []
+	# Duel: with free slots, at least two new attacks are always on the table.
+	if DuelSettings.enabled() and _boss.attack_slots.size() < 3:
+		var attacks := pool.filter(func(item): return item.has("attack") and not locked_ids.has(item["id"]))
+		attacks.shuffle()
+		for item in attacks.slice(0, 2):
+			offers.append(item)
+			pool.erase(item)
 	# Locked items come back first.
 	for item in pool.duplicate():
 		if locked_ids.has(item["id"]) and offers.size() < WarTableList.OFFERS:
@@ -208,12 +226,21 @@ func _build_cards() -> void:
 		portrait.figure = item.get("figure", "boss")
 		portrait.picture_size = Vector2i(212, 150)
 		box.add_child(portrait)
+		if item.has("attack"):
+			var new_attack := Label.new()
+			new_attack.text = "NEW ATTACK"
+			new_attack.add_theme_font_size_override("font_size", 13)
+			new_attack.add_theme_color_override("font_color", BossAttacks.INFO[item["attack"]]["color"])
+			new_attack.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			box.add_child(new_attack)
 		var title := Label.new()
 		title.text = item["title"]
 		title.theme_type_variation = &"Header"
 		title.add_theme_font_size_override("font_size", 23)
 		var figure: String = item.get("figure", "")
 		title.add_theme_color_override("font_color", MinionData.INFO[figure]["color"] if MinionData.INFO.has(figure) else Color(1, 0.88, 0.7))
+		if item.has("attack"):
+			title.add_theme_color_override("font_color", BossAttacks.INFO[item["attack"]]["color"])
 		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		box.add_child(title)
 		var text := Label.new()
@@ -284,6 +311,18 @@ func _refresh() -> void:
 func _refresh_mix() -> void:
 	for child in mix_bar.get_children():
 		child.queue_free()
+	if DuelSettings.enabled():
+		# Duel: no horde mix. Show your 3 attack slots instead.
+		mix_bar.visible = false
+		var slots: Array[String] = []
+		for i in 3:
+			if i < _boss.attack_slots.size():
+				var info: Dictionary = BossAttacks.INFO[_boss.attack_slots[i]]
+				slots.append("[color=#%s]%d  %s[/color]" % [info["color"].to_html(false), i + 1, info["title"]])
+			else:
+				slots.append("[color=#777777]%d  empty[/color]" % (i + 1))
+		mix_info.text = "[center][color=#c9a46a]YOUR ATTACK SLOTS (keys 1 2 3):[/color]     %s[/center]" % "     ".join(slots)
+		return
 	var weights := {}
 	var total := 0.0
 	for troop_type in MinionData.ORDER:
@@ -312,6 +351,17 @@ func _refresh_mix() -> void:
 
 
 func _hero_text(hero: Hero) -> String:
+	if DuelSettings.enabled():
+		var info: Dictionary = HeroTypes.INFO[hero.hero_type]
+		var duel := DuelSettings.current()
+		var t := "[center][font_size=26][color=#%s][b]%s[/b][/color][/font_size]\n" % [info["color"].to_html(false), String(info["title"]).to_upper()]
+		t += "[color=#dddddd]%s[/color]\n" % info["text"]
+		t += "[color=#ff7766]Health  [b]%d[/b][/color][/center]\n" % hero.max_health
+		t += "[color=#ffcc66]Your chance:[/color] %s\n" % info["hint"]
+		t += "[color=#bbbbbb]Below %d%% health he gets new attacks. Below %d%% he is [color=#ff5544]ENRAGED[/color]: faster, but longer openings.[/color]\n" % [
+			roundi(duel.phase2_at * 100), roundi(duel.enraged_at * 100)]
+		t += "[color=#bbbbbb]Dash the same way 3 times and he aims there.[/color]"
+		return t
 	var text := "[center][color=#ff7766]Health  [b]%d[/b][/color]     [color=#ffcc77]Damage  [b]%.0f[/b][/color]\n" % [hero.max_health, hero.damage]
 	text += "[color=#aaccff]Dodge  [b]%d%%[/b][/color][/center]\n" % roundi(hero.dodge_chance * 100)
 	if hero.is_champion:

@@ -40,6 +40,12 @@ extends Unit
 ## After a combo he is OPEN: full damage. Outside that he BLOCKS hits from
 ## the front and counters; hits from BEHIND always land. A brute that hits
 ## him knocks him DOWN and opens him up too.
+##
+## DUEL v3: three HERO TYPES (hero_types.gd): the Knight, the Archer and the
+## Priest, each with his own patterns (the extra ones are in hero_moves.gd).
+## Below 66 % health he unlocks PHASE 2 attacks; below 33 % he is ENRAGED
+## (faster combos, but longer openings). He also READS YOUR DODGES: dash the
+## same way 3 times and he aims there.
 
 @export_group("Base stats (round 1)")
 ## The hero is VERY strong: the horde wears him down over about a minute,
@@ -197,6 +203,39 @@ var last_punish_time: float = -10.0
 var last_brute_open_time: float = -10.0
 const LEAP_TIME := 0.3
 
+# ---- Duel v3: hero types, phases, reading your dodges.
+## Sent when his type, phase or dodge reading changes (the HUD listens).
+signal duel_info_changed
+## "knight", "archer" or "priest" (hero_types.gd).
+var hero_type: String = "knight"
+## 1 = fresh, 2 = below 66 % (new attacks), 3 = ENRAGED (below 33 %).
+var duel_phase: int = 1
+## The direction he learned you dodge to: "left", "right", "up", "down" or "".
+var read_dodge: String = ""
+## True while his thrown shield is in the air: he can't block.
+var shield_out: bool = false
+## True while a ranged hit (arrow, light) lands: your dash only dodges it.
+var hit_is_ranged: bool = false
+var _chain_step: int = 0
+var _shot_dirs: Array[Vector3] = []
+var _dash_speed: float = 0.0
+var _dash_damage: float = -1.0
+var _dash_width: float = 1.6
+var _dash_pattern: bool = false
+var _leap_kind: String = "leap"
+var _sigil: Node = null
+var _sigil_cooldown_left: float = 6.0
+var _last_pattern: String = ""
+var _reposition_left: float = 0.0
+var _named_attacks: Dictionary = {}
+var _dodge_history: Array[String] = []
+var _type_glow: ShaderMaterial
+var _open_ring: MeshInstance3D
+var _trail_last: Vector3 = Vector3.ZERO
+var _ember_time: float = 0.0
+## Where your dodges point, on screen (the camera looks north = -Z).
+const DODGE_DIRS := {"left": Vector3(-1, 0, 0), "right": Vector3(1, 0, 0), "up": Vector3(0, 0, -1), "down": Vector3(0, 0, 1)}
+
 const STANCE_FOR_MOVE := {"slash": "guard", "break": "evasive", "dash": "patient"}
 const STANCE_LOOK := {
 	"guard": {"text": "GUARD STANCE", "color": Color(0.55, 0.8, 1.0),
@@ -246,8 +285,12 @@ func _ready() -> void:
 
 
 ## Called by the game manager right after spawning the hero.
-func setup(round_num: int, learned_counters: Dictionary) -> void:
+## type_override = play this hero type instead of the round's (debug key F8).
+func setup(round_num: int, learned_counters: Dictionary, type_override: String = "") -> void:
 	round_number = round_num
+	if DuelSettings.enabled():
+		hero_type = type_override if HeroTypes.INFO.has(type_override) else HeroTypes.for_round(round_num)
+		_apply_hero_type()
 	max_health = base_health + health_per_round * (round_num - 1)
 	damage = base_damage + damage_per_round * (round_num - 1)
 	# The Hero's Oath (harder runs, chosen in the main menu).
@@ -269,7 +312,7 @@ func setup(round_num: int, learned_counters: Dictionary) -> void:
 		glow.position.y = 1.6
 		add_child(glow)
 	if DuelSettings.enabled():
-		max_health *= DuelSettings.current().hero_health_mult
+		max_health *= DuelSettings.current().hero_health_mult * float(HeroTypes.INFO[hero_type]["health"])
 	health = max_health
 	dodge_chance = minf(0.3 + 0.04 * (round_num - 1), 0.6)
 	counters = learned_counters.duplicate()
@@ -307,6 +350,10 @@ func _physics_process(delta: float) -> void:
 	_pattern_gap_left = maxf(_pattern_gap_left - delta, 0.0)
 	_counter_cooldown_left = maxf(_counter_cooldown_left - delta, 0.0)
 	_brute_cooldown_left = maxf(_brute_cooldown_left - delta, 0.0)
+	_sigil_cooldown_left = maxf(_sigil_cooldown_left - delta, 0.0)
+	_reposition_left = maxf(_reposition_left - delta, 0.0)
+	if DuelSettings.enabled():
+		_update_duel_looks(delta)
 	_update_state(delta)
 	_try_potion()
 
@@ -355,6 +402,7 @@ func _physics_process(delta: float) -> void:
 		global_position = _leap_from.lerp(_leap_to, t)
 		if model:
 			model.position.y = sin(t * PI) * 1.6
+		_trail(Color(HeroTypes.INFO[hero_type]["color"], 0.6), 0.5)
 		if _leap_left <= 0.0:
 			if model:
 				model.position.y = 0.0
@@ -390,13 +438,19 @@ func _physics_process(delta: float) -> void:
 	# Lunging: a fast dash along the strip.
 	if _dash_left > 0.0:
 		_dash_left -= delta
-		velocity = _windup_dir * lunge_distance / LUNGE_DASH_TIME
+		velocity = _windup_dir * _dash_speed
 		move_and_slide()
 		global_position = Arena.clamp_position(global_position, body_radius)
+		_trail(Color(HeroTypes.INFO[hero_type]["color"], 0.7), _dash_width * 0.6)
 		_check_lunge_hit()
-		if _dash_left <= 0.0 and _open_after_dash:
-			_open_after_dash = false
-			_open()
+		if _dash_left <= 0.0:
+			Effects.spawn_puff(get_parent(), global_position, Color(0.5, 0.45, 0.4, 0.5), 8, 0.9)
+			if _open_after_dash:
+				_open_after_dash = false
+				_open()
+			if _dash_pattern:
+				_dash_pattern = false
+				_pattern_done()
 		return
 
 	# Exhausted: he staggers slowly out of the crowd, no attacks.
@@ -560,6 +614,12 @@ func knock_down(force: bool = false) -> void:
 	_down_cooldown_left = down_cooldown
 	_windup_left = 0.0
 	_dash_left = 0.0
+	_dash_pattern = false
+	_leap_left = 0.0
+	_combo_left = 0
+	_chain_step = 0
+	if model:
+		model.position.y = 0.0
 	set_state("down", down_seconds)
 
 
@@ -632,9 +692,15 @@ func _modify_incoming_damage(amount: float, source: String, is_poison: bool) -> 
 			mult *= duel.open_damage_mult
 			last_punish_time = _time
 			combo_text("PUNISHED!", Color(1.0, 0.85, 0.3))
+			Effects.spawn_impact(get_parent(), global_position + Vector3(0, 1.2, 0), Color(1.0, 0.85, 0.35), 1.2)
+		elif boss_d and boss_d.current_move in BossAttacks.UNBLOCKABLE:
+			pass  # Fire, quakes and horns go around his shield.
+		elif shield_out:
+			combo_text("NO SHIELD!", Color(1.0, 0.85, 0.3))
 		elif boss_d and _is_in_front(boss_d.global_position):
 			mult *= duel.blocked_damage
 			combo_text("BLOCKED", Color(0.75, 0.8, 0.9))
+			Effects.spawn_block_flash(get_parent(), global_position + _dir_to(boss_d) * 0.5 + Vector3(0, 1.2, 0))
 			if _counter_cooldown_left <= 0.0 and _windup_left <= 0.0 and _leap_left <= 0.0:
 				_counter_cooldown_left = duel.counter_cooldown
 				_counter_ready = true
@@ -785,24 +851,30 @@ func _fight_boss(boss: Boss, speed_mult: float) -> Vector3:
 func _start_windup(kind: String, dir: Vector3) -> void:
 	_windup_kind = kind
 	_windup_dir = dir
+	_trail_last = Vector3.ZERO
 	var duel := DuelSettings.current()
 	var red := Color(1.0, 0.15, 0.08)
+	if DuelSettings.enabled():
+		_announce_attack(kind)
+	# The newer attacks (chain strike, shots, rings...) live in hero_moves.gd.
+	if HeroMoves.start(self, kind, dir):
+		if kind != "chain_strike":
+			Effects.flash_model(model, Color(1.0, 0.85, 0.4, 0.45), _windup_left)
+		return
 	if kind == "sweep":
-		_windup_left = duel.sweep_windup
+		_windup_left = HeroMoves.wt(self, duel.sweep_windup)
 		Effects.spawn_telegraph_cone(get_parent(), global_position, atan2(dir.x, dir.z), duel.sweep_range, duel.sweep_arc_degrees, _windup_left, red)
 		play_attack_animation(_windup_left)
 	elif kind == "spin_pattern":
-		_windup_left = duel.spin_windup
+		_windup_left = HeroMoves.wt(self, duel.spin_windup)
 		Effects.spawn_telegraph_circle(get_parent(), global_position, duel.spin_radius, _windup_left, red)
 	elif kind == "counter":
 		_windup_left = duel.counter_windup
 		Effects.spawn_telegraph_cone(get_parent(), global_position, atan2(dir.x, dir.z), 3.0, 110.0, _windup_left, Color(1.0, 0.45, 0.15))
 		play_attack_animation(_windup_left)
 	elif kind == "leap":
-		_windup_left = duel.leap_windup
-		var boss := _get_boss()
-		var goal := boss.global_position + boss.velocity * 0.25 if boss else global_position + dir * 4.0
-		goal.y = 0.0
+		_windup_left = HeroMoves.wt(self, duel.leap_windup)
+		var goal := aim_point()
 		var hop := goal - global_position
 		hop.y = 0.0
 		if hop.length() > duel.leap_max_distance:
@@ -840,6 +912,8 @@ func _start_windup(kind: String, dir: Vector3) -> void:
 
 
 func _release_windup() -> void:
+	if HeroMoves.release(self, _windup_kind):
+		return
 	if _windup_kind in ["sweep", "spin_pattern", "counter"]:
 		_release_pattern()
 		return
@@ -847,6 +921,7 @@ func _release_windup() -> void:
 		_leap_from = global_position
 		_leap_to = _windup_center
 		_leap_left = LEAP_TIME
+		_leap_kind = "leap"
 		if model:
 			model.scale = Vector3.ONE * base_model_scale
 		Effects.spawn_puff(get_parent(), global_position, Color(0.5, 0.45, 0.4, 0.5), 10, 1.0)
@@ -856,6 +931,10 @@ func _release_windup() -> void:
 		return
 	if _windup_kind == "lunge":
 		_dash_left = LUNGE_DASH_TIME
+		_dash_speed = lunge_distance / LUNGE_DASH_TIME
+		_dash_damage = -1.0
+		_dash_width = lunge_width
+		_dash_pattern = false
 		_dash_hit = false
 		play_attack_animation(0.05)
 		Effects.spawn_puff(get_parent(), global_position, Color(0.5, 0.45, 0.4, 0.5), 8, 0.8)
@@ -884,12 +963,17 @@ func _check_lunge_hit() -> void:
 	if _dash_hit:
 		return
 	var boss := _get_boss()
-	if boss and boss.is_targetable() and edge_distance_to(boss) < lunge_width * 0.5:
+	if boss and boss.is_targetable() and edge_distance_to(boss) < _dash_width * 0.5:
 		_dash_hit = true
 		_dash_left = 0.0
-		boss.take_damage(_sword_damage_against(boss) * lunge_damage_mult, "hero")
-		Effects.spawn_sparks(get_parent(), boss.global_position + Vector3(0, 1.5, 0), Color(1.0, 0.85, 0.5), 24, 7.0, 0.14)
-		Effects.hit_stop(get_tree(), 0.08)
+		var amount := _dash_damage if _dash_damage >= 0.0 else _sword_damage_against(boss) * lunge_damage_mult
+		var before := boss.health
+		boss.take_damage(amount, "hero")
+		if boss.health < before:
+			boss.apply_knockback(_windup_dir * 9.0)
+			Effects.spawn_impact(get_parent(), boss.global_position + Vector3(0, 1.5, 0), Color(1.0, 0.85, 0.5), 1.4)
+			Effects.hit_stop(get_tree(), 0.08)
+			Effects.add_trauma(get_viewport(), 0.3)
 
 
 ## Every enemy (demons and the boss) inside a circle.
@@ -1101,11 +1185,12 @@ func is_open() -> bool:
 
 
 ## The duel fight: combos of red-warned patterns, then a window where he is
-## OPEN. Returns how he wants to move.
+## OPEN, then he walks to the distance his type likes. Returns how he moves.
 func _duel_fight(boss: Boss, speed_mult: float) -> Vector3:
 	var duel := DuelSettings.current()
 	var dir := _dir_to(boss)
 	var dist := edge_distance_to(boss)
+	_update_phase()
 	if _duel_open_left > 0.0:
 		# Out of breath: he stands there (hit him!).
 		return Vector3.ZERO
@@ -1119,20 +1204,202 @@ func _duel_fight(boss: Boss, speed_mult: float) -> Vector3:
 			_start_windup("overhead", dir)
 			return Vector3.ZERO
 	if _pattern_gap_left > 0.0:
-		return dir * move_speed * 0.35 * speed_mult
-	var pattern := ""
-	if dist < 1.6:
-		pattern = "spin_pattern" if randf() < 0.55 else "sweep"
-	elif dist < duel.sweep_range - 0.8:
-		pattern = "sweep" if randf() < 0.75 else "spin_pattern"
-	elif dist < duel.leap_max_distance:
-		pattern = "leap"
+		return dir * move_speed * 0.35 * speed_mult if HeroTypes.keep_distance(hero_type) <= 0.0 else Vector3.ZERO
+	# After an opening he first walks to the distance his type likes.
+	var keep := HeroTypes.keep_distance(hero_type)
+	if _combo_left <= 0 and _reposition_left > 0.0:
+		var move := _keep_distance_move(dir, dist, keep)
+		if move != Vector3.ZERO:
+			return move * move_speed * speed_mult
+	var pattern := _pick_pattern(dist)
 	if pattern == "":
-		return dir * move_speed * speed_mult
+		var walk := _keep_distance_move(dir, dist, keep)
+		return (walk if walk != Vector3.ZERO else dir) * move_speed * speed_mult
 	if _combo_left <= 0:
 		_combo_left = randi_range(duel.combo_min, maxi(duel.combo_max, duel.combo_min))
-	_start_windup(pattern, dir)
+		if duel_phase >= 3:
+			_combo_left += duel.enraged_extra_combo
+	_last_pattern = pattern
+	# Lines and charges aim where you are going (and where you like to dodge).
+	var aim := aim_point() - global_position
+	aim.y = 0.0
+	var aim_dir := aim.normalized() if aim.length() > 0.1 else dir
+	_start_windup(pattern, aim_dir if pattern in ["shield_charge", "shield_throw", "piercing_shot", "triple_shot"] else dir)
 	return Vector3.ZERO
+
+
+## Which way to walk to get to "keep" meters from you (zero = already there).
+## keep 0 = the knight: he just comes at you.
+func _keep_distance_move(dir: Vector3, dist: float, keep: float) -> Vector3:
+	if keep <= 0.0:
+		return dir if dist > 2.0 else Vector3.ZERO
+	if dist < keep - 1.5:
+		# Back off, a little sideways so he doesn't run straight into a wall.
+		var side := Vector3(-dir.z, 0.0, dir.x) * (1.0 if sin(_time * 0.6) > 0.0 else -1.0)
+		var away := (-dir + side * 0.5).normalized()
+		var edge := absf(global_position.x) > Arena.ARENA_HALF_SIZE.x - 3.0 or absf(global_position.z) > Arena.ARENA_HALF_SIZE.y - 3.0
+		return side if edge else away
+	if dist > keep + 1.5:
+		return dir
+	return Vector3.ZERO
+
+
+## Picks his next attack: only attacks of his type and phase, only ones that
+## make sense at this distance, and not the same one twice in a row.
+func _pick_pattern(dist: float) -> String:
+	var info: Dictionary = HeroTypes.INFO[hero_type]
+	var options: Array = (info["phase1"] as Array).duplicate()
+	if duel_phase >= 2:
+		options.append_array(info["phase2"])
+	var valid: Array = []
+	var weights: Array = []
+	for kind in options:
+		var reach: Array = HeroTypes.ATTACK_RANGE.get(kind, [0.0, 99.0])
+		if dist < reach[0] or dist > reach[1]:
+			continue
+		if kind == "heal_sigil" and (is_instance_valid(_sigil) or _sigil_cooldown_left > 0.0 or health > max_health * 0.85):
+			continue
+		var weight := 1.0
+		if kind == _last_pattern:
+			weight = 0.15
+		if duel_phase >= 2 and (info["phase2"] as Array).has(kind):
+			weight *= 1.5  # Show off the new attacks.
+		if kind == "heal_sigil":
+			weight = 3.0
+		valid.append(kind)
+		weights.append(weight)
+	if valid.is_empty():
+		return ""
+	var total := 0.0
+	for w in weights:
+		total += w
+	var roll := randf() * total
+	for i in valid.size():
+		roll -= weights[i]
+		if roll <= 0.0:
+			return valid[i]
+	return valid.back()
+
+
+## Where his aimed attacks go: where you will be in a moment, moved towards
+## the side you like to dodge to (once he has read you).
+func aim_point() -> Vector3:
+	var boss := _get_boss()
+	if boss == null:
+		return global_position
+	var point := boss.global_position + boss.velocity * 0.25
+	if read_dodge != "":
+		point += DODGE_DIRS[read_dodge] * DuelSettings.current().read_dodge_offset
+	point.y = 0.0
+	return Arena.clamp_position(point, 1.0)
+
+
+## Shows the name of an attack above his head the first time he uses it.
+func _announce_attack(kind: String) -> void:
+	if _named_attacks.has(kind) or not HeroTypes.ATTACK_NAMES.has(kind):
+		return
+	_named_attacks[kind] = true
+	Effects.spawn_text(get_parent(), global_position + Vector3(0, 3.3, 0), HeroTypes.ATTACK_NAMES[kind], Color(1.0, 0.5, 0.4), 46)
+
+
+## PHASE 2 below 66 % health (new attacks), ENRAGED below 33 %.
+func _update_phase() -> void:
+	var duel := DuelSettings.current()
+	var ratio := health / maxf(max_health, 1.0)
+	var phase := 1
+	if ratio <= duel.enraged_at:
+		phase = 3
+	elif ratio <= duel.phase2_at:
+		phase = 2
+	if phase <= duel_phase:
+		return
+	duel_phase = phase
+	var parent := get_parent()
+	if phase == 2:
+		Effects.spawn_text(parent, global_position + Vector3(0, 4.2, 0), "PHASE 2: NEW ATTACKS!", Color(1.0, 0.7, 0.35), 64)
+		Effects.spawn_shockwave(parent, global_position, 5.0, Color(1.0, 0.7, 0.35, 0.9), 0.5)
+		Effects.spawn_light_flash(parent, global_position + Vector3(0, 1.5, 0), Color(1.0, 0.7, 0.35), 5.0, 8.0, 0.5)
+	else:
+		Effects.spawn_text(parent, global_position + Vector3(0, 4.2, 0), "ENRAGED!", Color(1.0, 0.2, 0.15), 76)
+		Effects.spawn_shockwave(parent, global_position, 6.0, Color(1.0, 0.15, 0.1, 0.95), 0.6)
+		Effects.spawn_sparks(parent, global_position + Vector3(0, 1.2, 0), Color(1.0, 0.3, 0.15), 40, 7.0, 0.12)
+		Effects.spawn_light_flash(parent, global_position + Vector3(0, 1.5, 0), Color(1.0, 0.2, 0.1), 7.0, 9.0, 0.7)
+		Effects.add_trauma(get_viewport(), 0.4)
+		if _type_glow:
+			_type_glow.set_shader_parameter("rim_color", Color(1.0, 0.2, 0.1))
+			_type_glow.set_shader_parameter("strength", 1.6)
+	duel_info_changed.emit()
+
+
+## His type: the model (if you made one), a colour glow and props.
+func _apply_hero_type() -> void:
+	var custom := HeroTypes.custom_model(hero_type)
+	if custom:
+		var old := model
+		custom.name = "Model"
+		add_child(custom)
+		model = custom
+		if old:
+			remove_child(old)
+			old.queue_free()
+	_type_glow = Effects.apply_rim_glow(model, HeroTypes.INFO[hero_type]["color"], 0.85)
+	HeroMoves.add_props(self)
+	# A golden ring at his feet while he is OPEN.
+	_open_ring = MeshInstance3D.new()
+	var torus := TorusMesh.new()
+	torus.inner_radius = 0.95
+	torus.outer_radius = 1.15
+	torus.rings = 40
+	_open_ring.mesh = torus
+	_open_ring.material_override = Effects.glow_material(Color(1.0, 0.85, 0.3, 0.8))
+	_open_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_open_ring.scale = Vector3(1, 0.05, 1)
+	_open_ring.position.y = 0.06
+	_open_ring.visible = false
+	add_child(_open_ring)
+
+
+## The golden OPEN ring under him, and embers while he is ENRAGED.
+func _update_duel_looks(delta: float) -> void:
+	if _open_ring:
+		var open := is_open()
+		_open_ring.visible = open
+		if open:
+			var pulse := 1.0 + 0.12 * sin(_time * 14.0)
+			_open_ring.scale = Vector3(pulse, 0.05, pulse)
+	if duel_phase >= 3:
+		_ember_time -= delta
+		if _ember_time <= 0.0:
+			_ember_time = 0.12
+			Effects.spawn_sparks(get_parent(), global_position + Vector3(randf_range(-0.4, 0.4), randf_range(0.5, 1.8), randf_range(-0.4, 0.4)),
+				Color(1.0, 0.3, 0.1), 2, 1.5, 0.08)
+
+
+## A glowing trail behind him while he leaps or charges.
+func _trail(color: Color, width: float) -> void:
+	var here := global_position + Vector3(0, 0.9 + (model.position.y if model else 0.0), 0)
+	if _trail_last != Vector3.ZERO and here.distance_to(_trail_last) < 3.0:
+		Effects.spawn_streak(get_parent(), _trail_last, here, color, width, 0.3)
+	_trail_last = here
+
+
+## The boss's Wing Gust: his attack is cancelled and he stumbles.
+func interrupt() -> void:
+	if is_dead:
+		return
+	var was_busy := _windup_left > 0.0 or _leap_left > 0.0 or _dash_left > 0.0
+	_windup_left = 0.0
+	_dash_left = 0.0
+	_dash_pattern = false
+	_leap_left = 0.0
+	_combo_left = 0
+	_chain_step = 0
+	if model:
+		model.position.y = 0.0
+		model.scale = Vector3.ONE * base_model_scale
+	stagger(0.6)
+	if was_busy:
+		Effects.spawn_text(get_parent(), global_position + Vector3(0, 3.4, 0), "INTERRUPTED!", Color(0.6, 0.9, 1.0), 60)
 
 
 ## One pattern of the combo is over: a short gap, or the OPEN window.
@@ -1142,9 +1409,11 @@ func _pattern_done() -> void:
 	if _combo_left > 0:
 		_pattern_gap_left = duel.pattern_gap
 		return
-	_duel_open_left = duel.open_window
+	_duel_open_left = duel.open_window * (duel.enraged_open_mult if duel_phase >= 3 else 1.0)
+	_reposition_left = _duel_open_left + randf_range(0.6, 1.2)
 	Effects.spawn_text(get_parent(), global_position + Vector3(0, 2.8, 0), "OPEN!", Color(1.0, 0.95, 0.4), 62)
-	Effects.flash_model(model, Color(1.0, 0.9, 0.4, 0.5), 0.2)
+	Effects.flash_model(model, Color(1.0, 1.0, 1.0, 0.85), 0.15)
+	Effects.spawn_open_burst(get_parent(), global_position)
 
 
 ## Sweep (arc in front), spin (circle around him) or his quick counter.
@@ -1184,12 +1453,21 @@ func _release_pattern() -> void:
 	if hit_boss:
 		Effects.hit_stop(get_tree(), 0.07)
 		Effects.shake_camera(get_viewport(), 0.2, 0.15)
+		var boss_hit := _get_boss()
+		if boss_hit:
+			Effects.spawn_impact(get_parent(), boss_hit.global_position + Vector3(0, 1.6, 0), Color(1.0, 0.75, 0.4), 1.0)
 	if kind != "counter":
 		_pattern_done()
 
 
 func _land_leap() -> void:
 	var duel := DuelSettings.current()
+	if _leap_kind == "disengage":
+		# The archer's back flip: no hit, just a soft landing.
+		_leap_kind = "leap"
+		Effects.spawn_puff(get_parent(), global_position, Color(0.45, 0.38, 0.36, 0.5), 10, 1.0)
+		_pattern_done()
+		return
 	var hit_boss := false
 	for unit in _units_in_circle(global_position, duel.leap_radius):
 		unit.take_damage(duel.leap_damage * damage / maxf(base_damage, 1.0), "hero")
@@ -1202,6 +1480,8 @@ func _land_leap() -> void:
 	Effects.spawn_puff(get_parent(), global_position, Color(0.45, 0.38, 0.36, 0.6), 14, 1.4)
 	Effects.spawn_ground_cracks(get_parent(), global_position, duel.leap_radius * 0.8, 7)
 	Effects.add_trauma(get_viewport(), 0.35 if hit_boss else 0.2)
+	Effects.spawn_light_flash(get_parent(), global_position + Vector3(0, 0.8, 0), Color(1.0, 0.75, 0.4), 4.0, 6.0, 0.3)
+	Effects.spawn_debris(get_parent(), global_position, 10, 6.0)
 	if hit_boss:
 		Effects.hit_stop(get_tree(), 0.08)
 	_pattern_done()
@@ -1215,6 +1495,7 @@ func brute_hit() -> void:
 	_brute_cooldown_left = 4.0
 	_windup_left = 0.0
 	_dash_left = 0.0
+	_dash_pattern = false
 	_leap_left = 0.0
 	if model:
 		model.position.y = 0.0
@@ -1238,9 +1519,46 @@ func _on_boss_action_used(move: String) -> void:
 		_same_count = 1
 	if stance == "patient" and move == "dash":
 		_overhead_ready = true
+	if move == "dash":
+		_read_dodge()
 	if _same_count >= DuelSettings.current().adapt_after:
 		_same_count = 0
 		adapt_to(move)
+
+
+## Your dash: which way on screen? Three the same way (of your last 4) and he
+## aims his attacks there. Mix it up and he forgets.
+func _read_dodge() -> void:
+	var boss := _get_boss()
+	if boss == null:
+		return
+	var d: Vector3 = boss._dash_dir
+	var side := ""
+	if absf(d.x) >= absf(d.z):
+		side = "left" if d.x < 0.0 else "right"
+	else:
+		side = "up" if d.z < 0.0 else "down"
+	_dodge_history.append(side)
+	while _dodge_history.size() > 4:
+		_dodge_history.pop_front()
+	var best := ""
+	var best_count := 0
+	for s in DODGE_DIRS:
+		var c := _dodge_history.count(s)
+		if c > best_count:
+			best = s
+			best_count = c
+	var need := DuelSettings.current().read_dodge_after
+	var new_read := best if best_count >= need else ""
+	if new_read == read_dodge:
+		return
+	read_dodge = new_read
+	if read_dodge != "":
+		Effects.spawn_text(get_parent(), global_position + Vector3(0, 4.0, 0), "HE READS YOUR DODGE: " + read_dodge.to_upper(),
+			Color(1.0, 0.55, 0.9), 56)
+	else:
+		Effects.spawn_text(get_parent(), global_position + Vector3(0, 3.6, 0), "he lost your rhythm", Color(0.8, 0.8, 0.8), 40)
+	duel_info_changed.emit()
 
 
 ## He changes how he fights against "move" (also debug key F6).
@@ -1294,6 +1612,8 @@ func can_be_parried() -> bool:
 func parried(stun_time: float) -> void:
 	_leap_left = 0.0
 	_combo_left = 0
+	_chain_step = 0
+	_dash_pattern = false
 	if model:
 		model.position.y = 0.0
 	_windup_left = 0.0

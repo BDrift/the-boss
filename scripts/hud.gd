@@ -63,6 +63,9 @@ var _duel_bar: Control
 var _move_slots: Array[Label] = []
 var _move_slot_panels: Array[PanelContainer] = []
 var _move_bars: Dictionary = {}
+# Duel: the 3 bought attack slots (keys 1 2 3).
+var _slot_names: Array[Label] = []
+var _slot_bars: Array[ProgressBar] = []
 var _stance_label: Label
 var _stance_hint: Label
 
@@ -612,11 +615,42 @@ func _build_duel_bar() -> void:
 		row.add_child(box)
 		_move_bars[move] = bar
 
+	# The 3 attack slots you fill at the War Table.
+	var gap3 := Control.new()
+	gap3.custom_minimum_size = Vector2(10, 0)
+	row.add_child(gap3)
+	var line2 := ColorRect.new()
+	line2.color = Color(UiStyle.BRONZE, 0.4)
+	line2.custom_minimum_size = Vector2(1, 0)
+	row.add_child(line2)
+	for i in 3:
+		var box := VBoxContainer.new()
+		box.custom_minimum_size = Vector2(96, 0)
+		box.add_theme_constant_override("separation", 3)
+		box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var key := UiStyle.label(str(i + 1), 11, UiStyle.MUTED, UiStyle.title_font(700, 3))
+		key.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		box.add_child(key)
+		var name_label := UiStyle.label("EMPTY", 14, UiStyle.MUTED.darkened(0.3), UiStyle.title_font(800, 1))
+		name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		box.add_child(name_label)
+		var bar := ProgressBar.new()
+		bar.custom_minimum_size = Vector2(0, 5)
+		bar.max_value = 1.0
+		bar.show_percentage = false
+		var bg := StyleBoxFlat.new()
+		bg.bg_color = Color(0.1, 0.07, 0.07)
+		bar.add_theme_stylebox_override("background", bg)
+		box.add_child(bar)
+		row.add_child(box)
+		_slot_names.append(name_label)
+		_slot_bars.append(bar)
+
 	# Debug keys, small in the corner.
-	var debug := UiStyle.label("F5 reset   F6 adapt   F7 down   (or 8 / 9 / 0)", 12, UiStyle.MUTED.darkened(0.3))
+	var debug := UiStyle.label("F5 reset   F6 adapt   F7 down   F8 next hero   (or 8 / 9 / 0 / 7)", 12, UiStyle.MUTED.darkened(0.3))
 	add_child(debug)
 	debug.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
-	debug.offset_left = -420
+	debug.offset_left = -560
 	debug.offset_right = -18
 	debug.offset_top = -30
 	debug.offset_bottom = -10
@@ -631,6 +665,32 @@ func _update_duel_bar() -> void:
 		var bar: ProgressBar = _move_bars[move]
 		bar.value = 1.0 - _boss.get_move_cooldown_ratio(move)
 		bar.modulate = Color.WHITE if bar.value >= 1.0 else Color(1, 1, 1, 0.5)
+	for i in _slot_names.size():
+		var label := _slot_names[i]
+		var bar := _slot_bars[i]
+		if i < _boss.attack_slots.size():
+			var attack: String = _boss.attack_slots[i]
+			var info: Dictionary = BossAttacks.INFO[attack]
+			if label.text != info["short"]:
+				label.text = info["short"]
+				label.add_theme_color_override("font_color", info["color"])
+				var fill := StyleBoxFlat.new()
+				fill.bg_color = info["color"]
+				bar.add_theme_stylebox_override("fill", fill)
+			bar.value = 1.0 - _boss.get_attack_cooldown_ratio(attack)
+			bar.modulate = Color.WHITE if bar.value >= 1.0 else Color(1, 1, 1, 0.5)
+		else:
+			label.text = "EMPTY"
+			bar.value = 0.0
+	# The hero's type and phase under his health bar.
+	if is_instance_valid(_hero):
+		var info: Dictionary = HeroTypes.INFO[_hero.hero_type]
+		var phase_text: String = ["", "PHASE 1", "PHASE 2", "ENRAGED"][_hero.duel_phase]
+		var text := "%s   -   %s" % [String(info["title"]).to_upper(), phase_text]
+		if _hero.read_dodge != "":
+			text += "   -   READS YOUR DODGE: " + _hero.read_dodge.to_upper()
+		hero_gear_label.text = text
+		hero_gear_label.modulate = Color(1.0, 0.45, 0.4) if _hero.duel_phase >= 3 else Color(info["color"].lightened(0.3), 1.0)
 
 
 ## The last 3 moves, oldest on the left. 3 of the same = he is about to adapt.
@@ -646,7 +706,11 @@ func _update_move_slots() -> void:
 		style.set_corner_radius_all(3)
 		style.set_border_width_all(1)
 		if i < history.size():
-			var look: Dictionary = MOVE_LOOK[history[i]]
+			var look: Dictionary = MOVE_LOOK.get(history[i], {})
+			if look.is_empty():
+				# A bought attack (fire breath, horn charge...).
+				var info: Dictionary = BossAttacks.INFO[history[i]]
+				look = {"name": info["short"], "color": info["color"]}
 			label.text = look["name"]
 			label.add_theme_color_override("font_color", look["color"])
 			style.bg_color = Color(look["color"], 0.12)

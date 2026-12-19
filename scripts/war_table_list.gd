@@ -56,9 +56,34 @@ const ALL := [
 ]
 
 ## ------------------------------------------------------------------
+## THE DUEL (duel_test_mode ON): the War Table sells these instead.
+## "attack" = a new boss attack for your 3 attack slots (keys 1 2 3, see
+## boss_attacks.gd). 4 attacks, 3 slots: you choose your build.
+const DUEL := [
+	{"id": "wt_fire_breath", "title": "Fire Breath", "text": "NEW ATTACK: a cone of fire that burns around his shield.", "rarity": "rare", "stat": "attack_fire_breath", "value": 1, "price": 80, "max": 1, "attack": "fire_breath"},
+	{"id": "wt_horn_charge", "title": "Horn Charge", "text": "NEW ATTACK: rush on your horns. A hit staggers him (OPEN).", "rarity": "rare", "stat": "attack_horn_charge", "value": 1, "price": 80, "max": 1, "attack": "horn_charge"},
+	{"id": "wt_earthquake", "title": "Earthquake", "text": "NEW ATTACK: the floor erupts around you and knocks him DOWN.", "rarity": "rare", "stat": "attack_earthquake", "value": 1, "price": 95, "max": 1, "attack": "earthquake"},
+	{"id": "wt_wing_gust", "title": "Wing Gust", "text": "NEW ATTACK: blow him away and cancel his attack.", "rarity": "rare", "stat": "attack_wing_gust", "value": 1, "price": 70, "max": 1, "attack": "wing_gust"},
+	{"id": "wt_razor_claws", "title": "Razor Claws", "text": "Fast Slash deals +{v}% damage.", "rarity": "common", "stat": "claw_damage", "value": 15, "price": 30, "max": 5},
+	{"id": "wt_crushing_weight", "title": "Crushing Weight", "text": "Heavy Break deals +{v}% damage.", "rarity": "common", "stat": "slam_damage", "value": 15, "price": 30, "max": 5},
+	{"id": "wt_hellfire_core", "title": "Hellfire Core", "text": "Your bought attacks deal +{v}% damage.", "rarity": "common", "stat": "attack_power", "value": 20, "price": 35, "max": 4},
+	{"id": "wt_quick_hooves", "title": "Quick Hooves", "text": "Dash / Parry recharges {v}% faster.", "rarity": "common", "stat": "dash_speed", "value": 20, "price": 30, "max": 3},
+	{"id": "wt_war_rhythm", "title": "War Rhythm", "text": "Your bought attacks recharge {v}% faster.", "rarity": "rare", "stat": "attack_speed", "value": 15, "price": 45, "max": 3},
+	{"id": "wt_dark_feast_duel", "title": "Dark Feast", "text": "Boss max health +{v}%.", "rarity": "common", "stat": "boss_health", "value": 8, "price": 30, "max": 5},
+]
+
+
+## The items for sale right now (the duel has its own list).
+static func items() -> Array:
+	return DUEL if DuelSettings.enabled() else ALL
+
+## ------------------------------------------------------------------
 ## Extra "stat" names used here (the others are listed in upgrade_list.gd):
 ##   imp_weight / minion_weight / brute_weight / gargoyle_weight
 ##                    % more often this demon comes in the horde
 ##   spawn_rate       % faster stream of packs
 ##   elite_chance     extra % chance that a demon is an elite
+##   attack_power     (duel) % more damage for the attacks you bought
+##   attack_speed     (duel) % faster recharge for the attacks you bought
+##   dash_speed       (duel) % faster recharge for Dash / Parry
 ## ------------------------------------------------------------------

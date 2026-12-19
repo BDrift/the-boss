@@ -16,6 +16,8 @@ extends Node
 ##   --start_round=N  start the run at round N (e.g. 5 = an elite round, 12 = the Champion)
 ##   --unlock_all   act as if every Throne Room unlock is bought
 ##   --oath=N       play with Hero's Oath N
+##   --hero_type=T  duel: always this hero type (knight, archer, priest)
+##   --attacks=a,b  duel: start with these boss attacks in the slots (boss_attacks.gd)
 
 var _args := {}
 var _shot_dir := ""
@@ -49,6 +51,11 @@ func _ready() -> void:
 	Engine.time_scale = Effects.base_time_scale
 	_game = get_parent()
 	print("[autotest] started with ", _args)
+	if _args.has("hero_type"):
+		_game.forced_hero_type = _args["hero_type"]
+	if _args.has("attacks"):
+		for attack in String(_args["attacks"]).split(","):
+			_game.boss.attack_slots.append(attack)
 	if _args.has("give"):
 		for id in String(_args["give"]).split(","):
 			Upgrades.apply(id, _game.boss)
@@ -206,89 +213,151 @@ func _play_boss(delta: float) -> void:
 		take_screenshot("round%d_boss" % _game.round_number)
 
 
-## Duel test bot: step out of his red warnings (dash when it is close), punish
-## when he is OPEN, lure him into a brute, and repeat moves so he adapts.
+## Duel test bot: step out of his red warnings (dash when it is close), dash
+## through holy rings, break sigils, punish when he is OPEN (with the bought
+## attacks too), lure him into a brute, and repeat moves so he adapts.
 var _duel_plan: Array[String] = ["slash", "slash", "slash", "break", "slash", "break", "break", "break", "slash", "dash", "dash", "dash", "slash"]
 var _duel_step: int = 0
 var _duel_log: int = 0
 var _adapt_shot: bool = false
-var _warning_shot: bool = false
 var _brute_shot: bool = false
 var _punish_shot: bool = false
+var _enraged_shot: bool = false
+var _sigil_shot: bool = false
 var _seen_punish: float = -10.0
+var _attack_shots: Dictionary = {}
+var _boss_attack_shots: Dictionary = {}
 func _play_duel(_delta: float, boss: Boss, hero: Hero, dist: float, to_hero: Vector3) -> void:
 	var duel := DuelSettings.current()
+	var type := hero.hero_type
 	if int(_game.wave_manager.time_running / 10.0) > _duel_log:
 		_duel_log = int(_game.wave_manager.time_running / 10.0)
-		print("[autotest]   duel %ds: hero %d / %d (state '%s', stance '%s', open %s), boss %d / %d, demons %d (brutes %d), last moves %s, fps %d" % [
-			int(_game.wave_manager.time_running), hero.health, hero.max_health, hero.state, hero.stance, hero.is_open(),
-			boss.health, boss.max_health, Minion.all_alive(get_tree()).size(), _game.wave_manager._brutes_alive(),
-			boss.action_history, Engine.get_frames_per_second()])
+		print("[autotest]   duel %ds: %s hero %d / %d (phase %d, state '%s', stance '%s', open %s, reads '%s'), boss %d / %d, demons %d (brutes %d), last moves %s, slots %s, fps %d" % [
+			int(_game.wave_manager.time_running), type, hero.health, hero.max_health, hero.duel_phase, hero.state, hero.stance,
+			hero.is_open(), hero.read_dodge, boss.health, boss.max_health, Minion.all_alive(get_tree()).size(),
+			_game.wave_manager._brutes_alive(), boss.action_history, boss.attack_slots, Engine.get_frames_per_second()])
 	if hero.stance != "" and not _adapt_shot:
 		_adapt_shot = true
 		print("[autotest] hero adapted: ", hero.stance)
 	if hero.last_brute_open_time > 0.0 and not _brute_shot:
 		_brute_shot = true
 		print("[autotest] a brute opened the hero up")
-		_shot_later("duel_brute_opening", 0.25)
 	if hero.last_punish_time > _seen_punish:
 		_seen_punish = hero.last_punish_time
 		if not _punish_shot:
 			_punish_shot = true
 			print("[autotest] punish hit")
-			take_screenshot("duel_punish")
+			take_screenshot("%s_punish" % type)
+	if hero.duel_phase >= 3 and not _enraged_shot:
+		_enraged_shot = true
+		print("[autotest] hero ENRAGED")
+		_shot_later("%s_enraged" % type, 0.15)
+	# A screenshot of every attack the first time he uses it.
+	var kind := hero._windup_kind
+	if hero._windup_left > 0.0 and not _attack_shots.has(kind) and kind not in ["counter", "riposte", "overhead", "strike", "lunge"]:
+		_attack_shots[kind] = true
+		print("[autotest] hero attack: ", kind)
+		var delay := {"holy_ring": hero._windup_left + 0.35, "arrow_rain": hero._windup_left * 0.6, "light_rain": hero._windup_left * 0.6,
+			"heal_sigil": hero._windup_left + 0.4, "shield_throw": hero._windup_left + 0.35}.get(kind, minf(0.3, hero._windup_left * 0.6)) as float
+		_shot_later("%s_attack_%s" % [type, kind], delay)
+
 	var flat := Vector2(to_hero.x, to_hero.z)
-	# 1) He winds up a pattern: get out of the red area.
-	if hero._windup_left > 0.0 or hero._leap_left > 0.0:
-		if not _warning_shot and hero._windup_kind in ["sweep", "leap", "spin_pattern"] and hero._windup_left > 0.3:
-			_warning_shot = true
-			_shot_later("duel_warning", 0.3)
-		var center := hero._windup_center if hero._windup_kind == "leap" else hero.global_position
-		var radius := {"sweep": duel.sweep_range, "leap": duel.leap_radius, "spin_pattern": duel.spin_radius}.get(hero._windup_kind, 3.2) as float
-		var away := boss.global_position - center
-		away.y = 0.0
-		var in_danger := away.length() < radius + boss.body_radius + 0.8
-		if in_danger:
-			var out := Vector2(away.x, away.z).normalized()
-			boss.ai_move_input = (out + Vector2(-out.y, out.x) * 0.6).normalized()
-			if hero._windup_left < 0.3 and boss.can_use_move("dash"):
+	# 0) A holy ring is coming: dash THROUGH it just before it reaches you.
+	for ring in get_tree().get_nodes_in_group("holy_ring"):
+		var d := Vector2(boss.global_position.x - ring.global_position.x, boss.global_position.z - ring.global_position.z).length()
+		if d > ring.radius and d - ring.radius < 1.0 + duel.ring_speed * 0.05 and boss.can_use_move("dash"):
+			boss.ai_move_input = flat.normalized()
+			boss.try_dash_parry()
+			return
+	# 1) He winds up an attack: get out of the red area.
+	var zones := HeroMoves.danger_zones(hero)
+	if hero._windup_left > 0.0 or hero._leap_left > 0.0 or hero._dash_left > 0.0:
+		var threat: Array = []
+		var best := 999.0
+		for zone in zones:
+			var c: Vector3 = zone[0]
+			var gap := Vector2(boss.global_position.x - c.x, boss.global_position.z - c.z).length() - float(zone[1]) - boss.body_radius
+			if gap < 0.8 and gap < best:
+				best = gap
+				threat = zone
+		if threat.size() > 0:
+			var c: Vector3 = threat[0]
+			var out := Vector2(boss.global_position.x - c.x, boss.global_position.z - c.z).normalized()
+			boss.ai_move_input = (out + Vector2(-out.y, out.x) * 0.5).normalized()
+			if (hero._windup_left < 0.3 or hero._dash_left > 0.0) and boss.can_use_move("dash"):
 				boss.try_dash_parry()
 		else:
 			boss.ai_move_input = Vector2.ZERO
+			# Far from danger: interrupt him with the wing gust if we have it.
+			if dist < duel.wing_gust_range and boss.attack_slots.has("wing_gust") and _rng.randf() < 0.05:
+				_use_attack(boss, "wing_gust")
 		return
-	# 2) He is OPEN: go in and hit.
+	# 2) A healing sigil: break it.
+	var sigil := get_tree().get_first_node_in_group("hero_sigil") as Unit
+	if sigil and not sigil.is_dead and not hero.is_open():
+		if not _sigil_shot:
+			_sigil_shot = true
+			take_screenshot("%s_sigil" % type)
+		var to_sigil := sigil.global_position - boss.global_position
+		boss.aim_point = sigil.global_position
+		var sd := Vector2(to_sigil.x, to_sigil.z).length()
+		boss.ai_move_input = Vector2(to_sigil.x, to_sigil.z).normalized() if sd > duel.slash_range - 0.8 else Vector2.ZERO
+		if sd < duel.slash_range and boss.can_use_move("slash"):
+			boss.try_fast_slash()
+		return
+	# 3) He is OPEN: go in and hit (bought attacks first).
 	if hero.is_open():
 		boss.ai_move_input = flat.normalized() if dist > duel.slash_range - 0.8 else Vector2.ZERO
+		for attack in boss.attack_slots:
+			var reach := {"fire_breath": duel.fire_breath_range - 1.0, "horn_charge": duel.horn_charge_distance - 1.0,
+				"earthquake": duel.earthquake_radius - 0.5, "wing_gust": 0.0}[attack] as float
+			if dist < reach and boss.can_use_attack(attack):
+				_use_attack(boss, attack)
+				return
 		var move: String = _duel_plan[_duel_step % _duel_plan.size()]
 		if move == "dash":
 			move = "slash" if _duel_step % 2 == 0 else move
-		var reach := duel.slash_range if move == "slash" else duel.break_radius * 1.4
-		if dist <= reach and boss.can_use_move(move):
+		var reach2 := duel.slash_range if move == "slash" else duel.break_radius * 1.4
+		if dist <= reach2 and boss.can_use_move(move):
 			match move:
 				"slash": boss.try_fast_slash()
 				"break": boss.try_heavy_break()
 				"dash": boss.try_dash_parry()
 			_duel_step += 1
 		return
-	# 3) He is pressing: keep some distance, and stand behind a brute so he
-	#    walks into it. Sometimes poke anyway (he blocks).
+	# 4) He is walking: close in on archers, otherwise keep some distance and
+	#    stand behind a brute so he walks into it. Sometimes poke (he blocks).
 	var brute: Minion = null
 	for m in Minion.all_alive(get_tree()):
 		if m.is_large:
 			brute = m
-	var goal := hero.global_position - to_hero.normalized() * 5.5
-	if brute:
+	var goal := hero.global_position - to_hero.normalized() * (2.5 if type == "archer" else 5.5)
+	if brute and type != "archer":
 		var behind := brute.global_position - hero.global_position
 		behind.y = 0.0
 		goal = brute.global_position + behind.normalized() * 3.0
 	var to_goal := goal - boss.global_position
 	boss.ai_move_input = Vector2(to_goal.x, to_goal.z).normalized() if to_goal.length() > 0.8 else Vector2.ZERO
+	if dist < duel.fire_breath_range - 1.0 and boss.attack_slots.has("fire_breath") and boss.can_use_attack("fire_breath"):
+		_use_attack(boss, "fire_breath")
+		return
 	var plan_move: String = _duel_plan[_duel_step % _duel_plan.size()]
 	if plan_move == "dash" and boss.can_use_move("dash") and _rng.randf() < 0.02:
 		boss.try_dash_parry()
 		_duel_step += 1
 	elif dist < duel.slash_range and boss.can_use_move("slash") and _rng.randf() < 0.05:
 		boss.try_fast_slash()
+
+
+func _use_attack(boss: Boss, attack: String) -> void:
+	if not boss.can_use_attack(attack):
+		return
+	BossAttacks.use(boss, attack)
+	if not _boss_attack_shots.has(attack):
+		_boss_attack_shots[attack] = true
+		print("[autotest] boss attack: ", attack)
+		var delay := {"fire_breath": 0.7, "horn_charge": 0.45, "earthquake": 0.68, "wing_gust": 0.3}.get(attack, 0.4) as float
+		_shot_later("boss_%s" % attack, delay)
 
 
 # ---------------------------------------------------------------- Screens

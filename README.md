@@ -93,6 +93,29 @@ red warning on the floor first, then he is **OPEN!** for a short moment:
 - Hero HP is x0.28 in the duel (roughly 60 s fights). All numbers (damage, warning times, window
   length, block %, brute reach) are under "The hero's attack patterns" in `data/duel_settings.tres`.
 
+**Duel v3: three hero types, phases, bought attacks.**
+
+| Hero (round 1, 2, 3, then again) | Fights like | Phase 2 attacks (below 66 % health) |
+|---|---|---|
+| **The Knight** | comes at you: Sweep, Leap, Spin | Chain Strike (2 quick + 1 slow HEAVY), Shield Charge (long stripe), Shield Throw (boomerang; he has NO SHIELD while it flies) |
+| **The Archer** | keeps his distance: Piercing Shot (line), Arrow Rain (small circles), Sweep | Triple Shot (3 lines), Disengage (circle at his feet, he flips back) |
+| **The Priest** | Holy Ring (a ring grows out: DASH THROUGH it), Light Rain, Sweep | Healing Sigil (heals him until you break it; breaking it staggers him), Spin |
+
+- Below **33 %** health he is **ENRAGED**: red glow, faster warnings, longer combos, but his OPEN
+  window lasts longer.
+- **He reads your dodges**: dash the same way 3 times (out of your last 4) and his aimed attacks
+  go there. Mix your dodges and he forgets.
+- **Boss attacks you buy** at the War Table go into **3 slots (keys 1, 2, 3)**. There are 4, so you
+  choose: **Fire Breath** (cone, never blocked), **Horn Charge** (rush, staggers him), **Earthquake**
+  (knocks him DOWN), **Wing Gust** (blows him away and cancels his attack). Code: `scripts/boss_attacks.gd`.
+- Debug key **F8** (or **7**): the next hero type at once. `hero_type` in `data/duel_settings.tres`
+  can lock one type.
+- **New models for the archer and priest**: put `archer.glb` / `priest.glb` (made like `hero.glb`:
+  height 1, anims idle/walk/attack) in `assets/trellis/animated/` and they are used automatically.
+  Until then they use the hero model with a coloured glow and a prop (bow, halo).
+- Code: hero types in `scripts/hero_types.gd`, their extra attacks in `scripts/hero_moves.gd`,
+  all numbers in `data/duel_settings.tres`.
+
 Every move is **committed**: you can't walk or turn until it is over. The strip at the bottom shows
 your **last 3 moves**. Use the same move 3 times in a row and the hero **adapts** (he changes how he
 fights, he never becomes immune), and every stance has a punish window ("OPEN!"):

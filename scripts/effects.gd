@@ -246,7 +246,8 @@ static func flash_model(model: Node3D, color: Color = Color(1, 1, 1, 0.75), dura
 	await model.get_tree().create_timer(duration, true, false, true).timeout
 	for mesh in meshes:
 		if is_instance_valid(mesh):
-			(mesh as GeometryInstance3D).material_overlay = null
+			# Back to its normal overlay (e.g. a hero type's glow), or none.
+			(mesh as GeometryInstance3D).material_overlay = mesh.get_meta("base_overlay") if mesh.has_meta("base_overlay") else null
 
 
 # ---------------------------------------------------------------- Game juice
@@ -305,6 +306,7 @@ static func spawn_puff(parent: Node, pos: Vector3, color: Color = Color(0.45, 0.
 	mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mat.vertex_color_use_as_albedo = true
+	mat.albedo_texture = soft_circle_texture()
 	var quad := QuadMesh.new()
 	quad.size = Vector2(size, size)
 	quad.material = mat
@@ -681,3 +683,258 @@ static func spawn_telegraph_line(parent: Node, start: Vector3, dir: Vector3, len
 	tween.tween_property(pivot, "scale", Vector3.ONE, duration).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	tween.tween_property(fill_mat, "albedo_color", Color(1, 1, 1, 0.8), 0.04)
 	tween.tween_callback(holder.queue_free).set_delay(0.08)
+
+
+# ---------------------------------------------------------------- Duel effects (v3)
+
+static var _soft_circle: GradientTexture2D
+static var _fade_up: GradientTexture2D
+
+
+## A soft round dot (white in the middle, see-through at the edge). Particles
+## with it look like smoke and flames instead of squares.
+static func soft_circle_texture() -> GradientTexture2D:
+	if _soft_circle == null:
+		var gradient := Gradient.new()
+		gradient.set_color(0, Color(1, 1, 1, 1))
+		gradient.set_color(1, Color(1, 1, 1, 0))
+		gradient.add_point(0.45, Color(1, 1, 1, 0.55))
+		_soft_circle = GradientTexture2D.new()
+		_soft_circle.gradient = gradient
+		_soft_circle.fill = GradientTexture2D.FILL_RADIAL
+		_soft_circle.fill_from = Vector2(0.5, 0.5)
+		_soft_circle.fill_to = Vector2(1.0, 0.5)
+		_soft_circle.width = 64
+		_soft_circle.height = 64
+	return _soft_circle
+
+
+## Fades from clear at the top to solid at the bottom (light beams).
+static func fade_up_texture() -> GradientTexture2D:
+	if _fade_up == null:
+		var gradient := Gradient.new()
+		gradient.set_color(0, Color(1, 1, 1, 0))
+		gradient.set_color(1, Color(1, 1, 1, 1))
+		_fade_up = GradientTexture2D.new()
+		_fade_up.gradient = gradient
+		_fade_up.fill_from = Vector2(0, 0)
+		_fade_up.fill_to = Vector2(0, 1)
+		_fade_up.width = 4
+		_fade_up.height = 64
+	return _fade_up
+# Prettier hits, openings, trails and spells. All made from code: no files needed.
+
+static var _glow_materials: Dictionary = {}
+
+
+## A shared glowing (additive) material per colour: bright, see-through, unlit.
+static func glow_material(color: Color) -> StandardMaterial3D:
+	var key := color.to_html()
+	if _glow_materials.has(key):
+		return _glow_materials[key]
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.albedo_color = color
+	_glow_materials[key] = mat
+	return mat
+
+
+## A short burst of real light (lights up the floor and the figures around it).
+static func spawn_light_flash(parent: Node, pos: Vector3, color: Color, energy: float = 4.0,
+		light_range: float = 6.0, duration: float = 0.3) -> void:
+	var light := OmniLight3D.new()
+	light.light_color = color
+	light.light_energy = energy
+	light.omni_range = light_range
+	light.shadow_enabled = false
+	parent.add_child(light)
+	light.global_position = pos
+	var tween := light.create_tween()
+	tween.tween_property(light, "light_energy", 0.0, duration).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+	tween.tween_callback(light.queue_free)
+
+
+## A glowing streak from "from" to "to" that thins out and fades (trails
+## behind leaps, charges and dashes, and arrows flying).
+static func spawn_streak(parent: Node, from: Vector3, to: Vector3, color: Color, width: float = 0.5,
+		duration: float = 0.3) -> void:
+	var dir := to - from
+	if dir.length() < 0.05:
+		return
+	var box := BoxMesh.new()
+	box.size = Vector3(width, 0.04, dir.length())
+	var mat := glow_material(color).duplicate() as StandardMaterial3D
+	var streak := MeshInstance3D.new()
+	streak.mesh = box
+	streak.material_override = mat
+	streak.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(streak)
+	streak.global_position = (from + to) / 2.0
+	streak.look_at(to, Vector3.UP if absf(dir.normalized().y) < 0.95 else Vector3.RIGHT)
+	var tween := streak.create_tween().set_parallel(true)
+	tween.tween_property(streak, "scale:x", 0.05, duration).set_ease(Tween.EASE_IN)
+	tween.tween_property(mat, "albedo_color:a", 0.0, duration)
+	tween.chain().tween_callback(streak.queue_free)
+
+
+## The hero is OPEN: a white flash, a golden ring, rising sparks and a light.
+static func spawn_open_burst(parent: Node, pos: Vector3) -> void:
+	spawn_shockwave(parent, pos, 3.2, Color(1.0, 1.0, 1.0, 0.95), 0.35)
+	spawn_shockwave(parent, pos, 2.2, Color(1.0, 0.85, 0.35, 0.9), 0.5)
+	spawn_sparks(parent, pos + Vector3(0, 1.0, 0), Color(1.0, 0.9, 0.45), 26, 6.0, 0.12)
+	spawn_light_flash(parent, pos + Vector3(0, 1.5, 0), Color(1.0, 0.92, 0.6), 6.0, 7.0, 0.45)
+
+
+## A column of light: "falling" = it slams down from the sky (Light Rain),
+## otherwise it shoots up from the ground (openings, sigils).
+static func spawn_light_beam(parent: Node, pos: Vector3, radius: float, color: Color,
+		duration: float = 0.35, falling: bool = true) -> void:
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = radius * (1.25 if falling else 0.4)
+	mesh.bottom_radius = radius
+	mesh.height = 5.0
+	mesh.radial_segments = 20
+	mesh.cap_top = false
+	mesh.cap_bottom = false
+	var mat := glow_material(color).duplicate() as StandardMaterial3D
+	mat.albedo_texture = fade_up_texture()
+	var beam := MeshInstance3D.new()
+	beam.mesh = mesh
+	beam.material_override = mat
+	beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(beam)
+	beam.global_position = pos + Vector3(0, 2.5, 0)
+	var tween := beam.create_tween().set_parallel(true)
+	if falling:
+		beam.scale = Vector3(0.3, 1.0, 0.3)
+		tween.tween_property(beam, "scale", Vector3(1.0, 1.0, 1.0), 0.08)
+		tween.tween_property(beam, "scale:x", 0.05, duration).set_delay(0.08)
+		tween.tween_property(beam, "scale:z", 0.05, duration).set_delay(0.08)
+	else:
+		beam.scale = Vector3(1.0, 0.05, 1.0)
+		beam.position.y = 0.2
+		tween.tween_property(beam, "scale:y", 1.0, duration * 0.5).set_ease(Tween.EASE_OUT)
+		tween.tween_property(beam, "position:y", pos.y + 2.5, duration * 0.5).set_ease(Tween.EASE_OUT)
+	tween.tween_property(mat, "albedo_color:a", 0.0, duration).set_delay(0.06)
+	tween.chain().tween_callback(beam.queue_free)
+
+
+## A blocked hit: a cold blue-white clang on his shield.
+static func spawn_block_flash(parent: Node, pos: Vector3) -> void:
+	spawn_sparks(parent, pos, Color(0.75, 0.88, 1.0), 16, 6.5, 0.08)
+	spawn_shockwave(parent, pos - Vector3(0, pos.y - 0.05, 0), 1.4, Color(0.7, 0.85, 1.0, 0.8), 0.2)
+	spawn_light_flash(parent, pos, Color(0.7, 0.85, 1.0), 2.5, 4.0, 0.18)
+
+
+## A heavy hit that lands: big sparks, a flash of light and a small shockwave.
+static func spawn_impact(parent: Node, pos: Vector3, color: Color, power: float = 1.0) -> void:
+	spawn_sparks(parent, pos, color, int(18 * power), 6.0 + 2.0 * power, 0.11)
+	spawn_sparks(parent, pos, Color(1, 1, 1), int(8 * power), 4.0, 0.06)
+	spawn_shockwave(parent, Vector3(pos.x, 0.0, pos.z), 1.6 * power, Color(color, 0.85), 0.25)
+	spawn_light_flash(parent, pos, color, 3.0 * power, 5.0, 0.22)
+
+
+## A stream of fire in a cone (the boss's Fire Breath). Runs for "duration".
+static func spawn_flame_stream(parent: Node, pos: Vector3, yaw: float, reach: float, arc_degrees: float,
+		duration: float) -> void:
+	var particles := CPUParticles3D.new()
+	particles.amount = 70
+	particles.lifetime = 0.55
+	particles.one_shot = false
+	particles.direction = Vector3(0, 0.05, 1)
+	particles.spread = arc_degrees * 0.5
+	particles.flatness = 0.75
+	particles.initial_velocity_min = reach * 1.6
+	particles.initial_velocity_max = reach * 2.0
+	particles.damping_min = reach * 0.8
+	particles.damping_max = reach * 1.2
+	particles.gravity = Vector3(0, 2.5, 0)
+	particles.scale_amount_min = 0.6
+	particles.scale_amount_max = 1.3
+	var curve := Curve.new()
+	curve.add_point(Vector2(0, 0.35))
+	curve.add_point(Vector2(0.5, 1.2))
+	curve.add_point(Vector2(1, 2.0))
+	particles.scale_amount_curve = curve
+	var gradient := Gradient.new()
+	gradient.set_color(0, Color(1.0, 0.8, 0.4, 0.45))
+	gradient.set_color(1, Color(0.2, 0.04, 0.02, 0.0))
+	gradient.add_point(0.25, Color(1.0, 0.45, 0.1, 0.5))
+	gradient.add_point(0.6, Color(0.75, 0.15, 0.04, 0.35))
+	particles.color_ramp = gradient
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	mat.vertex_color_use_as_albedo = true
+	mat.albedo_texture = soft_circle_texture()
+	var quad := QuadMesh.new()
+	quad.size = Vector2(1.1, 1.1)
+	quad.material = mat
+	particles.mesh = quad
+	parent.add_child(particles)
+	particles.global_position = pos
+	particles.rotation.y = yaw
+	particles.emitting = true
+	var light := OmniLight3D.new()
+	light.light_color = Color(1.0, 0.5, 0.15)
+	light.light_energy = 4.0
+	light.omni_range = reach + 2.0
+	particles.add_child(light)
+	light.position = Vector3(0, 0.5, reach * 0.4)
+	var tween := particles.create_tween()
+	tween.tween_interval(duration)
+	tween.tween_callback(func(): particles.emitting = false)
+	tween.tween_property(light, "light_energy", 0.0, 0.4)
+	tween.tween_interval(0.4)
+	tween.tween_callback(particles.queue_free)
+
+
+## A gust of wind in a cone (the boss's Wing Gust): white streaks blowing out.
+static func spawn_wind(parent: Node, pos: Vector3, yaw: float, reach: float, arc_degrees: float) -> void:
+	var dir0 := Vector3(sin(yaw), 0.0, cos(yaw))
+	for i in 14:
+		var angle := yaw + deg_to_rad(randf_range(-arc_degrees, arc_degrees) * 0.5)
+		var dir := Vector3(sin(angle), 0.0, cos(angle))
+		var start := pos + dir * randf_range(0.5, 1.5) + Vector3(0, randf_range(0.4, 2.2), 0)
+		var end := start + dir * reach * randf_range(0.7, 1.1)
+		spawn_streak(parent, start, end, Color(0.8, 0.95, 1.0, 0.55), randf_range(0.08, 0.18), randf_range(0.25, 0.4))
+	spawn_puff(parent, pos + dir0 * reach * 0.5, Color(0.8, 0.85, 0.9, 0.35), 12, 1.4)
+
+
+const RIM_SHADER := """
+shader_type spatial;
+render_mode unshaded, blend_add, depth_draw_never, cull_back;
+uniform vec4 rim_color : source_color = vec4(0.5, 0.75, 1.0, 1.0);
+uniform float strength = 1.0;
+void fragment() {
+	float rim = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.5);
+	ALBEDO = rim_color.rgb * rim * strength;
+	ALPHA = rim * strength;
+}
+"""
+static var _rim_shader: Shader
+
+
+## A soft coloured glow around the edges of a model (the hero types' colours,
+## the ENRAGED red). Hit flashes still work on top of it. Returns the material
+## so the strength/colour can be changed later.
+static func apply_rim_glow(model: Node3D, color: Color, strength: float = 0.9) -> ShaderMaterial:
+	if model == null:
+		return null
+	if _rim_shader == null:
+		_rim_shader = Shader.new()
+		_rim_shader.code = RIM_SHADER
+	var mat := ShaderMaterial.new()
+	mat.shader = _rim_shader
+	mat.set_shader_parameter("rim_color", color)
+	mat.set_shader_parameter("strength", strength)
+	for mesh in model.find_children("*", "GeometryInstance3D", true, false):
+		if mesh.name != "ShadowBlob":
+			(mesh as GeometryInstance3D).material_overlay = mat
+			mesh.set_meta("base_overlay", mat)
+	return mat

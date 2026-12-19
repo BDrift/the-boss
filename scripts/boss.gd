@@ -193,6 +193,13 @@ var _committed_left: float = 0.0
 var _dash_left: float = 0.0
 var _dash_dir: Vector3 = Vector3.ZERO
 var _parry_left: float = 0.0
+## The attacks you bought at the War Table (boss_attacks.gd), keys 1 2 3.
+var attack_slots: Array[String] = []
+var attack_cooldowns: Dictionary = {}
+# Horn Charge: rushing forward.
+var _rush_left: float = 0.0
+var _rush_velocity: Vector3 = Vector3.ZERO
+var _rush_hit: bool = false
 
 ## Where new units are added (the "Units" node in main.tscn).
 @onready var _units_parent: Node = get_parent()
@@ -231,6 +238,10 @@ func has_spell(spell: String) -> bool:
 ## Called by Upgrades.apply().
 func add_upgrade(upgrade: Dictionary) -> void:
 	upgrade_levels[upgrade["id"]] = upgrade_level(upgrade["id"]) + 1
+	# A new attack from the War Table goes into a free slot (keys 1 2 3).
+	var attack: String = upgrade.get("attack", "")
+	if attack != "" and not attack_slots.has(attack) and attack_slots.size() < 3:
+		attack_slots.append(attack)
 	for stat in String(upgrade["stat"]).split(","):
 		bonuses[stat.strip_edges()] = bonus(stat.strip_edges()) + float(upgrade["value"])
 	# Max health may have changed: keep the same amount of missing health.
@@ -319,6 +330,18 @@ func _physics_process(delta: float) -> void:
 	for move in duel_cooldowns:
 		duel_cooldowns[move] = maxf(duel_cooldowns[move] - delta, 0.0)
 	_parry_left = maxf(_parry_left - delta, 0.0)
+	for attack in attack_cooldowns:
+		attack_cooldowns[attack] = maxf(attack_cooldowns[attack] - delta, 0.0)
+	if _rush_left > 0.0:
+		_rush_left -= delta
+		var before := global_position
+		velocity = _rush_velocity
+		move_and_slide()
+		global_position = Arena.clamp_position(global_position, body_radius)
+		BossAttacks.rush_tick(self, before)
+		if _rush_left <= 0.0:
+			Effects.spawn_puff(_units_parent, global_position, Color(0.5, 0.42, 0.38, 0.6), 12, 1.2)
+		return
 	if _dash_left > 0.0:
 		_dash_left -= delta
 		var duel := DuelSettings.current()
@@ -369,6 +392,12 @@ func _unhandled_input(event: InputEvent) -> void:
 			try_heavy_break()
 		elif event is InputEventKey and event.pressed and not event.echo and event.physical_keycode in [KEY_SPACE, KEY_SHIFT]:
 			try_dash_parry()
+		elif event.is_action_pressed("summon_1"):
+			try_attack_slot(0)
+		elif event.is_action_pressed("summon_2"):
+			try_attack_slot(1)
+		elif event.is_action_pressed("summon_3"):
+			try_attack_slot(2)
 		elif event.is_action_pressed("spell_1"):
 			try_fire_rain()
 		elif event.is_action_pressed("spell_2"):
@@ -403,8 +432,10 @@ func leave_arena() -> void:
 	_committed_left = 0.0
 	_dash_left = 0.0
 	_parry_left = 0.0
+	_rush_left = 0.0
 	for move in duel_cooldowns:
 		duel_cooldowns[move] = 0.0
+	attack_cooldowns.clear()
 	rage = 0.0
 	enrage_left = 0.0
 	enrage_power = 0.0
@@ -795,7 +826,22 @@ func enter_duel() -> void:
 
 
 func is_committed() -> bool:
-	return _committed_left > 0.0 or _dash_left > 0.0 or _is_clawing or _is_slamming
+	return _committed_left > 0.0 or _dash_left > 0.0 or _rush_left > 0.0 or _is_clawing or _is_slamming
+
+
+## Keys 1 2 3: the attack in that slot (bought at the War Table).
+func try_attack_slot(index: int) -> void:
+	if index < attack_slots.size():
+		BossAttacks.use(self, attack_slots[index])
+
+
+func can_use_attack(attack: String) -> bool:
+	return in_arena and not is_dead and _stun_left <= 0.0 and not is_committed() and attack_cooldowns.get(attack, 0.0) <= 0.0
+
+
+## 0 = ready, 1 = just used (HUD).
+func get_attack_cooldown_ratio(attack: String) -> float:
+	return clampf(attack_cooldowns.get(attack, 0.0) / maxf(BossAttacks.cooldown_of(self, attack), 0.01), 0.0, 1.0)
 
 
 ## True while a hero blow that hits the boss would be parried.
@@ -939,7 +985,7 @@ func try_dash_parry() -> void:
 	_dash_left = duel.dash_seconds
 	_committed_left = duel.dash_recovery
 	_parry_left = duel.parry_window
-	duel_cooldowns["dash"] = duel.dash_seconds + duel.dash_recovery + duel.dash_cooldown
+	duel_cooldowns["dash"] = duel.dash_seconds + duel.dash_recovery + duel.dash_cooldown / mult("dash_speed")
 	_record_action("dash")
 	Effects.spawn_puff(_units_parent, global_position, Color(0.5, 0.45, 0.4, 0.5), 10, 1.0)
 	Effects.flash_model(model, Color(0.6, 0.85, 1.0, 0.6), duel.parry_window)
@@ -1101,6 +1147,10 @@ func take_damage(amount: float, source: String, is_poison: bool = false) -> void
 	# Duel test: inside the parry window the hero's blow is PARRIED.
 	if source == "hero" and not is_poison and _parry_left > 0.0 and is_targetable():
 		var hero := get_tree().get_first_node_in_group("hero") as Hero
+		if hero and hero.hit_is_ranged:
+			# Arrows and light can't be parried: your dash just dodges them.
+			Effects.spawn_text(_units_parent, global_position + Vector3(0, 4.5, 0), "DODGED", Color(0.6, 0.85, 1.0), 52)
+			return
 		if hero and hero.can_be_parried():
 			_on_parry(hero)
 			return
