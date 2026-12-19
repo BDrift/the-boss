@@ -17,6 +17,11 @@ extends Resource
 @export_range(0, 5) var max_brutes: int = 1
 ## When no brute is alive, a refill is a brute with this chance.
 @export_range(0.0, 1.0) var brute_chance: float = 0.25
+## A brute in the duel stands still and smashes the hero when he comes this
+## close (edge to edge, meters). The ring on the floor shows it.
+@export_range(0.5, 6.0) var brute_reach: float = 2.0
+## A brute's hit knocks the hero DOWN and leaves him open this long.
+@export_range(0.5, 5.0) var brute_open_seconds: float = 2.2
 ## Seconds between two refills (when there are fewer than max_active_demons).
 @export_range(0.2, 20.0) var seconds_between_refills: float = 2.5
 ## How many imps come in one refill.
@@ -24,7 +29,7 @@ extends Resource
 
 @export_group("The hero in the duel")
 ## His health in the duel is his normal health times this (the horde is gone).
-@export_range(0.05, 2.0) var hero_health_mult: float = 0.4
+@export_range(0.05, 2.0) var hero_health_mult: float = 0.28
 ## After his counter attacks in a stance he is OPEN for this long (your punish window).
 @export_range(0.2, 4.0) var open_seconds: float = 1.3
 ## How long a stance lasts after he adapts (unless you break it).
@@ -33,6 +38,40 @@ extends Resource
 @export_range(2, 6) var adapt_after: int = 3
 ## GUARD STANCE: your Fast Slash from the front does only this much.
 @export_range(0.0, 1.0) var guard_front_damage: float = 0.3
+
+@export_group("The hero's attack patterns")
+## He attacks in COMBOS of patterns (sweep, leap, spin), each with a red
+## warning on the floor. After a combo he is OPEN for open_window seconds.
+@export_range(1, 5) var combo_min: int = 2
+@export_range(1, 6) var combo_max: int = 3
+## Short pause between two patterns of a combo.
+@export_range(0.0, 2.0) var pattern_gap: float = 0.35
+## After a combo: he is OPEN this long (full damage from you).
+@export_range(0.3, 5.0) var open_window: float = 1.9
+## Hits on him while he is open do this much extra.
+@export_range(1.0, 3.0) var open_damage_mult: float = 1.25
+## Outside his open windows he BLOCKS hits from the front: they do this much...
+@export_range(0.0, 1.0) var blocked_damage: float = 0.15
+## ...and he answers with a quick counter (at most this often). Hits from
+## BEHIND are never blocked: move around him while he swings!
+@export_range(0.3, 5.0) var counter_cooldown: float = 1.4
+## SWEEP: a wide arc in front of him.
+@export var sweep_damage: float = 55.0
+@export var sweep_range: float = 4.6
+@export var sweep_arc_degrees: float = 150.0
+@export var sweep_windup: float = 0.7
+## LEAP: he jumps at where you stand (a circle shows where he lands).
+@export var leap_damage: float = 75.0
+@export var leap_radius: float = 2.6
+@export var leap_windup: float = 0.85
+@export var leap_max_distance: float = 10.0
+## SPIN: a circle all around him.
+@export var spin_damage: float = 45.0
+@export var spin_radius: float = 3.4
+@export var spin_windup: float = 0.75
+## His quick counter after a block (a small arc, fast).
+@export var counter_damage: float = 35.0
+@export var counter_windup: float = 0.42
 
 @export_group("Fast Slash (left click)")
 @export var slash_damage: float = 30.0

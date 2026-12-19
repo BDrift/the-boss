@@ -76,6 +76,23 @@ No rage meter and no F transform. Everything is in **`data/duel_settings.tres`**
 | **Space / Shift** | **Dash / Parry**: a short dash; a hero blow that lands in the first moment is PARRIED (he is stunned) |
 | **F5 / F6 / F7** (or **8 / 9 / 0**) | Debug: reset the round / force the hero to adapt / knock the hero DOWN |
 
+**The hero attacks in patterns (v2).** He moves you around with 2-3 attacks in a row, each with a
+red warning on the floor first, then he is **OPEN!** for a short moment:
+
+| Pattern | Warning | How to dodge |
+|---|---|---|
+| **Sweep** | wide red arc in front of him | step behind him or out of reach |
+| **Leap** | red circle where you are going (he aims a bit ahead) | dash out of the circle |
+| **Spin** | red circle around himself | get out before it fills |
+
+- **Outside his OPEN window he BLOCKS** hits from the front (15% damage, "BLOCKED") and answers with
+  a fast orange counter cone. Hits from **behind** still do full damage.
+- **While OPEN** (after a pattern, when DOWN, exhausted or staggered) your hits do 125% ("PUNISHED!").
+- **Brute helper:** the brute holds its ground with an orange ring around it. Lure the hero into the
+  ring: the brute knocks him DOWN and opens him for 2.2 s ("BRUTE OPENS HIM UP!").
+- Hero HP is x0.28 in the duel (roughly 60 s fights). All numbers (damage, warning times, window
+  length, block %, brute reach) are under "The hero's attack patterns" in `data/duel_settings.tres`.
+
 Every move is **committed**: you can't walk or turn until it is over. The strip at the bottom shows
 your **last 3 moves**. Use the same move 3 times in a row and the hero **adapts** (he changes how he
 fights, he never becomes immune), and every stance has a punish window ("OPEN!"):

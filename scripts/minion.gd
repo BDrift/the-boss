@@ -417,6 +417,13 @@ func _physics_process(delta: float) -> void:
 	var desired := Vector3.ZERO
 	if _is_following(hero):
 		desired = _follow_boss()
+	elif is_large and DuelSettings.enabled() and hero != null and not hero.is_dead:
+		# DUEL TEST: a brute HOLDS ITS GROUND. Steer the fight into its ring and
+		# it smashes the hero (that opens him up for you).
+		face_towards(hero.global_position)
+		_show_brute_zone()
+		if edge_distance_to(hero) <= DuelSettings.current().brute_reach and _attack_cooldown_left <= 0.0:
+			_attack(hero)
 	elif hero != null and not hero.is_dead:
 		face_towards(hero.global_position)
 		if dive_cooldown > 0.0:
@@ -431,6 +438,29 @@ func _physics_process(delta: float) -> void:
 	velocity = smooth_move(desired, delta, 8.0) + _separation_push() * 2.0 + consume_knockback(delta)
 	move_and_slide()
 	global_position = Arena.clamp_position(global_position, body_radius)
+
+
+## DUEL TEST: a faint ring on the floor shows how far a brute reaches.
+var _brute_zone: MeshInstance3D
+func _show_brute_zone() -> void:
+	if _brute_zone == null:
+		_brute_zone = MeshInstance3D.new()
+		var torus := TorusMesh.new()
+		torus.inner_radius = 0.94
+		torus.outer_radius = 1.0
+		torus.rings = 40
+		_brute_zone.mesh = torus
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.albedo_color = Color(1.0, 0.6, 0.2, 0.35)
+		_brute_zone.material_override = mat
+		_brute_zone.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(_brute_zone)
+	var reach := DuelSettings.current().brute_reach + body_radius + 0.4
+	_brute_zone.scale = Vector3(reach, 0.05, reach)
+	_brute_zone.position.y = 0.06
+	_brute_zone.visible = true
 
 
 ## True while this demon follows the boss: he is walking (normal form), it is
@@ -500,7 +530,10 @@ func _attack(hero: Unit, damage_mult: float = 1.0) -> void:
 		hero.apply_knockback(away.normalized() * hit_knockback * charge_mult)
 		# COMBO: brutes knock the hero DOWN - and imps punish a hero on the ground.
 		if as_hero and hit_stagger > 0.0:
-			as_hero.knock_down()
+			if DuelSettings.enabled():
+				as_hero.brute_hit()
+			else:
+				as_hero.knock_down()
 		if _charging:
 			_charging = false
 			_order_left = 0.0

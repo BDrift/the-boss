@@ -35,6 +35,11 @@ extends Unit
 ##                     Dash/parry the lunge, or punish him after it (OPEN!).
 ##   3x Dash/Parry  -> PATIENT: waits out your parry, then swings an
 ##                     UNPARRYABLE overhead. Step out, then punish (OPEN!).
+## In the duel he attacks in COMBOS of 2-3 patterns with red floor warnings
+## (SWEEP = arc in front, LEAP = jumps at you, SPIN = circle around him).
+## After a combo he is OPEN: full damage. Outside that he BLOCKS hits from
+## the front and counters; hits from BEHIND always land. A brute that hits
+## him knocks him DOWN and opens him up too.
 
 @export_group("Base stats (round 1)")
 ## The hero is VERY strong: the horde wears him down over about a minute,
@@ -177,6 +182,20 @@ var _counter_lunge_ready: bool = false
 var _open_after_dash: bool = false
 var _overhead_ready: bool = false
 var _unparryable: bool = false
+# Duel attack patterns (sweep / leap / spin in combos, then OPEN).
+var _duel_open_left: float = 0.0
+var _pattern_gap_left: float = 0.0
+var _combo_left: int = 0
+var _counter_cooldown_left: float = 0.0
+var _counter_ready: bool = false
+var _brute_cooldown_left: float = 0.0
+var _leap_left: float = 0.0
+var _leap_from: Vector3 = Vector3.ZERO
+var _leap_to: Vector3 = Vector3.ZERO
+## Game time of the last punish (the automatic test takes a screenshot then).
+var last_punish_time: float = -10.0
+var last_brute_open_time: float = -10.0
+const LEAP_TIME := 0.3
 
 const STANCE_FOR_MOVE := {"slash": "guard", "break": "evasive", "dash": "patient"}
 const STANCE_LOOK := {
@@ -284,6 +303,10 @@ func _physics_process(delta: float) -> void:
 	_spin_cooldown_left = maxf(_spin_cooldown_left - delta, 0.0)
 	_bow_cooldown_left = maxf(_bow_cooldown_left - delta, 0.0)
 	_lunge_cooldown_left = maxf(_lunge_cooldown_left - delta, 0.0)
+	_duel_open_left = maxf(_duel_open_left - delta, 0.0)
+	_pattern_gap_left = maxf(_pattern_gap_left - delta, 0.0)
+	_counter_cooldown_left = maxf(_counter_cooldown_left - delta, 0.0)
+	_brute_cooldown_left = maxf(_brute_cooldown_left - delta, 0.0)
 	_update_state(delta)
 	_try_potion()
 
@@ -325,6 +348,23 @@ func _physics_process(delta: float) -> void:
 		global_position = Arena.clamp_position(global_position, body_radius)
 		return
 
+	# Leaping at the boss (duel pattern): fly in an arc, land, hit.
+	if _leap_left > 0.0:
+		_leap_left -= delta
+		var t := 1.0 - maxf(_leap_left, 0.0) / LEAP_TIME
+		global_position = _leap_from.lerp(_leap_to, t)
+		if model:
+			model.position.y = sin(t * PI) * 1.6
+		if _leap_left <= 0.0:
+			if model:
+				model.position.y = 0.0
+			_land_leap()
+		return
+	if _counter_ready:
+		_counter_ready = false
+		var boss_c := _get_boss()
+		if boss_c and boss_c.is_targetable() and _windup_left <= 0.0:
+			_start_windup("counter", _dir_to(boss_c))
 	# Duel stances: his counters start here (see the DUEL TEST notes at the top).
 	if _riposte_ready:
 		_riposte_ready = false
@@ -377,11 +417,13 @@ func _physics_process(delta: float) -> void:
 	var boss := _get_boss()
 	var desired := Vector3.ZERO
 	var target: Unit = null
-	if state == "hunting" and boss and boss.is_targetable():
+	if (state == "hunting" or DuelSettings.enabled()) and boss and boss.is_targetable():
 		target = boss
 	else:
 		target = _choose_target()
-	if target is Boss:
+	if target is Boss and DuelSettings.enabled():
+		desired = _duel_fight(target as Boss, speed_mult)
+	elif target is Boss:
 		desired = _fight_boss(target as Boss, speed_mult)
 	elif target:
 		face_towards(target.global_position)
@@ -459,8 +501,16 @@ func _update_state(delta: float) -> void:
 		_stance_left -= delta
 		if _stance_left <= 0.0:
 			_set_stance("")
+	if DuelSettings.enabled() and state == "" and _state_label:
+		# Duel: OPEN! beats the stance name, so the punish window is easy to see.
+		if _duel_open_left > 0.0 or _stagger_left > 0.0:
+			_state_label.text = "OPEN!"
+			_state_label.modulate = Color(1.0, 0.95, 0.4)
+			_state_label.visible = true
+		else:
+			_update_state_label()
 	# The looking-up note only shows when there is no real state.
-	if state == "" and _state_label and stance == "":
+	if state == "" and _state_label and stance == "" and not DuelSettings.enabled():
 		_state_label.visible = _looking_up_left > 0.0
 
 
@@ -573,6 +623,23 @@ func _modify_incoming_damage(amount: float, source: String, is_poison: bool) -> 
 		else:
 			mult *= shield_back
 			combo_text("FLANKED!", Color(0.5, 0.75, 1.0))
+	# DUEL: open = full damage (punish!); otherwise hits from the front are
+	# BLOCKED and he counters. Hits from behind always land.
+	if DuelSettings.enabled() and source == "boss" and not is_poison and stance != "guard":
+		var duel := DuelSettings.current()
+		var boss_d := _get_boss()
+		if is_open():
+			mult *= duel.open_damage_mult
+			last_punish_time = _time
+			combo_text("PUNISHED!", Color(1.0, 0.85, 0.3))
+		elif boss_d and _is_in_front(boss_d.global_position):
+			mult *= duel.blocked_damage
+			combo_text("BLOCKED", Color(0.75, 0.8, 0.9))
+			if _counter_cooldown_left <= 0.0 and _windup_left <= 0.0 and _leap_left <= 0.0:
+				_counter_cooldown_left = duel.counter_cooldown
+				_counter_ready = true
+		else:
+			combo_text("FROM BEHIND!", Color(1.0, 0.85, 0.3))
 	# GUARD STANCE (duel): your slash from the front is blocked, and he ripostes.
 	if stance == "guard" and source == "boss" and not is_poison:
 		var boss_g := _get_boss()
@@ -718,7 +785,34 @@ func _fight_boss(boss: Boss, speed_mult: float) -> Vector3:
 func _start_windup(kind: String, dir: Vector3) -> void:
 	_windup_kind = kind
 	_windup_dir = dir
-	if kind == "strike":
+	var duel := DuelSettings.current()
+	var red := Color(1.0, 0.15, 0.08)
+	if kind == "sweep":
+		_windup_left = duel.sweep_windup
+		Effects.spawn_telegraph_cone(get_parent(), global_position, atan2(dir.x, dir.z), duel.sweep_range, duel.sweep_arc_degrees, _windup_left, red)
+		play_attack_animation(_windup_left)
+	elif kind == "spin_pattern":
+		_windup_left = duel.spin_windup
+		Effects.spawn_telegraph_circle(get_parent(), global_position, duel.spin_radius, _windup_left, red)
+	elif kind == "counter":
+		_windup_left = duel.counter_windup
+		Effects.spawn_telegraph_cone(get_parent(), global_position, atan2(dir.x, dir.z), 3.0, 110.0, _windup_left, Color(1.0, 0.45, 0.15))
+		play_attack_animation(_windup_left)
+	elif kind == "leap":
+		_windup_left = duel.leap_windup
+		var boss := _get_boss()
+		var goal := boss.global_position + boss.velocity * 0.25 if boss else global_position + dir * 4.0
+		goal.y = 0.0
+		var hop := goal - global_position
+		hop.y = 0.0
+		if hop.length() > duel.leap_max_distance:
+			goal = global_position + hop.normalized() * duel.leap_max_distance
+		_windup_center = Arena.clamp_position(goal, body_radius)
+		Effects.spawn_telegraph_circle(get_parent(), _windup_center, duel.leap_radius, _windup_left, red)
+		if model:
+			var crouch := model.create_tween()
+			crouch.tween_property(model, "scale", Vector3(1.1, 0.8, 1.1) * base_model_scale, _windup_left * 0.8)
+	elif kind == "strike":
 		_windup_left = strike_windup
 		_windup_center = global_position + dir * (body_radius + strike_radius * 0.8)
 		Effects.spawn_telegraph_circle(get_parent(), _windup_center, strike_radius, strike_windup)
@@ -746,6 +840,17 @@ func _start_windup(kind: String, dir: Vector3) -> void:
 
 
 func _release_windup() -> void:
+	if _windup_kind in ["sweep", "spin_pattern", "counter"]:
+		_release_pattern()
+		return
+	if _windup_kind == "leap":
+		_leap_from = global_position
+		_leap_to = _windup_center
+		_leap_left = LEAP_TIME
+		if model:
+			model.scale = Vector3.ONE * base_model_scale
+		Effects.spawn_puff(get_parent(), global_position, Color(0.5, 0.45, 0.4, 0.5), 10, 1.0)
+		return
 	if _windup_kind == "spin":
 		_do_spin()
 		return
@@ -941,6 +1046,8 @@ func stagger(duration: float) -> void:
 
 ## The boss swipes his claws: sometimes he jumps back out of reach.
 func _on_boss_claw_started(from: Vector3, reach: float) -> void:
+	if is_open() or _leap_left > 0.0:
+		return
 	if is_dead or _dodge_cooldown_left > 0.0 or _windup_left > 0.0 or _dash_left > 0.0 or state == "exhausted" or state == "down":
 		return
 	var away := global_position - from
@@ -955,6 +1062,8 @@ func _on_boss_claw_started(from: Vector3, reach: float) -> void:
 
 
 func _on_boss_slam_started(center: Vector3, radius: float) -> void:
+	if is_open() or _leap_left > 0.0:
+		return
 	# LIGHT FEET (duel): he always sidesteps the Break, then lunges back.
 	if stance == "evasive" and not is_dead and state != "down" and _stagger_left <= 0.0 and _windup_left <= 0.0 and _dash_left <= 0.0:
 		var boss := _get_boss()
@@ -981,6 +1090,139 @@ func _on_boss_slam_started(center: Vector3, radius: float) -> void:
 	_dodge_time_left = dodge_duration
 	_dodge_cooldown_left = dodge_cooldown
 	Effects.spawn_text(get_parent(), global_position + Vector3(0, 2.3, 0), "dodge", Color(0.8, 0.9, 1.0), 40)
+
+
+# ---------------------------------------------------------------- Duel patterns
+
+## True while he can be punished: after a combo (OPEN!), knocked DOWN,
+## staggered (parried, guard broken) or exhausted.
+func is_open() -> bool:
+	return _duel_open_left > 0.0 or state == "down" or state == "exhausted" or _stagger_left > 0.0
+
+
+## The duel fight: combos of red-warned patterns, then a window where he is
+## OPEN. Returns how he wants to move.
+func _duel_fight(boss: Boss, speed_mult: float) -> Vector3:
+	var duel := DuelSettings.current()
+	var dir := _dir_to(boss)
+	var dist := edge_distance_to(boss)
+	if _duel_open_left > 0.0:
+		# Out of breath: he stands there (hit him!).
+		return Vector3.ZERO
+	face_towards(boss.global_position)
+	# PATIENT (stance): never swing into a parry; after your dash, the overhead.
+	if stance == "patient":
+		if boss.is_parrying() or boss._dash_left > 0.0:
+			return -dir * move_speed * 0.4 * speed_mult
+		if _overhead_ready and dist <= strike_start_distance + 0.6:
+			_overhead_ready = false
+			_start_windup("overhead", dir)
+			return Vector3.ZERO
+	if _pattern_gap_left > 0.0:
+		return dir * move_speed * 0.35 * speed_mult
+	var pattern := ""
+	if dist < 1.6:
+		pattern = "spin_pattern" if randf() < 0.55 else "sweep"
+	elif dist < duel.sweep_range - 0.8:
+		pattern = "sweep" if randf() < 0.75 else "spin_pattern"
+	elif dist < duel.leap_max_distance:
+		pattern = "leap"
+	if pattern == "":
+		return dir * move_speed * speed_mult
+	if _combo_left <= 0:
+		_combo_left = randi_range(duel.combo_min, maxi(duel.combo_max, duel.combo_min))
+	_start_windup(pattern, dir)
+	return Vector3.ZERO
+
+
+## One pattern of the combo is over: a short gap, or the OPEN window.
+func _pattern_done() -> void:
+	var duel := DuelSettings.current()
+	_combo_left -= 1
+	if _combo_left > 0:
+		_pattern_gap_left = duel.pattern_gap
+		return
+	_duel_open_left = duel.open_window
+	Effects.spawn_text(get_parent(), global_position + Vector3(0, 2.8, 0), "OPEN!", Color(1.0, 0.95, 0.4), 62)
+	Effects.flash_model(model, Color(1.0, 0.9, 0.4, 0.5), 0.2)
+
+
+## Sweep (arc in front), spin (circle around him) or his quick counter.
+func _release_pattern() -> void:
+	var duel := DuelSettings.current()
+	var scale_dmg := damage / maxf(base_damage, 1.0)
+	var kind := _windup_kind
+	var hits: Array[Unit] = []
+	var amount := 0.0
+	if kind == "spin_pattern":
+		amount = duel.spin_damage
+		hits = _units_in_circle(global_position, duel.spin_radius)
+		Effects.spawn_shockwave(get_parent(), global_position, duel.spin_radius * 1.1, Color(1, 0.85, 0.5, 0.9), 0.3)
+		if model:
+			var turn := model.create_tween()
+			turn.tween_property(model, "rotation:y", model.rotation.y + TAU, 0.3)
+	else:
+		var reach := duel.sweep_range if kind == "sweep" else 3.0
+		var arc := duel.sweep_arc_degrees if kind == "sweep" else 110.0
+		amount = duel.sweep_damage if kind == "sweep" else duel.counter_damage
+		for unit in _units_in_circle(global_position, reach):
+			var to := unit.global_position - global_position
+			to.y = 0.0
+			if to.length() < body_radius + unit.body_radius or rad_to_deg(_windup_dir.angle_to(to)) <= arc / 2.0:
+				hits.append(unit)
+		Effects.spawn_claw_slash(get_parent(), global_position + Vector3(0, 1.0, 0), atan2(_windup_dir.x, _windup_dir.z),
+			reach, Color(1.0, 0.85, 0.5), 1.0, arc)
+	play_attack_animation(0.05)
+	var hit_boss := false
+	for unit in hits:
+		unit.take_damage(amount * scale_dmg, "hero")
+		var push := unit.global_position - global_position
+		push.y = 0.0
+		unit.apply_knockback(push.normalized() * (6.0 if unit is Boss else 4.0))
+		if unit is Boss:
+			hit_boss = true
+	if hit_boss:
+		Effects.hit_stop(get_tree(), 0.07)
+		Effects.shake_camera(get_viewport(), 0.2, 0.15)
+	if kind != "counter":
+		_pattern_done()
+
+
+func _land_leap() -> void:
+	var duel := DuelSettings.current()
+	var hit_boss := false
+	for unit in _units_in_circle(global_position, duel.leap_radius):
+		unit.take_damage(duel.leap_damage * damage / maxf(base_damage, 1.0), "hero")
+		var push := unit.global_position - global_position
+		push.y = 0.0
+		unit.apply_knockback(push.normalized() * 7.0 if push.length() > 0.1 else Vector3.BACK * 7.0)
+		if unit is Boss:
+			hit_boss = true
+	Effects.spawn_shockwave(get_parent(), global_position, duel.leap_radius * 1.3, Color(1, 0.8, 0.45, 0.9), 0.35)
+	Effects.spawn_puff(get_parent(), global_position, Color(0.45, 0.38, 0.36, 0.6), 14, 1.4)
+	Effects.spawn_ground_cracks(get_parent(), global_position, duel.leap_radius * 0.8, 7)
+	Effects.add_trauma(get_viewport(), 0.35 if hit_boss else 0.2)
+	if hit_boss:
+		Effects.hit_stop(get_tree(), 0.08)
+	_pattern_done()
+
+
+## A brute in the duel smashed him: DOWN, and open for a while.
+func brute_hit() -> void:
+	if is_dead or _brute_cooldown_left > 0.0:
+		stagger(0.3)
+		return
+	_brute_cooldown_left = 4.0
+	_windup_left = 0.0
+	_dash_left = 0.0
+	_leap_left = 0.0
+	if model:
+		model.position.y = 0.0
+	knock_down(true)
+	_duel_open_left = maxf(_duel_open_left, DuelSettings.current().brute_open_seconds)
+	last_brute_open_time = _time
+	Effects.spawn_text(get_parent(), global_position + Vector3(0, 3.6, 0), "BRUTE OPENS HIM UP!", Color(1.0, 0.7, 0.3), 64)
+	Effects.add_trauma(get_viewport(), 0.3)
 
 
 # ---------------------------------------------------------------- Duel test
@@ -1050,6 +1292,10 @@ func can_be_parried() -> bool:
 
 ## The boss parried his blow: he reels, open for a punish.
 func parried(stun_time: float) -> void:
+	_leap_left = 0.0
+	_combo_left = 0
+	if model:
+		model.position.y = 0.0
 	_windup_left = 0.0
 	_dash_left = 0.0
 	_open_after_dash = false

@@ -206,41 +206,89 @@ func _play_boss(delta: float) -> void:
 		take_screenshot("round%d_boss" % _game.round_number)
 
 
-## Duel test bot: 3 slashes in a row (he adapts: guard), a Break to crack it,
-## a dash/parry when he winds up, and a mix after that.
+## Duel test bot: step out of his red warnings (dash when it is close), punish
+## when he is OPEN, lure him into a brute, and repeat moves so he adapts.
 var _duel_plan: Array[String] = ["slash", "slash", "slash", "break", "slash", "break", "break", "break", "slash", "dash", "dash", "dash", "slash"]
 var _duel_step: int = 0
 var _duel_log: int = 0
 var _adapt_shot: bool = false
+var _warning_shot: bool = false
+var _brute_shot: bool = false
+var _punish_shot: bool = false
+var _seen_punish: float = -10.0
 func _play_duel(_delta: float, boss: Boss, hero: Hero, dist: float, to_hero: Vector3) -> void:
 	var duel := DuelSettings.current()
 	if int(_game.wave_manager.time_running / 10.0) > _duel_log:
 		_duel_log = int(_game.wave_manager.time_running / 10.0)
-		print("[autotest]   duel %ds: hero %d / %d (state '%s', stance '%s'), boss %d / %d, demons %d (brutes %d), last moves %s, fps %d" % [
-			int(_game.wave_manager.time_running), hero.health, hero.max_health, hero.state, hero.stance,
+		print("[autotest]   duel %ds: hero %d / %d (state '%s', stance '%s', open %s), boss %d / %d, demons %d (brutes %d), last moves %s, fps %d" % [
+			int(_game.wave_manager.time_running), hero.health, hero.max_health, hero.state, hero.stance, hero.is_open(),
 			boss.health, boss.max_health, Minion.all_alive(get_tree()).size(), _game.wave_manager._brutes_alive(),
 			boss.action_history, Engine.get_frames_per_second()])
 	if hero.stance != "" and not _adapt_shot:
 		_adapt_shot = true
 		print("[autotest] hero adapted: ", hero.stance)
-		_shot_later("duel_adapted", 0.3)
-	boss.ai_move_input = Vector2(to_hero.x, to_hero.z).normalized() if dist > duel.slash_range - 0.6 else Vector2.ZERO
-	# Parry his telegraphed blows when they are about to land.
-	if hero._windup_left > 0.0 and hero._windup_left < 0.25 and boss.can_use_move("dash") and _rng.randf() < 0.5:
+	if hero.last_brute_open_time > 0.0 and not _brute_shot:
+		_brute_shot = true
+		print("[autotest] a brute opened the hero up")
+		_shot_later("duel_brute_opening", 0.25)
+	if hero.last_punish_time > _seen_punish:
+		_seen_punish = hero.last_punish_time
+		if not _punish_shot:
+			_punish_shot = true
+			print("[autotest] punish hit")
+			take_screenshot("duel_punish")
+	var flat := Vector2(to_hero.x, to_hero.z)
+	# 1) He winds up a pattern: get out of the red area.
+	if hero._windup_left > 0.0 or hero._leap_left > 0.0:
+		if not _warning_shot and hero._windup_kind in ["sweep", "leap", "spin_pattern"] and hero._windup_left > 0.3:
+			_warning_shot = true
+			_shot_later("duel_warning", 0.3)
+		var center := hero._windup_center if hero._windup_kind == "leap" else hero.global_position
+		var radius := {"sweep": duel.sweep_range, "leap": duel.leap_radius, "spin_pattern": duel.spin_radius}.get(hero._windup_kind, 3.2) as float
+		var away := boss.global_position - center
+		away.y = 0.0
+		var in_danger := away.length() < radius + boss.body_radius + 0.8
+		if in_danger:
+			var out := Vector2(away.x, away.z).normalized()
+			boss.ai_move_input = (out + Vector2(-out.y, out.x) * 0.6).normalized()
+			if hero._windup_left < 0.3 and boss.can_use_move("dash"):
+				boss.try_dash_parry()
+		else:
+			boss.ai_move_input = Vector2.ZERO
+		return
+	# 2) He is OPEN: go in and hit.
+	if hero.is_open():
+		boss.ai_move_input = flat.normalized() if dist > duel.slash_range - 0.8 else Vector2.ZERO
+		var move: String = _duel_plan[_duel_step % _duel_plan.size()]
+		if move == "dash":
+			move = "slash" if _duel_step % 2 == 0 else move
+		var reach := duel.slash_range if move == "slash" else duel.break_radius * 1.4
+		if dist <= reach and boss.can_use_move(move):
+			match move:
+				"slash": boss.try_fast_slash()
+				"break": boss.try_heavy_break()
+				"dash": boss.try_dash_parry()
+			_duel_step += 1
+		return
+	# 3) He is pressing: keep some distance, and stand behind a brute so he
+	#    walks into it. Sometimes poke anyway (he blocks).
+	var brute: Minion = null
+	for m in Minion.all_alive(get_tree()):
+		if m.is_large:
+			brute = m
+	var goal := hero.global_position - to_hero.normalized() * 5.5
+	if brute:
+		var behind := brute.global_position - hero.global_position
+		behind.y = 0.0
+		goal = brute.global_position + behind.normalized() * 3.0
+	var to_goal := goal - boss.global_position
+	boss.ai_move_input = Vector2(to_goal.x, to_goal.z).normalized() if to_goal.length() > 0.8 else Vector2.ZERO
+	var plan_move: String = _duel_plan[_duel_step % _duel_plan.size()]
+	if plan_move == "dash" and boss.can_use_move("dash") and _rng.randf() < 0.02:
 		boss.try_dash_parry()
-		return
-	var move: String = _duel_plan[_duel_step % _duel_plan.size()]
-	var reach := duel.slash_range if move == "slash" else (duel.break_radius * 1.4 if move == "break" else 4.0)
-	if dist > reach or not boss.can_use_move(move):
-		return
-	match move:
-		"slash": boss.try_fast_slash()
-		"break": boss.try_heavy_break()
-		"dash": boss.try_dash_parry()
-	_duel_step += 1
-	if _fight_shot_taken != _game.round_number and hero.health < hero.max_health * 0.5:
-		_fight_shot_taken = _game.round_number
-		_shot_later("round%d_duel" % _game.round_number, 0.15)
+		_duel_step += 1
+	elif dist < duel.slash_range and boss.can_use_move("slash") and _rng.randf() < 0.05:
+		boss.try_fast_slash()
 
 
 # ---------------------------------------------------------------- Screens
