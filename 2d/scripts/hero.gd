@@ -983,6 +983,21 @@ var _leap_to: Vector2 = Vector2.ZERO
 var _leap_marker: Node2D
 var _nova_cooldown: float = 8.0
 var _nova_left: float = 0.0
+## PHASE 2 (at half health): SECOND WIND. He raises a SHIELD that blocks hits from
+## the front (SHIELD_CHARGES, one comes back every SHIELD_REGEN s) and calls down
+## SWORD RAIN around you. Slam, Earthquake, Bone Spikes and the Smash go through it.
+const SHIELD_CHARGES := 3
+const SHIELD_REGEN := 6.0
+const SHIELD_BLOCK := 0.2
+const UNBLOCKABLE := ["slam", "earthquake", "spikes", "smash", "wall", "dash"]
+const RAIN_EVERY := 7.0
+const RAIN_DELAY := 1.0
+const RAIN_RADIUS := 1.4
+const RAIN_DAMAGE := 1.6
+var phase_two: bool = false
+var shield: int = 0
+var _shield_regen: float = 0.0
+var _rain_left: float = 3.0
 
 
 func has_adapted(kind: String) -> bool:
@@ -1001,6 +1016,8 @@ func _duel_process(delta: float) -> void:
 	var px := Arena.PX
 	_update_stamina(delta)
 	var boss := _get_boss()
+	if phase_two:
+		_phase_two_process(delta, boss)
 
 	_leap_cooldown -= delta
 	_nova_cooldown -= delta
@@ -1129,6 +1146,7 @@ func _shoot(boss: Boss) -> void:
 	var aim := boss.global_position + boss.velocity * 0.35 + Vector2(0, -0.6 * Arena.PX)
 	var from := global_position + Vector2(0, -0.8 * Arena.PX)
 	play_attack_animation(0.1)
+	Sfx.play(self, "bolt", -8.0)
 	var dir := (aim - from).normalized()
 	# Sometimes a VOLLEY: three bolts in a fan (rangers do it more often).
 	if randf() < (0.5 if hero_class == "ranger" else 0.25):
@@ -1178,6 +1196,7 @@ func _try_roll(boss: Boss, kind: String, adapted_roll: bool) -> void:
 	_spend_stamina(ROLL_COST)
 	Effects.spawn_ring(get_parent(), global_position, 0.6, Color(0.8, 0.9, 1.0, 0.4), 0.25)
 	Effects.spawn_sparks(get_parent(), global_position, Color(0.6, 0.55, 0.5), 10, 3.0, 0.12)
+	Sfx.play(self, "roll", -6.0)
 
 
 ## Away from the danger, and never into a wall or lava. ZERO = trapped.
@@ -1357,6 +1376,7 @@ func _update_leap(delta: float, boss: Boss) -> void:
 	Effects.spawn_sparks(get_parent(), _leap_to, Color(0.75, 0.7, 0.6), 24, 7.0, 0.14)
 	Effects.spawn_decal(get_parent(), _leap_to, 1.0, Color(0.1, 0.07, 0.05, 0.45), 6.0)
 	Effects.shake_camera(get_viewport(), 0.2, 0.18)
+	Sfx.play(self, "heavy", -2.0, 1.3)
 	_retreat_left = 0.6
 	if boss and not boss.is_dead and boss.in_arena and not boss.is_dashing():
 		if Arena.meters(boss.global_position, _leap_to) <= LEAP_RADIUS + boss.body_radius:
@@ -1374,6 +1394,7 @@ func _start_nova() -> void:
 
 
 func _finish_nova() -> void:
+	Sfx.play(self, "heal")
 	heal(max_health * NOVA_HEAL)
 	Effects.spawn_ring(get_parent(), global_position, 3.0, Color(1, 0.95, 0.6, 0.8), 0.4)
 	Effects.spawn_sparks(get_parent(), global_position, Color(1, 0.95, 0.6), 30, 6.0, 0.12)
@@ -1392,7 +1413,28 @@ func duel_hit(kind: String, base: float, bonus_by_source: Dictionary, execution:
 		if kind != "beam":
 			Effects.spawn_text(get_parent(), global_position + Vector2(0, -2.4 * Arena.PX), "rolled", Color(0.8, 0.9, 1.0), 52)
 		return 0.0
+	# Phase 2 shield: blocks from the front (not while he is down or exhausted).
+	var boss_node := _get_boss()
+	if phase_two and shield > 0 and not UNBLOCKABLE.has(kind) and _stagger_left <= 0.0 and not is_exhausted() and boss_node:
+		var from_dir := (boss_node.global_position - global_position).normalized()
+		if facing.dot(from_dir) > 0.2:
+			shield -= 1
+			_shield_regen = SHIELD_REGEN
+			last_hit_blocked = true
+			Sfx.play(self, "block", -2.0)
+			Effects.spawn_ring(get_parent(), global_position, 1.1, Color(0.6, 0.8, 1.0, 0.8), 0.25)
+			Effects.spawn_sparks(get_parent(), global_position + from_dir * 0.6 * Arena.PX, Color(0.75, 0.85, 1.0), 12, 5.0, 0.1)
+			if shield <= 0:
+				Effects.spawn_text(get_parent(), global_position + Vector2(0, -3.0 * Arena.PX), "SHIELD BROKEN", Color(0.7, 0.85, 1.0), 52, true)
+			take_reap(base * SHIELD_BLOCK, {}, false)
+			return 0.0  # Blocked: no marks, no knock-back.
+	if phase_two and kind == "smash" and shield > 0:
+		shield = 0
+		_shield_regen = SHIELD_REGEN
+		Effects.spawn_text(get_parent(), global_position + Vector2(0, -3.0 * Arena.PX), "SHIELD SHATTERED", Color(0.7, 0.85, 1.0), 56, true)
 	_cancel_duel_actions()  # Any hit breaks his Nova / leap wind-up / slash.
+	if kind != "beam":
+		Sfx.play(self, "hit", -3.0, 1.15)
 	var mult := 1.3 if (is_exhausted() or _stagger_left > 0.0) else 1.0
 	if kind != "beam" and kind != "wall":
 		Effects.spawn_sparks(get_parent(), global_position + Vector2(0, -0.6 * Arena.PX), Color(0.8, 0.05, 0.08), 14, 5.0, 0.11)
@@ -1400,7 +1442,80 @@ func duel_hit(kind: String, base: float, bonus_by_source: Dictionary, execution:
 	var bonus := {}
 	for source in bonus_by_source:
 		bonus[source] = float(bonus_by_source[source]) * mult
-	return take_reap(base * mult, bonus, execution)
+	var dealt := take_reap(base * mult, bonus, execution)
+	if not phase_two and not is_dead and health <= max_health * 0.5:
+		_enter_phase_two()
+	return dealt
+
+
+# ---------------------------------------------------------------- Phase 2: Second Wind
+
+func _enter_phase_two() -> void:
+	phase_two = true
+	shield = SHIELD_CHARGES
+	_rain_left = 2.5
+	stamina = stamina_max
+	_exhausted_left = 0.0
+	_stagger_left = minf(_stagger_left, 0.3)
+	move_speed *= 1.1
+	Sfx.play(self, "hero_rise", 2.0)
+	Effects.slow_motion(get_tree(), 0.3, 0.7)
+	Effects.zoom_punch(get_viewport(), 0.12, 0.6)
+	Effects.spawn_ring(get_parent(), global_position, 3.5, Color(1, 0.9, 0.5, 0.8), 0.6)
+	Effects.spawn_sparks(get_parent(), global_position, Color(1, 0.92, 0.6), 50, 8.0, 0.14)
+	Effects.spawn_text(get_parent(), global_position + Vector2(0, -4.6 * Arena.PX), "SECOND WIND - THE HERO RISES", Color(1, 0.9, 0.55), 64, true)
+	Effects.spawn_text(get_parent(), global_position + Vector2(0, -3.4 * Arena.PX), "shield up: hit him from behind, or Slam / Smash / Quake / Spikes", Color(0.75, 0.85, 1.0), 34, true)
+	var boss := _get_boss()
+	if boss:
+		boss.apply_knockback((boss.global_position - global_position).normalized() * 12.0)
+	modulate = Color(1.15, 1.08, 0.9)
+
+
+func _phase_two_process(delta: float, boss: Boss) -> void:
+	if shield < SHIELD_CHARGES:
+		_shield_regen -= delta
+		if _shield_regen <= 0.0:
+			shield += 1
+			_shield_regen = SHIELD_REGEN
+			Sfx.play(self, "block", -10.0, 1.4)
+	_rain_left -= delta
+	if _rain_left <= 0.0 and boss and boss.in_arena and not boss.is_dead and _stagger_left <= 0.0:
+		_rain_left = RAIN_EVERY
+		_sword_rain(boss)
+
+
+## SWORD RAIN: glowing circles around you, swords fall a second later. Move!
+func _sword_rain(boss: Boss) -> void:
+	var spots: Array = [boss.global_position]
+	for i in 3:
+		spots.append(Arena.clamp_position(boss.global_position + Vector2.from_angle(randf() * TAU) * randf_range(1.8, 3.5) * Arena.PX))
+	var markers: Array = []
+	for p in spots:
+		var ring := GroundCircle.new()
+		ring.radius = RAIN_RADIUS * Arena.PX
+		ring.color = Color(1, 0.9, 0.4, 0.25)
+		get_parent().add_child(ring)
+		ring.global_position = p
+		markers.append(ring)
+		Effects.spawn_ring(get_parent(), p, RAIN_RADIUS, Color(1, 0.9, 0.5, 0.6), RAIN_DELAY)
+	Sfx.play(self, "warn", -4.0)
+	Effects.spawn_text(get_parent(), boss.global_position + Vector2(0, -5.0 * Arena.PX), "SWORD RAIN", Color(1, 0.9, 0.5), 44, true)
+	await get_tree().create_timer(RAIN_DELAY, false).timeout
+	for m in markers:
+		if is_instance_valid(m):
+			m.queue_free()
+	if is_dead or not is_instance_valid(boss):
+		return
+	var hit := false
+	for p in spots:
+		Effects.spawn_ring(get_parent(), p, RAIN_RADIUS, Color(1, 0.95, 0.7, 0.9), 0.25)
+		Effects.spawn_sparks(get_parent(), p, Color(1, 0.95, 0.7), 14, 6.0, 0.12)
+		Effects.spawn_slash(get_parent(), p + Vector2(0, -1.5 * Arena.PX), Vector2.DOWN, 1.4, 12.0, Color(1, 0.95, 0.75))
+		if not hit and boss.in_arena and not boss.is_dead and not boss.is_dashing() and Arena.meters(boss.global_position, p) <= RAIN_RADIUS + boss.body_radius * 0.6:
+			hit = true
+			boss.take_damage(damage * DAMAGE_VS_BOSS * RAIN_DAMAGE, "hero")
+	Sfx.play(self, "spikes", -2.0, 1.4)
+	Effects.shake_camera(get_viewport(), 0.12, 0.12)
 
 
 func knock_down(seconds: float) -> void:
@@ -1481,6 +1596,11 @@ func debug_reset() -> void:
 	_heavy_cooldown_left = 2.5
 	_leap_left = 0.0
 	_nova_left = 0.0
+	if phase_two:
+		phase_two = false
+		shield = 0
+		move_speed /= 1.1
+		modulate = Color.WHITE
 	if model:
 		model.position = Vector2.ZERO
 	global_position = Arena.hero_door() + Vector2(0, 4.0 * Arena.PX)
@@ -1539,6 +1659,11 @@ class _DuelOverlay extends Node2D:
 	func _draw() -> void:
 		if hero == null or hero.is_dead:
 			return
+		if hero.phase_two and hero.shield > 0:
+			var a := hero.facing.angle()
+			var r := (hero.body_radius + 0.5) * Arena.PX
+			var col := Color(0.6, 0.82, 1.0, 0.45 + 0.15 * hero.shield)
+			draw_arc(Vector2(0, -0.5 * Arena.PX), r, a - 0.9, a + 0.9, 18, col, 3.0 + 2.0 * hero.shield)
 		if hero.is_rolling():
 			draw_line(Vector2.ZERO, -hero._dodge_dir * 1.6 * Arena.PX, Color(0.8, 0.9, 1.0, 0.5), 6.0)
 		if hero.is_exhausted() or hero.is_staggered():

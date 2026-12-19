@@ -303,4 +303,11 @@ Menu, The Altar, the hero intro card and the 12-round flow are unchanged.
 - **EXECUTION**: 6+ marks AND he is exhausted or knocked down, then Slam.
 - **He adapts** (3-slot strip under his health): start the same attack 3 times in a row
   and he rolls away from it the instant you start it. Never immune. See `scripts/hero_adapt.gd`.
+- Feel (Dec 19): the boss turns fast while walking (slow only while attacking), leans into
+  his steps, and **Space dash cancels** an attack or recovery. No screen shake on steps.
+- **RAGE** fills when you hit him and drains when you are passive. Full = ENRAGED (8 s):
+  bigger boss, larger attacks, shorter wind-ups.
+- **Hero phase 2** at half health: SECOND WIND - a front shield (3 charges, regrows) and
+  SWORD RAIN around you. Slam, Smash, Earthquake and Spikes go through the shield.
+- **Sound**: generated in code (`scripts/sfx.gd`), no sound files.
 - Debug: **F5** reset fight, **F6** force an adaptation, **F7** set up an Execution.

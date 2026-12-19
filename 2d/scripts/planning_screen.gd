@@ -165,7 +165,8 @@ func _horde_row(round_number: int) -> Control:
 	if Features.duel_test_mode:
 		text.text = "[center]He is small and fast: he circles you, shoots, LEAPS at you and ROLLS out of your attacks. Every roll costs him [b]STAMINA[/b].\n" \
 			+ "Use [b]LAVA[/b] and the walls to cut off his escape. Out of stamina (or knocked down) with 6+ marks: [b]SLAM[/b] for an [color=#d49b35][b]EXECUTION[/b][/color].\n" \
-			+ "After each attack you are stuck in RECOVERY for a moment - that is when he dives in. Dash out of his red cone.\n" \
+			+ "After each attack you are stuck in RECOVERY for a moment - that is when he dives in. Space DASH cancels an attack.\n" \
+			+ "Hitting him fills your RAGE: full rage makes you bigger and your attacks larger. At half health he gets a SECOND WIND (shield + Sword Rain).\n" \
 			+ "[color=#7a6f64]WASD move  ·  Left click x3 Combo  ·  Right click Slam  ·  Q / E / R your 3 chosen attacks (buy and swap them at The Altar)  ·  Space Dash  ·  1 Imp Rush[/color][/center]"
 	box.add_child(text)
 	return box

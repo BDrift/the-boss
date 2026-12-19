@@ -229,7 +229,7 @@ func _process(delta: float) -> void:
 	if phase == Phase.BOSS:
 		round_time += delta
 		# Rage: the hero is surrounded by many troops.
-		if is_instance_valid(hero) and not hero.is_dead:
+		if is_instance_valid(hero) and not hero.is_dead and not Features.duel_test_mode:
 			var close := 0
 			for minion in get_tree().get_nodes_in_group("minions"):
 				if Arena.meters(minion.global_position, hero.global_position) < 3.5:
@@ -252,6 +252,9 @@ func _on_boss_landed() -> void:
 
 func _on_hero_damaged(amount: float, source: String) -> void:
 	damage_tracker.record(amount, source)
+	if Features.duel_test_mode and is_instance_valid(hero) and hero.max_health > 0.0:
+		boss.on_duel_hit(amount / hero.max_health * 100.0)  # Rage: you hit him.
+		return
 	# Rage: your demons hurting the hero makes the boss angrier.
 	if source != "boss" and is_instance_valid(hero) and hero.max_health > 0.0:
 		boss.add_rage(boss.rage_per_hero_damage_percent * amount / hero.max_health * 100.0)
