@@ -93,6 +93,9 @@ func _play_boss(delta: float) -> void:
 		boss.ai_move_input = Vector2.ZERO
 		return
 	boss.aim_point = hero.global_position
+	if Features.duel_test_mode:
+		_play_duel(boss, hero, delta)
+		return
 	var to_hero := _flat(hero.global_position - boss.global_position)
 	var dist := to_hero.length()
 	# His heavy strike is coming: dash out of the cone (a good player does this ~75 % of the time).
@@ -135,6 +138,38 @@ func _play_boss(delta: float) -> void:
 	if _fight_shot_taken != _game.round_number and hero.can_be_executed() and dist < 5.0:
 		_fight_shot_taken = _game.round_number
 		take_screenshot("round%d_execute" % _game.round_number)
+
+
+## Duel test bot: Reaps to mark him, Heavy Break when he is open or carries marks,
+## dashes out of his heavy strike, Imp Rush on his wind-ups.
+func _play_duel(boss: Boss, hero: Hero, delta: float) -> void:
+	var to_hero := _flat(hero.global_position - boss.global_position)
+	var dist := boss.edge_distance_to(hero)
+	if hero.is_winding_up():
+		if not _dodge_roll_done:
+			_dodge_roll_done = true
+			if _rng.randf() < 0.4:
+				_game.horde_control.give_order("imp")
+			elif _rng.randf() < 0.7:
+				var side: Vector2 = to_hero.orthogonal().normalized() * (1.0 if _rng.randf() < 0.5 else -1.0)
+				boss.aim_point = boss.global_position + (side - to_hero.normalized()) * Arena.PX
+				boss.face_towards(boss.aim_point)
+				boss.try_dash()
+				boss.aim_point = hero.global_position
+	else:
+		_dodge_roll_done = false
+	boss.ai_move_input = to_hero.normalized() if dist > 1.0 else Vector2.ZERO
+	if dist < 2.2:
+		if hero.is_staggered() or hero.mark_count() >= 4.0:
+			boss.try_heavy_break()
+		elif boss.can_slam() and _rng.randf() < delta * 6.0:
+			boss.try_slam()
+	if _hordes_shot_taken != _game.round_number and _game.round_time > 8.0:
+		_hordes_shot_taken = _game.round_number
+		take_screenshot("round%d_duel" % _game.round_number)
+	if _fight_shot_taken != _game.round_number and (hero.is_guard_broken() or hero.is_blocking()):
+		_fight_shot_taken = _game.round_number
+		take_screenshot("round%d_guard" % _game.round_number)
 
 
 # ---------------------------------------------------------------- Screens

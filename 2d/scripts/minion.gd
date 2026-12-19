@@ -112,6 +112,9 @@ var _order_hit: bool = false
 var _windup_left: float = 0.0
 ## Changes every time this demon is reused, so an old wind-up never lands on a new life.
 var _life_id: int = 0
+## Duel test: imps are brief helpers, they fade after this many seconds.
+const DUEL_IMP_LIFE := 9.0
+var _age: float = 0.0
 
 
 func _ready() -> void:
@@ -169,6 +172,11 @@ func _physics_process(delta: float) -> void:
 	if is_dead:
 		return
 	update_status_effects(delta)
+	if Features.duel_test_mode:
+		_age += delta
+		if _age >= DUEL_IMP_LIFE:
+			die()
+			return
 	_attack_cooldown_left = maxf(_attack_cooldown_left - delta, 0.0)
 	_dive_cooldown_left = maxf(_dive_cooldown_left - delta, 0.0)
 	_charge_left = maxf(_charge_left - delta, 0.0)
@@ -436,6 +444,7 @@ func reset_for_reuse() -> void:
 	_end_order()
 	_windup_left = 0.0
 	_life_id += 1
+	_age = 0.0
 	_charging = 0.0
 	_poison_dps = 0.0
 	_poison_time_left = 0.0

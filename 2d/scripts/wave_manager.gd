@@ -66,6 +66,8 @@ func start(boss: Boss, round_num: int) -> void:
 	boss_phase = false
 	_elapsed = 0.0
 	_spawn_budget = 1.5  # A few packs right away.
+	if Features.duel_test_mode:
+		_spawn_budget = 0.0  # The first imp pair right away.
 	spawned_total = 0
 	time_left = get_duration()
 
@@ -119,6 +121,9 @@ func _process(delta: float) -> void:
 	if not running or _boss == null:
 		return
 	_elapsed += delta
+	if Features.duel_test_mode:
+		_duel_process(delta)
+		return
 	# The horde never stops in a round now (the boss fights inside it from the start).
 	# get_duration() is only how long the horde takes to reach full speed.
 	time_left = maxf(get_duration() - _elapsed, 0.0)
@@ -144,9 +149,32 @@ func _pick_type() -> String:
 	return "imp"
 
 
+## Duel test: no horde. A pair of imps every DUEL_IMP_EVERY seconds, never more than
+## Features.DUEL_MAX_IMPS alive. They are helpers: interrupts and marks.
+const DUEL_IMP_EVERY := 4.0
+
+
+func _duel_process(delta: float) -> void:
+	time_left = 0.0
+	_spawn_budget -= delta
+	if _spawn_budget > 0.0:
+		return
+	_spawn_budget = DUEL_IMP_EVERY
+	var alive := get_tree().get_nodes_in_group("minions").size()
+	var free := Features.DUEL_MAX_IMPS - alive
+	if free <= 0:
+		return
+	var gate: Vector2 = Arena.GATES[randi() % Arena.GATES.size()]
+	var spot := Arena.to_px(gate - gate.normalized() * 1.5)
+	Effects.spawn_ring(_boss.get_parent(), spot, 1.0, Color(1, 0.3, 0.1, 0.5), 0.4)
+	for i in mini(2, free):
+		_boss.spawn_one("imp", spot + Vector2(randf_range(-1, 1), randf_range(-1, 1)) * Arena.PX)
+		spawned_total += 1
+
+
 ## Shift Gates: "packs" packs at once out of one gate.
 func burst_from_gate(gate: int, packs: int) -> void:
-	if not running:
+	if not running or Features.duel_test_mode:
 		return
 	for i in packs:
 		_spawn_pack(_pick_type(), gate)

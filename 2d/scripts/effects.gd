@@ -22,7 +22,12 @@ static func spawn_ring(parent: Node, pos: Vector2, radius: float, color: Color, 
 
 
 ## A floating text (like "PARRY!") that rises and fades.
-static func spawn_text(parent: Node, pos: Vector2, text: String, color: Color = Color.WHITE, size: int = 64) -> void:
+## "important" texts (Execution, guard broken, adaptations) always show.
+static func spawn_text(parent: Node, pos: Vector2, text: String, color: Color = Color.WHITE, size: int = 64, important: bool = false) -> void:
+	# Duel test: no floating-text spam over the fight, so the hero's telegraphs stay readable.
+	# Small chatter is dropped, and big texts need some room in time and space.
+	if Features.duel_test_mode and not important and not _text_allowed(pos, size):
+		return
 	var label := _make_label(text, color, int(size * 0.55))
 	parent.add_child(label)
 	label.global_position = pos - label.size / 2.0
@@ -33,9 +38,27 @@ static func spawn_text(parent: Node, pos: Vector2, text: String, color: Color = 
 	tween.chain().tween_callback(label.queue_free)
 
 
+static var _last_texts: Array = []
+
+
+static func _text_allowed(pos: Vector2, size: int) -> bool:
+	if size < 50:
+		return false
+	var now := Time.get_ticks_msec()
+	_last_texts = _last_texts.filter(func(t): return now - int(t[0]) < 700)
+	for t in _last_texts:
+		if (t[1] as Vector2).distance_to(pos) < 4.0 * Arena.PX:
+			return false
+	_last_texts.append([now, pos])
+	return true
+
+
 ## A small number that pops up where damage was done.
 static func spawn_damage_number(parent: Node, pos: Vector2, amount: float, color: Color) -> void:
 	if not Settings.damage_numbers or amount < 0.5:
+		return
+	# Duel test: only the numbers that matter (no imp scratches).
+	if Features.duel_test_mode and amount < 15.0:
 		return
 	var label := _make_label(str(roundi(amount)), color, 20 if amount < 30.0 else 30)
 	parent.add_child(label)

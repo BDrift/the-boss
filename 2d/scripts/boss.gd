@@ -18,6 +18,8 @@ signal landed
 signal rage_changed(current: float)
 ## A Reap hit the hero: how many marks it used, and if it was an Execution.
 signal reaped(marks: float, execution: bool)
+## Duel test: the boss starts an attack ("reap" or "heavy"), so the hero can react.
+signal attack_started(kind: String, windup: float)
 
 @export_group("Movement")
 @export var move_speed: float = 4.0
@@ -108,7 +110,7 @@ var on_sideline: bool = false
 ## BLOOD: the money of this run (round_extras.gd). Dying demons give it.
 var blood: float = 0.0
 
-var spell_cooldowns: Dictionary = {"fire_rain": 0.0, "fear_roar": 0.0, "dash": 0.0, "breath": 0.0}
+var spell_cooldowns: Dictionary = {"fire_rain": 0.0, "fear_roar": 0.0, "dash": 0.0, "breath": 0.0, "heavy": 0.0}
 ## The rage meter, 0 - 100 (see the "Rage" group above).
 var rage: float = 0.0
 ## Seconds of enrage left, and how strong it is (0 - 1, from the rage at landing).
@@ -269,6 +271,15 @@ func _physics_process(delta: float) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if is_dead or controlled_by_ai or not in_arena:
 		return
+	if Features.duel_test_mode:
+		# Duel test: left click Reap, right click Heavy Break, Space dash. Nothing else.
+		if event.is_action_pressed("attack"):
+			try_slam()
+		elif event.is_action_pressed("boss_dash"):
+			try_dash()
+		elif event.is_action_pressed("boss_breath"):
+			try_heavy_break()
+		return
 	if event.is_action_pressed("attack"):
 		try_slam()
 	elif event.is_action_pressed("spell_1"):
@@ -343,6 +354,8 @@ func can_slam() -> bool:
 
 
 func get_slam_cooldown_ratio() -> float:
+	if Features.duel_test_mode:
+		return _slam_cooldown_left / DUEL_REAP_COOLDOWN
 	return _slam_cooldown_left / get_slam_cooldown()
 
 
@@ -352,6 +365,9 @@ func get_slam_center() -> Vector2:
 
 func try_slam() -> void:
 	if not can_slam():
+		return
+	if Features.duel_test_mode:
+		_duel_reap()
 		return
 	_is_slamming = true
 	_slam_cooldown_left = get_slam_cooldown()
@@ -588,7 +604,10 @@ func try_dash() -> void:
 				var unit := hero as Unit
 				if not unit.is_dead and edge_distance_to(unit) < 0.6:
 					hit = true
-					unit.take_damage(dash_damage * mult("slam_damage"), "boss")
+					if Features.duel_test_mode and unit is Hero:
+						(unit as Hero).duel_hit("dash", dash_damage * mult("slam_damage"), {}, 15.0, false, start)
+					else:
+						unit.take_damage(dash_damage * mult("slam_damage"), "boss")
 					unit.apply_knockback(dir * 14.0)
 					Effects.hit_stop(get_tree(), 0.06)
 					Effects.spawn_sparks(_units_parent, unit.global_position, Color(1, 0.4, 0.1), 24, 7.0, 0.14)
@@ -728,3 +747,112 @@ var _dashing: bool = false
 ## True while the Demon Dash is moving (the hero's heavy strike misses a dashing boss).
 func is_dashing() -> bool:
 	return _dashing
+
+
+# ================================================================ DUEL TEST
+# (Features.duel_test_mode) REAP = fast strike that puts a MARK on the hero (if he
+# doesn't block it). HEAVY BREAK = slow, telegraphed blow that cracks his guard and
+# USES UP the marks. EXECUTION only with setup: guard broken (he is stunned) AND
+# Hero.EXECUTE_AT marks or more.
+const DUEL_REAP_WINDUP := 0.12
+const DUEL_REAP_COOLDOWN := 0.45
+const DUEL_REAP_DAMAGE := 45.0
+const DUEL_REAP_REACH := 1.6
+const DUEL_REAP_RADIUS := 1.6
+const DUEL_REAP_GUARD := 10.0
+const HEAVY_BREAK_WINDUP := 0.45
+const HEAVY_BREAK_COOLDOWN := 2.5
+const HEAVY_BREAK_DAMAGE := 110.0
+const HEAVY_BREAK_REACH := 2.0
+const HEAVY_BREAK_RADIUS := 2.0
+## Guard damage: base + per mark used up.
+const HEAVY_BREAK_GUARD := 30.0
+const HEAVY_BREAK_GUARD_PER_MARK := 12.0
+## The mark bonus is multiplied by this on an EXECUTION.
+const DUEL_EXECUTION_MULT := 2.5
+
+
+func _duel_reap() -> void:
+	_is_slamming = true
+	_slam_cooldown_left = DUEL_REAP_COOLDOWN
+	attack_started.emit("reap", DUEL_REAP_WINDUP)
+	play_attack_animation(DUEL_REAP_WINDUP)
+	await get_tree().create_timer(DUEL_REAP_WINDUP, false).timeout
+	_is_slamming = false
+	if is_dead or not in_arena:
+		return
+	var center := global_position + facing * DUEL_REAP_REACH * Arena.PX
+	Effects.spawn_slash(_units_parent, global_position, facing, DUEL_REAP_REACH + DUEL_REAP_RADIUS * 0.6, 50.0, Color(1, 0.55, 0.45))
+	for node in get_tree().get_nodes_in_group("hero"):
+		var hero := node as Hero
+		if hero == null or hero.is_dead or Arena.meters(hero.global_position, center) > DUEL_REAP_RADIUS + hero.body_radius:
+			continue
+		var dmg := DUEL_REAP_DAMAGE * maxf(mult("slam_damage"), 0.2) * (1.0 + enrage_slam_bonus * enrage_factor())
+		hero.duel_hit("reap", dmg, {}, DUEL_REAP_GUARD, false, global_position)
+		if not hero.last_hit_blocked:
+			hero.add_mark("boss", 1.0)
+			hero.apply_knockback((hero.global_position - global_position).normalized() * 3.0)
+			Effects.hit_stop(get_tree(), 0.03)
+		Effects.spawn_sparks(_units_parent, hero.global_position, Color(1.0, 0.5, 0.3), 10, 5.0, 0.1)
+
+
+func get_heavy_break_ratio() -> float:
+	return spell_cooldowns["heavy"] / HEAVY_BREAK_COOLDOWN
+
+
+## HEAVY BREAK (right click in the duel).
+func try_heavy_break() -> void:
+	if spell_cooldowns["heavy"] > 0.0 or not in_arena or is_dead or _stun_left > 0.0 or _is_slamming:
+		return
+	spell_cooldowns["heavy"] = HEAVY_BREAK_COOLDOWN
+	_is_slamming = true
+	attack_started.emit("heavy", HEAVY_BREAK_WINDUP)
+	var center := global_position + facing * HEAVY_BREAK_REACH * Arena.PX
+	Effects.spawn_ring(_units_parent, center, HEAVY_BREAK_RADIUS, Color(1, 0.75, 0.2, 0.3), HEAVY_BREAK_WINDUP)
+	play_attack_animation(HEAVY_BREAK_WINDUP)
+	await get_tree().create_timer(HEAVY_BREAK_WINDUP, false).timeout
+	_is_slamming = false
+	if is_dead or not in_arena:
+		return
+	center = global_position + facing * HEAVY_BREAK_REACH * Arena.PX
+	Effects.spawn_ring(_units_parent, center, HEAVY_BREAK_RADIUS, Color(1, 0.75, 0.2, 0.85), 0.35)
+	Effects.spawn_sparks(_units_parent, center, Color(1.0, 0.7, 0.2), 24, 7.0, 0.14)
+	Effects.shake_camera(get_viewport(), 0.22, 0.2)
+	for node in get_tree().get_nodes_in_group("hero"):
+		var hero := node as Hero
+		if hero == null or hero.is_dead or Arena.meters(hero.global_position, center) > HEAVY_BREAK_RADIUS + hero.body_radius:
+			continue
+		# Execution needs setup: his guard broken / stunned AND enough marks.
+		var was_open := hero.is_staggered()
+		var marks := hero.consume_marks()
+		var count: float = marks["count"]
+		var execution := was_open and count >= Hero.EXECUTE_AT
+		var base := HEAVY_BREAK_DAMAGE * maxf(mult("slam_damage"), 0.2) * (1.0 + enrage_slam_bonus * enrage_factor())
+		var bonus_total := base * reap_bonus_per_mark * count * (DUEL_EXECUTION_MULT if execution else 1.0)
+		var by_source := {}
+		for source in marks["by_source"]:
+			by_source[source] = bonus_total * float(marks["by_source"][source]) / maxf(count, 0.001)
+		var total := hero.duel_hit("heavy", base, by_source, HEAVY_BREAK_GUARD + HEAVY_BREAK_GUARD_PER_MARK * count, execution, global_position)
+		hero.apply_knockback((hero.global_position - global_position).normalized() * (14.0 if execution else 7.0))
+		Effects.hit_stop(get_tree(), 0.06)
+		reaped.emit(count, execution and total > 0.0)
+		if execution and total > 0.0:
+			_execution_juice(hero)
+		elif count >= 1.0 and total > 0.0 and not hero.last_hit_blocked:
+			Effects.spawn_text(_units_parent, hero.global_position + Vector2(0, -3.2 * Arena.PX), "BREAK x%d" % floori(count), Color(1.0, 0.6, 0.25), 50, true)
+
+
+## F5: full health and mana, no cooldowns.
+func debug_reset() -> void:
+	health = max_health
+	health_changed.emit(health, max_health)
+	mana = max_mana
+	mana_changed.emit(mana, max_mana)
+	_slam_cooldown_left = 0.0
+	_stun_left = 0.0
+	_is_slamming = false
+	for spell in spell_cooldowns:
+		spell_cooldowns[spell] = 0.0
+	rage = 0.0
+	enrage_left = 0.0
+	rage_changed.emit(rage)
