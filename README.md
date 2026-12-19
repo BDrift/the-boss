@@ -90,7 +90,7 @@ red warning on the floor first, then he is **OPEN!** for a short moment:
 - **While OPEN** (after a pattern, when DOWN, exhausted or staggered) your hits do 125% ("PUNISHED!").
 - **Brute helper:** the brute holds its ground with an orange ring around it. Lure the hero into the
   ring: the brute knocks him DOWN and opens him for 2.2 s ("BRUTE OPENS HIM UP!").
-- Hero HP is x0.28 in the duel (roughly 60 s fights). All numbers (damage, warning times, window
+- Hero HP is x0.45 in the duel (he is meant to be HARD). All numbers (damage, warning times, window
   length, block %, brute reach) are under "The hero's attack patterns" in `data/duel_settings.tres`.
 
 **Duel v3: three hero types, phases, bought attacks.**
@@ -105,9 +105,18 @@ red warning on the floor first, then he is **OPEN!** for a short moment:
   window lasts longer.
 - **He reads your dodges**: dash the same way 3 times (out of your last 4) and his aimed attacks
   go there. Mix your dodges and he forgets.
-- **Boss attacks you buy** at the War Table go into **3 slots (keys 1, 2, 3)**. There are 4, so you
-  choose: **Fire Breath** (cone, never blocked), **Horn Charge** (rush, staggers him), **Earthquake**
-  (knocks him DOWN), **Wing Gust** (blows him away and cancels his attack). Code: `scripts/boss_attacks.gd`.
+- **Boss attacks you buy** at the War Table go into **3 slots (keys 1, 2, 3)**. There are 9, so you
+  choose your build: **Fire Breath** (cone, never blocked), **Horn Charge** (rush, staggers him),
+  **Earthquake** (knocks him DOWN), **Wing Gust** (blows him away, cancels his attack), **Blood Whip**
+  (pulls him to you), **Shadow Step** (teleport behind him, backstab), **Demon Roar** (all demons
+  storm him), **Hellfire Pillars** (a row of fire pillars), **Soul Chains** (slowed, can't block).
+  Code: `scripts/boss_attacks.gd`.
+- **Upgrades**: once you own an attack the War Table can offer its upgrade (Wall of Fire, Trampling
+  Horns, Aftershock, Hurricane, Barbed Whip, Assassin's Mark, Legion, Inferno, Heavier Chains).
+  The slot then shows a "+".
+- **Move variants** (one per base move): Fast Slash = Burning Claws or Vampire Claws, Heavy Break =
+  Bone Breaker (knocks him DOWN) or Wide Break, Dash = Ember Dash (fire trail) or Riposte Dash
+  (a parry hits back). All War Table items are in `scripts/war_table_list.gd` (the DUEL list).
 - Debug key **F8** (or **7**): the next hero type at once. `hero_type` in `data/duel_settings.tres`
   can lock one type.
 - **New models for the archer and priest**: put `archer.glb` / `priest.glb` (made like `hero.glb`:

@@ -671,8 +671,9 @@ func _update_duel_bar() -> void:
 		if i < _boss.attack_slots.size():
 			var attack: String = _boss.attack_slots[i]
 			var info: Dictionary = BossAttacks.INFO[attack]
-			if label.text != info["short"]:
-				label.text = info["short"]
+			var short: String = info["short"] + ("+" if BossAttacks.upgraded(_boss, attack) else "")
+			if label.text != short:
+				label.text = short
 				label.add_theme_color_override("font_color", info["color"])
 				var fill := StyleBoxFlat.new()
 				fill.bg_color = info["color"]

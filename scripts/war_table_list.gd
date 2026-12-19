@@ -58,12 +58,36 @@ const ALL := [
 ## ------------------------------------------------------------------
 ## THE DUEL (duel_test_mode ON): the War Table sells these instead.
 ## "attack" = a new boss attack for your 3 attack slots (keys 1 2 3, see
-## boss_attacks.gd). 4 attacks, 3 slots: you choose your build.
+## boss_attacks.gd). 9 attacks, 3 slots: you choose your build.
+## "upgrade_of" = only offered when you own that attack.
+## "variant_of" = changes a base move (slash / break / dash); one per move.
 const DUEL := [
 	{"id": "wt_fire_breath", "title": "Fire Breath", "text": "NEW ATTACK: a cone of fire that burns around his shield.", "rarity": "rare", "stat": "attack_fire_breath", "value": 1, "price": 80, "max": 1, "attack": "fire_breath"},
 	{"id": "wt_horn_charge", "title": "Horn Charge", "text": "NEW ATTACK: rush on your horns. A hit staggers him (OPEN).", "rarity": "rare", "stat": "attack_horn_charge", "value": 1, "price": 80, "max": 1, "attack": "horn_charge"},
 	{"id": "wt_earthquake", "title": "Earthquake", "text": "NEW ATTACK: the floor erupts around you and knocks him DOWN.", "rarity": "rare", "stat": "attack_earthquake", "value": 1, "price": 95, "max": 1, "attack": "earthquake"},
 	{"id": "wt_wing_gust", "title": "Wing Gust", "text": "NEW ATTACK: blow him away and cancel his attack.", "rarity": "rare", "stat": "attack_wing_gust", "value": 1, "price": 70, "max": 1, "attack": "wing_gust"},
+	{"id": "wt_blood_whip", "title": "Blood Whip", "text": "NEW ATTACK: a long lash that pulls him to you and cancels his attack.", "rarity": "rare", "stat": "attack_blood_whip", "value": 1, "price": 75, "max": 1, "attack": "blood_whip"},
+	{"id": "wt_shadow_step", "title": "Shadow Step", "text": "NEW ATTACK: teleport behind him and strike his back.", "rarity": "rare", "stat": "attack_shadow_step", "value": 1, "price": 85, "max": 1, "attack": "shadow_step"},
+	{"id": "wt_demon_roar", "title": "Demon Roar", "text": "NEW ATTACK: all your demons storm him at once.", "rarity": "rare", "stat": "attack_demon_roar", "value": 1, "price": 70, "max": 1, "attack": "demon_roar"},
+	{"id": "wt_hellfire_pillars", "title": "Hellfire Pillars", "text": "NEW ATTACK: pillars of fire erupt in a line where you aim.", "rarity": "rare", "stat": "attack_hellfire_pillars", "value": 1, "price": 85, "max": 1, "attack": "hellfire_pillars"},
+	{"id": "wt_soul_chains", "title": "Soul Chains", "text": "NEW ATTACK: chain him - slowed and he can't block.", "rarity": "rare", "stat": "attack_soul_chains", "value": 1, "price": 80, "max": 1, "attack": "soul_chains"},
+	# Upgrades: only offered once the attack is in one of your slots ("upgrade_of").
+	{"id": "wt_up_fire_breath", "title": "Wall of Fire", "text": "UPGRADE: Fire Breath leaves the floor burning.", "rarity": "rare", "stat": "up_fire_breath", "value": 1, "price": 65, "max": 1, "upgrade_of": "fire_breath"},
+	{"id": "wt_up_horn_charge", "title": "Trampling Horns", "text": "UPGRADE: Horn Charge goes further and knocks him DOWN.", "rarity": "rare", "stat": "up_horn_charge", "value": 1, "price": 70, "max": 1, "upgrade_of": "horn_charge"},
+	{"id": "wt_up_earthquake", "title": "Aftershock", "text": "UPGRADE: Earthquake hits a second time, wider.", "rarity": "rare", "stat": "up_earthquake", "value": 1, "price": 70, "max": 1, "upgrade_of": "earthquake"},
+	{"id": "wt_up_wing_gust", "title": "Hurricane", "text": "UPGRADE: Wing Gust blows harder and stuns him longer.", "rarity": "rare", "stat": "up_wing_gust", "value": 1, "price": 60, "max": 1, "upgrade_of": "wing_gust"},
+	{"id": "wt_up_blood_whip", "title": "Barbed Whip", "text": "UPGRADE: Blood Whip makes him bleed.", "rarity": "rare", "stat": "up_blood_whip", "value": 1, "price": 60, "max": 1, "upgrade_of": "blood_whip"},
+	{"id": "wt_up_shadow_step", "title": "Assassin's Mark", "text": "UPGRADE: Shadow Step hits much harder and staggers him.", "rarity": "rare", "stat": "up_shadow_step", "value": 1, "price": 70, "max": 1, "upgrade_of": "shadow_step"},
+	{"id": "wt_up_demon_roar", "title": "Legion", "text": "UPGRADE: Demon Roar also summons 4 imps beside you.", "rarity": "rare", "stat": "up_demon_roar", "value": 1, "price": 60, "max": 1, "upgrade_of": "demon_roar"},
+	{"id": "wt_up_hellfire_pillars", "title": "Inferno", "text": "UPGRADE: Hellfire Pillars - 5 pillars instead of 3.", "rarity": "rare", "stat": "up_hellfire_pillars", "value": 1, "price": 65, "max": 1, "upgrade_of": "hellfire_pillars"},
+	{"id": "wt_up_soul_chains", "title": "Heavier Chains", "text": "UPGRADE: Soul Chains last much longer.", "rarity": "rare", "stat": "up_soul_chains", "value": 1, "price": 60, "max": 1, "upgrade_of": "soul_chains"},
+	# Move variants: ONE per base move ("variant_of"). Pick one, the other is gone.
+	{"id": "wt_burning_claws", "title": "Burning Claws", "text": "FAST SLASH VARIANT: the floor in front of you burns.", "rarity": "epic", "stat": "var_burning_claws", "value": 1, "price": 75, "max": 1, "variant_of": "slash"},
+	{"id": "wt_vampire_claws", "title": "Vampire Claws", "text": "FAST SLASH VARIANT: heal from the damage you deal.", "rarity": "epic", "stat": "var_vampire_claws", "value": 1, "price": 75, "max": 1, "variant_of": "slash"},
+	{"id": "wt_bone_breaker", "title": "Bone Breaker", "text": "HEAVY BREAK VARIANT: it knocks him DOWN.", "rarity": "epic", "stat": "var_bone_breaker", "value": 1, "price": 85, "max": 1, "variant_of": "break"},
+	{"id": "wt_wide_break", "title": "Wide Break", "text": "HEAVY BREAK VARIANT: a much bigger circle.", "rarity": "epic", "stat": "var_wide_break", "value": 1, "price": 65, "max": 1, "variant_of": "break"},
+	{"id": "wt_ember_dash", "title": "Ember Dash", "text": "DASH VARIANT: you leave fire where you start and land.", "rarity": "epic", "stat": "var_ember_dash", "value": 1, "price": 70, "max": 1, "variant_of": "dash"},
+	{"id": "wt_riposte_dash", "title": "Riposte Dash", "text": "DASH VARIANT: a parry also hits him hard.", "rarity": "epic", "stat": "var_riposte_dash", "value": 1, "price": 70, "max": 1, "variant_of": "dash"},
 	{"id": "wt_razor_claws", "title": "Razor Claws", "text": "Fast Slash deals +{v}% damage.", "rarity": "common", "stat": "claw_damage", "value": 15, "price": 30, "max": 5},
 	{"id": "wt_crushing_weight", "title": "Crushing Weight", "text": "Heavy Break deals +{v}% damage.", "rarity": "common", "stat": "slam_damage", "value": 15, "price": 30, "max": 5},
 	{"id": "wt_hellfire_core", "title": "Hellfire Core", "text": "Your bought attacks deal +{v}% damage.", "rarity": "common", "stat": "attack_power", "value": 20, "price": 35, "max": 4},

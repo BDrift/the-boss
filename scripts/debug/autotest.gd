@@ -18,6 +18,7 @@ extends Node
 ##   --oath=N       play with Hero's Oath N
 ##   --hero_type=T  duel: always this hero type (knight, archer, priest)
 ##   --attacks=a,b  duel: start with these boss attacks in the slots (boss_attacks.gd)
+##   --war_items=a,b  duel: start with these War Table items (ids from war_table_list.gd DUEL)
 
 var _args := {}
 var _shot_dir := ""
@@ -56,6 +57,11 @@ func _ready() -> void:
 	if _args.has("attacks"):
 		for attack in String(_args["attacks"]).split(","):
 			_game.boss.attack_slots.append(attack)
+	if _args.has("war_items"):
+		for id in String(_args["war_items"]).split(","):
+			for item in WarTableList.DUEL:
+				if item["id"] == id:
+					_game.boss.add_upgrade(item)
 	if _args.has("give"):
 		for id in String(_args["give"]).split(","):
 			Upgrades.apply(id, _game.boss)
@@ -289,8 +295,9 @@ func _play_duel(_delta: float, boss: Boss, hero: Hero, dist: float, to_hero: Vec
 		else:
 			boss.ai_move_input = Vector2.ZERO
 			# Far from danger: interrupt him with the wing gust if we have it.
-			if dist < duel.wing_gust_range and boss.attack_slots.has("wing_gust") and _rng.randf() < 0.05:
-				_use_attack(boss, "wing_gust")
+			for interrupt in ["wing_gust", "blood_whip"]:
+				if dist < duel.wing_gust_range and boss.attack_slots.has(interrupt) and _rng.randf() < 0.05:
+					_use_attack(boss, interrupt)
 		return
 	# 2) A healing sigil: break it.
 	var sigil := get_tree().get_first_node_in_group("hero_sigil") as Unit
@@ -310,13 +317,17 @@ func _play_duel(_delta: float, boss: Boss, hero: Hero, dist: float, to_hero: Vec
 		boss.ai_move_input = flat.normalized() if dist > duel.slash_range - 0.8 else Vector2.ZERO
 		for attack in boss.attack_slots:
 			var reach := {"fire_breath": duel.fire_breath_range - 1.0, "horn_charge": duel.horn_charge_distance - 1.0,
-				"earthquake": duel.earthquake_radius - 0.5, "wing_gust": 0.0}[attack] as float
+				"earthquake": duel.earthquake_radius - 0.5, "wing_gust": 0.0, "blood_whip": 0.0,
+				"shadow_step": duel.shadow_step_range, "demon_roar": 20.0, "hellfire_pillars": 7.0,
+				"soul_chains": duel.chains_range - 1.0}.get(attack, 5.0) as float
 			if dist < reach and boss.can_use_attack(attack):
 				_use_attack(boss, attack)
 				return
 		var move: String = _duel_plan[_duel_step % _duel_plan.size()]
 		if move == "dash":
-			move = "slash" if _duel_step % 2 == 0 else move
+			# Never dash at an open hero: hit him.
+			move = "slash"
+			_duel_step += 1
 		var reach2 := duel.slash_range if move == "slash" else duel.break_radius * 1.4
 		if dist <= reach2 and boss.can_use_move(move):
 			match move:
@@ -356,7 +367,8 @@ func _use_attack(boss: Boss, attack: String) -> void:
 	if not _boss_attack_shots.has(attack):
 		_boss_attack_shots[attack] = true
 		print("[autotest] boss attack: ", attack)
-		var delay := {"fire_breath": 0.7, "horn_charge": 0.45, "earthquake": 0.68, "wing_gust": 0.3}.get(attack, 0.4) as float
+		var delay := {"fire_breath": 0.7, "horn_charge": 0.45, "earthquake": 0.68, "wing_gust": 0.3, "blood_whip": 0.25,
+			"shadow_step": 0.2, "demon_roar": 0.3, "hellfire_pillars": 0.62, "soul_chains": 0.3}.get(attack, 0.4) as float
 		_shot_later("boss_%s" % attack, delay)
 
 

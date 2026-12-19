@@ -898,8 +898,16 @@ func try_fast_slash() -> void:
 		rotation.y, duel.slash_range, Color(1.0, 0.55, 0.2, 1.0), side, duel.slash_arc_degrees)
 	current_move = "slash"
 	var hits := 0
+	# Variant "Burning Claws": the floor in front of you burns.
+	if bonus("var_burning_claws") > 0.0:
+		BossAttacks.spawn_fire_patch(self, global_position + forward * duel.slash_range * 0.6, 1.4, duel.burning_claws_seconds)
 	for unit in _heroes_in_cone(forward, duel.slash_range, duel.slash_arc_degrees):
+		var before := unit.health
 		unit.take_damage(duel.slash_damage * mult("claw_damage"), "boss")
+		# Variant "Vampire Claws": heal from the damage you deal.
+		if bonus("var_vampire_claws") > 0.0 and unit.health < before:
+			heal((before - unit.health) * duel.vampire_claws_heal)
+			Effects.spawn_sparks(_units_parent, global_position + Vector3(0, 2.0, 0), Color(0.9, 0.1, 0.2), 6, 2.0, 0.08)
 		var push := unit.global_position - global_position
 		push.y = 0.0
 		unit.apply_knockback(push.normalized() * claw_knockback)
@@ -923,9 +931,11 @@ func try_heavy_break() -> void:
 	_is_slamming = true
 	_record_action("break")
 	var forward := Vector3(sin(rotation.y), 0.0, cos(rotation.y))
-	var center := global_position + forward * (body_radius + duel.break_radius * 0.6)
-	slam_started.emit(center, duel.break_radius)
-	Effects.spawn_telegraph_circle(_units_parent, center, duel.break_radius, duel.break_windup, Color(1.0, 0.2, 0.1))
+	# Variant "Wide Break": a bigger circle.
+	var break_radius := duel.break_radius * (duel.wide_break_mult if bonus("var_wide_break") > 0.0 else 1.0)
+	var center := global_position + forward * (body_radius + break_radius * 0.6)
+	slam_started.emit(center, break_radius)
+	Effects.spawn_telegraph_circle(_units_parent, center, break_radius, duel.break_windup, Color(1.0, 0.2, 0.1))
 	play_action_animation("slam", duel.break_windup)
 	Effects.play_sound(self, "roar", -6.0, 0.1)
 	if model:
@@ -942,9 +952,10 @@ func try_heavy_break() -> void:
 		model.create_tween().tween_property(model, "scale", Vector3.ONE * base_model_scale, 0.25)
 	Effects.add_trauma(get_viewport(), 0.6)
 	Effects.spawn_sparks(_units_parent, center + Vector3(0, 0.2, 0), Color(1.0, 0.5, 0.15), 40, 9.0, 0.15)
-	Effects.spawn_shockwave(_units_parent, center, duel.break_radius * 1.5, Color(1, 0.5, 0.15, 0.85), 0.45)
+	Effects.spawn_shockwave(_units_parent, center, break_radius * 1.5, Color(1, 0.5, 0.15, 0.85), 0.45)
 	Effects.spawn_debris(_units_parent, center, 16, 8.0)
-	Effects.spawn_ground_cracks(_units_parent, center, duel.break_radius * 0.9)
+	Effects.spawn_ground_cracks(_units_parent, center, break_radius * 0.9)
+	Effects.spawn_light_flash(_units_parent, center + Vector3(0, 0.8, 0), Color(1.0, 0.5, 0.2), 4.0, break_radius * 2.0, 0.3)
 	Effects.play_sound(self, "slam", 2.0, 0.08)
 	current_move = "break"
 	var hits := 0
@@ -953,9 +964,12 @@ func try_heavy_break() -> void:
 		if unit.is_dead:
 			continue
 		var dist := Vector2(unit.global_position.x - center.x, unit.global_position.z - center.z).length()
-		if dist > duel.break_radius + unit.body_radius:
+		if dist > break_radius + unit.body_radius:
 			continue
 		var damage := duel.break_damage * mult("slam_damage")
+		# Variant "Bone Breaker": the Break knocks him DOWN (not more often than his down cooldown).
+		if unit is Hero and bonus("var_bone_breaker") > 0.0:
+			(unit as Hero).knock_down()
 		# The Break cracks his guard: more damage and a long stagger (your opening).
 		if unit is Hero and (unit as Hero).crack_guard(duel.break_vs_guard_stagger):
 			damage *= duel.break_vs_guard_damage
@@ -989,6 +1003,12 @@ func try_dash_parry() -> void:
 	_record_action("dash")
 	Effects.spawn_puff(_units_parent, global_position, Color(0.5, 0.45, 0.4, 0.5), 10, 1.0)
 	Effects.flash_model(model, Color(0.6, 0.85, 1.0, 0.6), duel.parry_window)
+	# Variant "Ember Dash": fire where you start and where you land.
+	if bonus("var_ember_dash") > 0.0:
+		BossAttacks.spawn_fire_patch(self, global_position, 1.3, duel.ember_dash_seconds)
+		get_tree().create_timer(duel.dash_seconds, false).timeout.connect(func():
+			if in_arena and not is_dead:
+				BossAttacks.spawn_fire_patch(self, global_position, 1.3, duel.ember_dash_seconds))
 	Effects.play_sound(self, "swing", -2.0, 0.2)
 
 
@@ -996,6 +1016,9 @@ func _on_parry(hero: Hero) -> void:
 	var duel := DuelSettings.current()
 	_parry_left = 0.0
 	hero.parried(duel.parry_stun)
+	# Variant "Riposte Dash": the parry hits back.
+	if bonus("var_riposte_dash") > 0.0:
+		hero.take_damage(duel.riposte_dash_damage * mult("attack_power"), "boss")
 	Effects.hit_stop(get_tree(), 0.15)
 	Effects.punch_zoom(get_viewport(), 0.08)
 	Effects.add_trauma(get_viewport(), 0.35)

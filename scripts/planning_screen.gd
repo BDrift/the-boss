@@ -48,7 +48,7 @@ func _ready() -> void:
 		mix_bar.get_parent().visible = false
 		var hint := get_node_or_null("Center/Panel/VBox/Hint") as Label
 		if hint:
-			hint.text = "Buy NEW ATTACKS for your 3 slots (keys 1, 2, 3) - there are 4, so choose your build - or make your moves stronger.\n" + \
+			hint.text = "Buy NEW ATTACKS for your 3 slots (keys 1, 2, 3) - there are 9, so choose your build. UPGRADES improve attacks you own, VARIANTS change your base moves.\n" + \
 				"Dodge his red warnings, punish him when he is OPEN, mix your moves (3 of the same and he adapts)."
 
 
@@ -155,6 +155,12 @@ func _roll_offers() -> void:
 			# Duel: no new attacks once your 3 slots are full.
 			if item.has("attack") and _boss.attack_slots.size() >= 3:
 				continue
+			# Upgrades only for attacks you own.
+			if item.has("upgrade_of") and not _boss.attack_slots.has(item["upgrade_of"]):
+				continue
+			# One variant per base move.
+			if item.has("variant_of") and _has_variant(item["variant_of"]):
+				continue
 			pool.append(item)
 	offers = []
 	# Duel: with free slots, at least two new attacks are always on the table.
@@ -187,6 +193,14 @@ func _roll_offers() -> void:
 		cards.append(entry["card"])
 	UiJuice.deal_in(cards)
 	Effects.play_sound(self, "card_deal", -4.0)
+
+
+## True when you already own a variant of this base move.
+func _has_variant(move: String) -> bool:
+	for item in WarTableList.items():
+		if item.get("variant_of", "") == move and _boss.upgrade_level(item["id"]) > 0:
+			return true
+	return false
 
 
 func _build_cards() -> void:
@@ -226,11 +240,12 @@ func _build_cards() -> void:
 		portrait.figure = item.get("figure", "boss")
 		portrait.picture_size = Vector2i(212, 150)
 		box.add_child(portrait)
-		if item.has("attack"):
+		var tag_attack: String = item.get("attack", item.get("upgrade_of", ""))
+		if tag_attack != "" or item.has("variant_of"):
 			var new_attack := Label.new()
-			new_attack.text = "NEW ATTACK"
+			new_attack.text = "NEW ATTACK" if item.has("attack") else ("UPGRADE" if item.has("upgrade_of") else "MOVE VARIANT")
 			new_attack.add_theme_font_size_override("font_size", 13)
-			new_attack.add_theme_color_override("font_color", BossAttacks.INFO[item["attack"]]["color"])
+			new_attack.add_theme_color_override("font_color", BossAttacks.INFO[tag_attack]["color"] if tag_attack != "" else Color(1.0, 0.6, 0.9))
 			new_attack.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			box.add_child(new_attack)
 		var title := Label.new()
@@ -239,8 +254,8 @@ func _build_cards() -> void:
 		title.add_theme_font_size_override("font_size", 23)
 		var figure: String = item.get("figure", "")
 		title.add_theme_color_override("font_color", MinionData.INFO[figure]["color"] if MinionData.INFO.has(figure) else Color(1, 0.88, 0.7))
-		if item.has("attack"):
-			title.add_theme_color_override("font_color", BossAttacks.INFO[item["attack"]]["color"])
+		if tag_attack != "":
+			title.add_theme_color_override("font_color", BossAttacks.INFO[tag_attack]["color"])
 		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		box.add_child(title)
 		var text := Label.new()
@@ -317,8 +332,10 @@ func _refresh_mix() -> void:
 		var slots: Array[String] = []
 		for i in 3:
 			if i < _boss.attack_slots.size():
-				var info: Dictionary = BossAttacks.INFO[_boss.attack_slots[i]]
-				slots.append("[color=#%s]%d  %s[/color]" % [info["color"].to_html(false), i + 1, info["title"]])
+				var attack: String = _boss.attack_slots[i]
+				var info: Dictionary = BossAttacks.INFO[attack]
+				var plus := " +" if BossAttacks.upgraded(_boss, attack) else ""
+				slots.append("[color=#%s]%d  %s%s[/color]" % [info["color"].to_html(false), i + 1, info["title"], plus])
 			else:
 				slots.append("[color=#777777]%d  empty[/color]" % (i + 1))
 		mix_info.text = "[center][color=#c9a46a]YOUR ATTACK SLOTS (keys 1 2 3):[/color]     %s[/center]" % "     ".join(slots)

@@ -214,6 +214,9 @@ var duel_phase: int = 1
 var read_dodge: String = ""
 ## True while his thrown shield is in the air: he can't block.
 var shield_out: bool = false
+## Seconds left of the boss's Soul Chains: slowed, and he can't block.
+var chained_left: float = 0.0
+var _chain_ring: MeshInstance3D
 ## True while a ranged hit (arrow, light) lands: your dash only dodges it.
 var hit_is_ranged: bool = false
 var _chain_step: int = 0
@@ -351,6 +354,10 @@ func _physics_process(delta: float) -> void:
 	_counter_cooldown_left = maxf(_counter_cooldown_left - delta, 0.0)
 	_brute_cooldown_left = maxf(_brute_cooldown_left - delta, 0.0)
 	_sigil_cooldown_left = maxf(_sigil_cooldown_left - delta, 0.0)
+	chained_left = maxf(chained_left - delta, 0.0)
+	if _chain_ring:
+		_chain_ring.visible = chained_left > 0.0
+		_chain_ring.rotation.y += delta * 3.0
 	_reposition_left = maxf(_reposition_left - delta, 0.0)
 	if DuelSettings.enabled():
 		_update_duel_looks(delta)
@@ -695,8 +702,8 @@ func _modify_incoming_damage(amount: float, source: String, is_poison: bool) -> 
 			Effects.spawn_impact(get_parent(), global_position + Vector3(0, 1.2, 0), Color(1.0, 0.85, 0.35), 1.2)
 		elif boss_d and boss_d.current_move in BossAttacks.UNBLOCKABLE:
 			pass  # Fire, quakes and horns go around his shield.
-		elif shield_out:
-			combo_text("NO SHIELD!", Color(1.0, 0.85, 0.3))
+		elif shield_out or chained_left > 0.0:
+			combo_text("NO SHIELD!" if shield_out else "CHAINED!", Color(1.0, 0.85, 0.3))
 		elif boss_d and _is_in_front(boss_d.global_position):
 			mult *= duel.blocked_damage
 			combo_text("BLOCKED", Color(0.75, 0.8, 0.9))
@@ -1381,6 +1388,26 @@ func _trail(color: Color, width: float) -> void:
 	if _trail_last != Vector3.ZERO and here.distance_to(_trail_last) < 3.0:
 		Effects.spawn_streak(get_parent(), _trail_last, here, color, width, 0.3)
 	_trail_last = here
+
+
+## The boss's Soul Chains: slowed, and no blocking for "seconds".
+func chain(seconds: float, slow: float) -> void:
+	chained_left = maxf(chained_left, seconds)
+	apply_slow(slow, seconds)
+	Effects.spawn_text(get_parent(), global_position + Vector3(0, 3.4, 0), "CHAINED - CAN'T BLOCK!", Color(0.75, 0.55, 1.0), 54)
+	if _chain_ring == null:
+		_chain_ring = MeshInstance3D.new()
+		var torus := TorusMesh.new()
+		torus.inner_radius = 0.7
+		torus.outer_radius = 0.82
+		torus.rings = 12
+		torus.ring_segments = 4
+		_chain_ring.mesh = torus
+		_chain_ring.material_override = Effects.glow_material(Color(0.6, 0.4, 0.95, 0.8))
+		_chain_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_chain_ring.position.y = 1.0
+		_chain_ring.scale = Vector3(1, 0.4, 1)
+		add_child(_chain_ring)
 
 
 ## The boss's Wing Gust: his attack is cancelled and he stumbles.
