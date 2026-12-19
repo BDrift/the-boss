@@ -252,6 +252,22 @@ extends Resource
 @export var dash_recovery: float = 0.15
 @export var dash_cooldown: float = 1.0
 
+@export_group("Game feel (hit-stop, camera kick, knockback)")
+## Freeze on impact, in seconds (0.03 - 0.06 feels punchy, more feels laggy).
+@export var hitstop_slash: float = 0.035
+@export var hitstop_heavy: float = 0.05
+@export var hitstop_guard_break: float = 0.06
+## How hard the camera is jolted in the direction of the hit (0 = off).
+@export var kick_slash: float = 0.12
+@export var kick_heavy: float = 0.35
+## How far the hero is pushed (speed; he slides about speed² / (2 x decay) m).
+@export var knockback_slash: float = 6.0
+@export var knockback_heavy: float = 11.0
+## How fast his push stops. Higher = shorter, crisper slide.
+@export var hero_knockback_decay: float = 60.0
+## Hit flash colour after a heavy hit (first white, then this).
+@export var heavy_flash_color: Color = Color(1.0, 0.5, 0.12, 0.8)
+
 static var _current: DuelSettings
 
 

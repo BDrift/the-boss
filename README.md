@@ -62,6 +62,28 @@ add files. Put a `.wav`, `.ogg` or `.mp3` with the right name in `assets/sounds/
 `hero_slain`, `ui_hover`, `ui_click`, `upgrade_pick`, `buy`, `sell`, `card_deal`, `no_mana`, `swing`, `roar`. The list is also in
 `play_sound()` in `scripts/effects.gd`.
 
+## Polish pass (telegraphs, callouts, hit feel, atmosphere)
+
+How to see each part (start the duel as normal):
+
+1. **Attack warnings** (`scripts/fx/telegraph.gdshader`, `spawn_telegraph_*` in `scripts/effects.gd`):
+   every floor warning is a see-through rune shape with a glowing edge. A bright **timing ring** runs
+   from the attacker to the edge: when it reaches the edge, the blow lands. Embers drift up from the
+   edge. Figures stand in front of it and the floor shows through. Watch any hero attack (Knight's
+   sweep = fan, leap = circle, shield charge = strip with arrows running forward).
+2. **Callouts** (`scripts/callouts.gd`): "PUNISHED!", "BLOCKED"... are screen text that never piles
+   up (a new one moves up), the same text again becomes "x2", and they stay off the hero's body.
+   Colours: **gold** = your chance, **red** = danger, **grey** = small info. OPEN!/DOWN! pop on the
+   label above his head instead of a second text. Max 4 at once.
+3. **Hit feel** (group "Game feel" in `scripts/duel_settings.gd`): Fast Slash freezes 35 ms, Heavy
+   Break 50 ms, breaking his guard 60 ms. The camera kicks in the direction of the hit and springs
+   back (`kick()` in `scripts/camera_rig.gd`). He slides back short and fast and rocks back.
+   Heavy Break flashes him white, then orange. Try right-click on him while he has GUARD STANCE.
+4. **Atmosphere**: torches flicker unevenly (short dips like a draught), the light wobbles, and
+   they get soft flames and embers (`scripts/fx/brazier_fire.gd`). Dust motes and embers float in
+   the air around the camera (`scripts/fx/atmosphere.gd`). A soft contact shadow sits under the boss
+   and the hero (`scripts/fx/contact_shadow.gd`).
+
 ## Duel test (current build)
 
 Right now the game runs a **duel test** to prove the core loop: the boss (full demon form from the

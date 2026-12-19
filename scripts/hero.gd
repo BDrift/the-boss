@@ -285,6 +285,8 @@ func _ready() -> void:
 	_state_label.position.y = 3.0
 	add_child(_state_label)
 	_update_state_label()
+	# Soft dark spot under his feet, so he stands ON the floor.
+	ContactShadow.attach(self)
 
 
 ## Called by the game manager right after spawning the hero.
@@ -515,6 +517,17 @@ func _physics_process(delta: float) -> void:
 	global_position = Arena.clamp_position(global_position, body_radius)
 
 
+## A heavy hit: he is shoved back and his body rocks back for a moment.
+## "push" = direction * speed (see DuelSettings knockback_*).
+func recoil(push: Vector3, lean: float = 0.25) -> void:
+	apply_knockback(push)
+	if model == null or state == "down" or is_dead:
+		return
+	var tween := model.create_tween()
+	tween.tween_property(model, "rotation:x", -lean, 0.05).set_ease(Tween.EASE_OUT)
+	tween.tween_property(model, "rotation:x", 0.0, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
 # ---------------------------------------------------------------- States
 
 ## Changes his state ("" = none) for "seconds", and shows it above his head.
@@ -526,10 +539,16 @@ func set_state(new_state: String, seconds: float) -> void:
 		# Lying down / getting back up.
 		var tilt := model.create_tween()
 		tilt.tween_property(model, "rotation:x", -1.25 if new_state == "down" else 0.0, 0.2)
-	if new_state != "" and new_state != was:
-		var look: Dictionary = STATE_LOOK[new_state]
-		Effects.spawn_text(get_parent(), global_position + Vector3(0, 3.6, 0), look["text"], look["color"], 54)
 	_update_state_label()
+	if new_state != "" and new_state != was:
+		if DuelSettings.enabled() and _state_label:
+			# Duel: the word above his head pops (no second floating copy).
+			_state_label.scale = Vector3.ONE * 1.6
+			_state_label.create_tween().tween_property(_state_label, "scale", Vector3.ONE, 0.25) \
+				.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		else:
+			var look: Dictionary = STATE_LOOK[new_state]
+			Effects.spawn_text(get_parent(), global_position + Vector3(0, 3.6, 0), look["text"], look["color"], 54)
 
 
 func _update_state(delta: float) -> void:
@@ -579,6 +598,22 @@ func _hunt_range() -> float:
 	if has_counter("boss_hunter"):
 		return hunt_range + 4.0 + 2.0 * (counter_level("boss_hunter") - 1)
 	return hunt_range
+
+
+## OPEN!: the word above his head pops big for a moment (one clear signal,
+## instead of a second floating text on top of it).
+func _pop_open_label() -> void:
+	if _state_label == null:
+		return
+	if not DuelSettings.enabled():
+		Effects.spawn_text(get_parent(), global_position + Vector3(0, 2.8, 0), "OPEN!", Color(1.0, 0.95, 0.4), 60)
+		return
+	_state_label.text = "OPEN!"
+	_state_label.modulate = Color(1.0, 0.95, 0.4)
+	_state_label.visible = true
+	_state_label.scale = Vector3.ONE * 1.8
+	_state_label.create_tween().tween_property(_state_label, "scale", Vector3.ONE, 0.25) \
+		.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
 func _update_state_label() -> void:
@@ -653,11 +688,15 @@ func try_sidestep(from: Vector3) -> bool:
 
 ## A big "COMBO" text, at most a few times per second.
 func combo_text(text: String, color: Color) -> void:
-	if _combo_text_left > 0.0:
+	# "Your chance" texts (gold) always show; the callouts stack them neatly.
+	# Small ones (BLOCKED) wait a moment, so they don't flood the screen.
+	var important := Callouts.tier_of(text, 64) == 1
+	if _combo_text_left > 0.0 and not important:
 		return
-	_combo_text_left = 0.6
 	Effects.spawn_text(get_parent(), global_position + Vector3(0, 3.0, 0), text, color, 64)
-	Effects.add_trauma(get_viewport(), 0.15)
+	if _combo_text_left <= 0.0:
+		Effects.add_trauma(get_viewport(), 0.15)
+	_combo_text_left = 0.6
 
 
 # ---------------------------------------------------------------- Damage
@@ -1340,6 +1379,8 @@ func _update_phase() -> void:
 
 ## His type: the model (if you made one), a colour glow and props.
 func _apply_hero_type() -> void:
+	# Duel: pushes are short and crisp.
+	knockback_decay = DuelSettings.current().hero_knockback_decay
 	var custom := HeroTypes.custom_model(hero_type)
 	if custom:
 		var old := model
@@ -1438,7 +1479,7 @@ func _pattern_done() -> void:
 		return
 	_duel_open_left = duel.open_window * (duel.enraged_open_mult if duel_phase >= 3 else 1.0)
 	_reposition_left = _duel_open_left + randf_range(0.6, 1.2)
-	Effects.spawn_text(get_parent(), global_position + Vector3(0, 2.8, 0), "OPEN!", Color(1.0, 0.95, 0.4), 62)
+	_pop_open_label()
 	Effects.flash_model(model, Color(1.0, 1.0, 1.0, 0.85), 0.15)
 	Effects.spawn_open_burst(get_parent(), global_position)
 
@@ -1627,6 +1668,11 @@ func crack_guard(stagger_time: float) -> bool:
 	_stagger_left = maxf(_stagger_left, stagger_time)
 	Effects.spawn_text(get_parent(), global_position + Vector3(0, 3.4, 0), "GUARD BROKEN!", Color(1.0, 0.85, 0.3), 70)
 	Effects.add_trauma(get_viewport(), 0.35)
+	# The guard shatters: golden shards, a flash of light and a short freeze.
+	if DuelSettings.enabled():
+		Effects.hit_stop(get_tree(), DuelSettings.current().hitstop_guard_break)
+		Effects.spawn_sparks(get_parent(), global_position + Vector3(0, 1.3, 0), Color(1.0, 0.8, 0.35), 26, 7.0, 0.12)
+		Effects.spawn_light_flash(get_parent(), global_position + Vector3(0, 1.5, 0), Color(1.0, 0.75, 0.35), 5.0, 6.0, 0.25)
 	return true
 
 
@@ -1652,7 +1698,7 @@ func parried(stun_time: float) -> void:
 ## His counter is over: he is OPEN for a moment (your punish window).
 func _open() -> void:
 	_stagger_left = maxf(_stagger_left, DuelSettings.current().open_seconds)
-	Effects.spawn_text(get_parent(), global_position + Vector3(0, 2.8, 0), "OPEN!", Color(1.0, 0.95, 0.4), 58)
+	_pop_open_label()
 
 
 func _dir_to(unit: Node3D) -> Vector3:

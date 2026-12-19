@@ -477,7 +477,8 @@ class HolyRing extends Node3D:
 		_danger_mesh.ring_segments = 6
 		_danger = MeshInstance3D.new()
 		_danger.mesh = _danger_mesh
-		_danger.material_override = Effects._telegraph_material(Color(1.0, 0.15, 0.08, 0.75))
+		# A see-through glowing band (not a solid red stripe): the floor shows through.
+		_danger.material_override = Effects.glow_material(Color(1.4, 0.22, 0.08, 0.5))
 		_danger.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_danger.scale = Vector3(1, 0.04, 1)
 		_danger.position.y = 0.06

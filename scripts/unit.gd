@@ -51,6 +51,8 @@ var _move_velocity: Vector3 = Vector3.ZERO
 
 # Knockback: an extra push that fades out quickly.
 var _knockback: Vector3 = Vector3.ZERO
+## How fast a push stops (m/s per second). Higher = shorter, crisper slide.
+var knockback_decay: float = 40.0
 
 # Slow state: 0.4 = 40% slower.
 var slow_amount: float = 0.0
@@ -236,7 +238,7 @@ func apply_knockback(push: Vector3) -> void:
 ## Child scripts add this to their velocity every frame. The push fades out.
 func consume_knockback(delta: float) -> Vector3:
 	var push := _knockback
-	_knockback = _knockback.move_toward(Vector3.ZERO, 40.0 * delta)
+	_knockback = _knockback.move_toward(Vector3.ZERO, knockback_decay * delta)
 	return push
 
 

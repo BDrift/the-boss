@@ -32,6 +32,12 @@ var _offset: Vector3
 var _zoom: float = 1.0
 ## Short zoom-in "punch" (landing, rage full). Fades back to 0 by itself.
 var _zoom_punch: float = 0.0
+## Directional kick (Effects.kick_camera): offset + speed of a small spring.
+var _kick: Vector2 = Vector2.ZERO
+var _kick_speed: Vector2 = Vector2.ZERO
+## How stiff the kick spring is and how fast it calms down.
+@export var kick_stiffness: float = 260.0
+@export var kick_damping: float = 22.0
 
 
 func _ready() -> void:
@@ -61,21 +67,38 @@ func punch_zoom(amount: float) -> void:
 	_zoom_punch = clampf(maxf(_zoom_punch, amount), 0.0, 0.5)
 
 
+## Jolts the view in a world direction (on the ground), then springs back.
+func kick(direction: Vector3, amount: float) -> void:
+	direction.y = 0.0
+	if direction.length() < 0.01:
+		return
+	direction = direction.normalized()
+	var right := global_transform.basis.x
+	var ahead := -global_transform.basis.z
+	ahead.y = 0.0
+	var screen := Vector2(direction.dot(right), direction.dot(ahead.normalized()))
+	_kick_speed += screen * amount * 14.0
+
+
 ## Adds screen shake (0 - 1). Called by Effects.shake_camera().
 func add_trauma(amount: float) -> void:
 	trauma = clampf(trauma + amount, 0.0, 1.0)
 
 
 func _update_shake(delta: float) -> void:
+	# The kick spring (real time, so it also moves during hit-stop).
+	var dt := minf(delta / maxf(Engine.time_scale / maxf(Effects.base_time_scale, 0.01), 0.05), 0.05)
+	_kick_speed += (-_kick * kick_stiffness - _kick_speed * kick_damping) * dt
+	_kick += _kick_speed * dt
 	if trauma <= 0.0:
-		h_offset = 0.0
-		v_offset = 0.0
+		h_offset = _kick.x
+		v_offset = _kick.y
 		return
 	# Squared, so small hits are gentle and big hits really kick.
 	var strength := trauma * trauma * shake_max_offset
 	_shake_time += delta * 40.0
-	h_offset = sin(_shake_time * 1.13) * cos(_shake_time * 0.71) * strength
-	v_offset = sin(_shake_time * 0.97 + 1.7) * strength
+	h_offset = sin(_shake_time * 1.13) * cos(_shake_time * 0.71) * strength + _kick.x
+	v_offset = sin(_shake_time * 0.97 + 1.7) * strength + _kick.y
 	trauma = maxf(trauma - shake_decay * delta, 0.0)
 
 

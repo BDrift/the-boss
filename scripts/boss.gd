@@ -910,13 +910,17 @@ func try_fast_slash() -> void:
 			Effects.spawn_sparks(_units_parent, global_position + Vector3(0, 2.0, 0), Color(0.9, 0.1, 0.2), 6, 2.0, 0.08)
 		var push := unit.global_position - global_position
 		push.y = 0.0
-		unit.apply_knockback(push.normalized() * claw_knockback)
+		if unit is Hero:
+			(unit as Hero).recoil(push.normalized() * duel.knockback_slash, 0.12)
+		else:
+			unit.apply_knockback(push.normalized() * claw_knockback)
 		Effects.spawn_sparks(_units_parent, unit.global_position + Vector3(0, 1.1, 0), Color(1.0, 0.3, 0.15), 14, 5.0, 0.1)
+		Effects.kick_camera(get_viewport(), push, duel.kick_slash)
 		hits += 1
 	current_move = ""
 	if hits > 0:
-		Effects.hit_stop(get_tree(), 0.05)
-		Effects.shake_camera(get_viewport(), 0.14, 0.12)
+		Effects.hit_stop(get_tree(), duel.hitstop_slash)
+		Effects.shake_camera(get_viewport(), 0.08, 0.08)
 		Effects.play_sound(self, "hit", 0.0, 0.1)
 
 
@@ -976,12 +980,20 @@ func try_heavy_break() -> void:
 		unit.take_damage(damage, "boss")
 		var away := unit.global_position - center
 		away.y = 0.0
-		unit.apply_knockback(away.normalized() * 7.0 if away.length() > 0.1 else forward * 7.0)
+		var push_dir := away.normalized() if away.length() > 0.1 else forward
+		if unit is Hero:
+			(unit as Hero).recoil(push_dir * duel.knockback_heavy, 0.3)
+		else:
+			unit.apply_knockback(push_dir * 7.0)
+		# White, then hot orange: you SEE the blow land.
+		Effects.impact_flash(unit.model, duel.heavy_flash_color)
+		Effects.spawn_impact(_units_parent, unit.global_position + Vector3(0, 1.2, 0), Color(1.0, 0.55, 0.2), 1.3)
+		Effects.kick_camera(get_viewport(), push_dir, duel.kick_heavy)
 		hits += 1
 	current_move = ""
 	if hits > 0:
-		Effects.hit_stop(get_tree(), 0.12)
-		Effects.shake_camera(get_viewport(), 0.25, 0.15)
+		Effects.hit_stop(get_tree(), duel.hitstop_heavy)
+		Effects.shake_camera(get_viewport(), 0.18, 0.12)
 
 
 ## SPACE / SHIFT: a short dash (where you walk, or towards the mouse). For a
@@ -1181,6 +1193,9 @@ func take_damage(amount: float, source: String, is_poison: bool = false) -> void
 	# The hero's sword on the boss: a small jolt, so his hits feel dangerous.
 	if source == "hero" and not is_poison and is_targetable():
 		Effects.add_trauma(get_viewport(), clampf(amount / max_health * 6.0, 0.1, 0.2))
+		var hitter := get_tree().get_first_node_in_group("hero") as Node3D
+		if hitter:
+			Effects.kick_camera(get_viewport(), global_position - hitter.global_position, 0.1)
 	# Second Wind upgrade: once per round, heal when health gets low.
 	if not is_dead and not _second_wind_used and bonus("second_wind") > 0.0 and health < max_health * 0.25:
 		_second_wind_used = true

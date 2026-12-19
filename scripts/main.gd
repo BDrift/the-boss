@@ -94,6 +94,13 @@ func _ready() -> void:
 	Progress.apply_perks(boss)
 	rerolls_left = int(boss.bonus("rerolls"))
 	hud.setup(self, boss)
+	# Combat callouts (OPEN!, BLOCKED...) as neat screen text, see callouts.gd.
+	var callouts := Callouts.new()
+	add_child(callouts)
+	move_child(callouts, 0)
+	# Dust motes and embers floating in the air (scripts/fx/atmosphere.gd).
+	add_child(Atmosphere.new())
+	ContactShadow.attach(boss)
 	# The automatic test only runs when the game is started with extra
 	# command line arguments. Pressing F5 in Godot never starts it.
 	if "--autotest" in OS.get_cmdline_user_args():
@@ -121,6 +128,8 @@ func start_round(number: int, skip_planning: bool = false) -> void:
 	round_number = number
 	damage_tracker.reset()
 	Effects.clear_splats()
+	if Callouts.instance:
+		Callouts.instance.clear()
 	boss.leave_arena()
 	# The mana budget grows every round. Upgrades ("War Chest") add to it.
 	boss.max_mana = maxf(_base_max_mana + mana_per_round * (number - 1) + boss.bonus("mana_budget") + spoils_next_round

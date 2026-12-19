@@ -19,7 +19,7 @@ static func spawn_ring(parent: Node, pos: Vector3, radius: float, color: Color, 
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mat.albedo_color = color
 	# The inside is see-through; a bright edge shows exactly where it reaches.
-	mat.albedo_color = Color(color, color.a * 0.45)
+	mat.albedo_color = Color(color, color.a * 0.16)
 	var ring := MeshInstance3D.new()
 	ring.mesh = mesh
 	ring.material_override = mat
@@ -32,6 +32,7 @@ static func spawn_ring(parent: Node, pos: Vector3, radius: float, color: Color, 
 	edge_mesh.rings = 48
 	var edge_mat := mat.duplicate() as StandardMaterial3D
 	edge_mat.albedo_color = Color(color.lightened(0.25), minf(color.a * 2.2, 1.0))
+	edge_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	var edge := MeshInstance3D.new()
 	edge.mesh = edge_mesh
 	edge.material_override = edge_mat
@@ -45,7 +46,11 @@ static func spawn_ring(parent: Node, pos: Vector3, radius: float, color: Color, 
 
 
 ## A floating text (like "PARRY!" or a damage number) that rises and fades.
+## In the game it becomes a screen "callout" (see callouts.gd): no pile-ups,
+## colour by meaning, never on top of the hero.
 static func spawn_text(parent: Node, pos: Vector3, text: String, color: Color = Color.WHITE, size: int = 64) -> void:
+	if Callouts.show_text(pos, text, color, size):
+		return
 	var label := Label3D.new()
 	label.text = text
 	label.modulate = color
@@ -117,11 +122,15 @@ static func _spark_mesh(color: Color, size: float) -> QuadMesh:
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-	mat.albedo_color = color
-	mat.emission_enabled = true
-	mat.emission = color
-	mat.emission_energy_multiplier = 3.0
+	# Round, soft and glowing (not little squares).
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	mat.vertex_color_use_as_albedo = true
+	mat.albedo_texture = soft_circle_texture()
+	mat.albedo_color = Color(color.r * 2.2, color.g * 2.2, color.b * 2.2, color.a)
 	var quad := QuadMesh.new()
+	# A soft dot looks smaller than a square: a little bigger to make up for it.
+	size *= 1.6
 	quad.size = Vector2(size, size)
 	quad.material = mat
 	_spark_meshes[key] = quad
@@ -239,15 +248,38 @@ static func flash_model(model: Node3D, color: Color = Color(1, 1, 1, 0.75), dura
 		new_mat.albedo_color = color
 		_flash_materials[key] = new_mat
 	var mat: StandardMaterial3D = _flash_materials[key]
+	# A newer flash takes over; only the newest one puts the normal look back.
+	var token: int = model.get_meta("flash_token", 0) + 1
+	model.set_meta("flash_token", token)
 	var meshes := model.find_children("*", "GeometryInstance3D", true, false)
 	for mesh in meshes:
 		if mesh.name != "ShadowBlob":
 			(mesh as GeometryInstance3D).material_overlay = mat
 	await model.get_tree().create_timer(duration, true, false, true).timeout
+	if not is_instance_valid(model) or model.get_meta("flash_token", 0) != token:
+		return
 	for mesh in meshes:
 		if is_instance_valid(mesh):
 			# Back to its normal overlay (e.g. a hero type's glow), or none.
 			(mesh as GeometryInstance3D).material_overlay = mesh.get_meta("base_overlay") if mesh.has_meta("base_overlay") else null
+
+
+## A heavy impact: a white flash for a split second, then a hot orange glow.
+static func impact_flash(model: Node3D, hot: Color = Color(1.0, 0.5, 0.12, 0.8)) -> void:
+	if model == null:
+		return
+	flash_model(model, Color(1, 1, 1, 0.9), 0.05)
+	await model.get_tree().create_timer(0.05, true, false, true).timeout
+	if is_instance_valid(model):
+		flash_model(model, hot, 0.11)
+
+
+## Jolts the camera in a direction (a hit that pushes the hero to the right
+## kicks the view to the right too), then it springs back. amount 0.1 - 0.4.
+static func kick_camera(viewport: Viewport, direction: Vector3, amount: float) -> void:
+	var camera := viewport.get_camera_3d()
+	if camera and Settings.screen_shake and camera.has_method("kick"):
+		camera.kick(direction, amount)
 
 
 # ---------------------------------------------------------------- Game juice
@@ -255,13 +287,15 @@ static func flash_model(model: Node3D, color: Color = Color(1, 1, 1, 0.75), dura
 ## A ring that grows outwards and fades (landings, slams, deaths of big units).
 static func spawn_shockwave(parent: Node, pos: Vector3, radius: float, color: Color, duration: float = 0.45) -> void:
 	var mesh := TorusMesh.new()
-	mesh.inner_radius = 0.82
+	# A thin glowing ring (not a thick flat band).
+	mesh.inner_radius = 0.93
 	mesh.outer_radius = 1.0
-	mesh.rings = 32
+	mesh.rings = 48
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mat.albedo_color = color
+	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	var ring := MeshInstance3D.new()
 	ring.mesh = mesh
 	ring.material_override = mat
@@ -488,7 +522,8 @@ static func spawn_ground_cracks(parent: Node, pos: Vector3, radius: float, count
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.albedo_color = Color(1.0, 0.45, 0.1, 0.95)
+	# Values above 1 glow (the world has bloom): a thin hot line of lava.
+	mat.albedo_color = Color(1.9, 0.55, 0.12, 0.95)
 	var dark := StandardMaterial3D.new()
 	dark.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	dark.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -505,7 +540,7 @@ static func spawn_ground_cracks(parent: Node, pos: Vector3, radius: float, count
 			var dir := Vector3(sin(a), 0.0, cos(a))
 			for layer in 2:
 				var box := BoxMesh.new()
-				box.size = Vector3(0.26 if layer == 0 else 0.1, 0.02, piece_length)
+				box.size = Vector3(0.2 if layer == 0 else 0.05, 0.02, piece_length)
 				var crack := MeshInstance3D.new()
 				crack.mesh = box
 				crack.material_override = dark if layer == 0 else mat
@@ -517,9 +552,9 @@ static func spawn_ground_cracks(parent: Node, pos: Vector3, radius: float, count
 	holder.scale = Vector3(0.2, 1.0, 0.2)
 	var tween := holder.create_tween()
 	tween.tween_property(holder, "scale", Vector3.ONE, 0.12).set_ease(Tween.EASE_OUT)
-	tween.tween_interval(0.5)
-	tween.tween_property(mat, "albedo_color", Color(0.5, 0.1, 0.03, 0.0), 1.6)
-	tween.parallel().tween_property(dark, "albedo_color:a", 0.0, 2.2)
+	tween.tween_interval(0.3)
+	tween.tween_property(mat, "albedo_color", Color(0.5, 0.1, 0.03, 0.0), 1.0)
+	tween.parallel().tween_property(dark, "albedo_color:a", 0.0, 1.6)
 	tween.tween_callback(holder.queue_free)
 
 
@@ -574,115 +609,116 @@ static func _telegraph_material(color: Color) -> StandardMaterial3D:
 	return mat
 
 
-## A warning circle for a hero attack: the outline shows the area at once, the
-## inside fills up until the blow lands ("duration" seconds).
+## Ground warnings ("telegraphs") use one shader: a see-through rune shape with
+## a glowing edge and a TIMING RING that grows outwards. When the ring reaches
+## the edge, the blow lands. Embers drift up from the edge. The floor and the
+## figures stay visible (the inside is mostly see-through, figures stand in front).
+const TELEGRAPH_SHADER := preload("res://scripts/fx/telegraph.gdshader")
+## Height above the floor (a little up, so the floor never hides it).
+const TELEGRAPH_HEIGHT := 0.07
+
+
+static func _telegraph(parent: Node, pos: Vector3, yaw: float, mesh_size: Vector2, mesh_center: Vector3,
+		params: Dictionary, duration: float, color: Color) -> Node3D:
+	var holder := Node3D.new()
+	parent.add_child(holder)
+	holder.global_position = Vector3(pos.x, TELEGRAPH_HEIGHT, pos.z)
+	holder.rotation.y = yaw
+	var plane := PlaneMesh.new()
+	plane.size = mesh_size
+	var mat := ShaderMaterial.new()
+	mat.shader = TELEGRAPH_SHADER
+	mat.render_priority = 2
+	for key in params:
+		mat.set_shader_parameter(key, params[key])
+	mat.set_shader_parameter("origin_offset", Vector2(mesh_center.x, mesh_center.z))
+	mat.set_shader_parameter("color", Color(color, 1.0))
+	mat.set_shader_parameter("progress", 0.0)
+	mat.set_shader_parameter("fade", 0.0)
+	var quad := MeshInstance3D.new()
+	quad.mesh = plane
+	quad.material_override = mat
+	quad.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	quad.position = mesh_center
+	holder.add_child(quad)
+	var tween := holder.create_tween()
+	# Fade in fast, timing ring grows evenly (easy to read the timing).
+	tween.tween_method(func(v: float): mat.set_shader_parameter("fade", v), 0.0, 1.0, minf(0.08, duration * 0.3))
+	tween.parallel().tween_method(func(v: float): mat.set_shader_parameter("progress", v), 0.0, 1.0, duration)
+	# The blow lands: a short bright pulse, then it fades away.
+	tween.tween_method(func(v: float): mat.set_shader_parameter("flash", v), 1.0, 0.0, 0.14)
+	tween.parallel().tween_method(func(v: float): mat.set_shader_parameter("fade", v), 1.0, 0.0, 0.18)
+	tween.tween_callback(holder.queue_free)
+	return holder
+
+
+## Embers that drift up from a telegraph's edge (kept light: few particles).
+static func _telegraph_embers(holder: Node3D, color: Color, duration: float, shape: String, a: float, b: float) -> void:
+	if duration < 0.25:
+		return
+	var embers := CPUParticles3D.new()
+	embers.amount = clampi(int(a * 4.0), 6, 22)
+	embers.lifetime = 0.9
+	embers.direction = Vector3.UP
+	embers.spread = 25.0
+	embers.initial_velocity_min = 0.5
+	embers.initial_velocity_max = 1.6
+	embers.gravity = Vector3(0, 0.6, 0)
+	embers.scale_amount_min = 0.5
+	embers.scale_amount_max = 1.2
+	embers.mesh = _spark_mesh(Color(color.lightened(0.35), 1.0), 0.07)
+	var ramp := Gradient.new()
+	ramp.set_color(0, Color(1, 1, 1, 1))
+	ramp.set_color(1, Color(1, 1, 1, 0))
+	embers.color_ramp = ramp
+	match shape:
+		"circle":
+			embers.emission_shape = CPUParticles3D.EMISSION_SHAPE_RING
+			embers.emission_ring_axis = Vector3.UP
+			embers.emission_ring_radius = a
+			embers.emission_ring_inner_radius = a * 0.9
+			embers.emission_ring_height = 0.05
+		"cone":
+			var points := PackedVector3Array()
+			for i in 16:
+				var angle := lerpf(-b, b, i / 15.0)
+				points.append(Vector3(sin(angle), 0.0, cos(angle)) * a)
+			embers.emission_shape = CPUParticles3D.EMISSION_SHAPE_POINTS
+			embers.emission_points = points
+		_:
+			embers.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+			embers.emission_box_extents = Vector3(b * 0.5, 0.05, a * 0.5)
+			embers.position.z = a * 0.5
+	holder.add_child(embers)
+	embers.emitting = true
+
+
+## A warning circle (leaps, spins, quakes, the boss's Heavy Break).
 static func spawn_telegraph_circle(parent: Node, pos: Vector3, radius: float, duration: float,
 		color: Color = Color(1.0, 0.85, 0.3)) -> void:
-	var holder := Node3D.new()
-	parent.add_child(holder)
-	holder.global_position = pos + Vector3(0, 0.08, 0)
-	var edge_mesh := TorusMesh.new()
-	edge_mesh.inner_radius = radius - 0.1
-	edge_mesh.outer_radius = radius
-	edge_mesh.rings = 40
-	var edge := MeshInstance3D.new()
-	edge.mesh = edge_mesh
-	edge.material_override = _telegraph_material(Color(color, 0.95))
-	edge.scale = Vector3(1, 0.05, 1)
-	edge.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	holder.add_child(edge)
-	var fill_mesh := CylinderMesh.new()
-	fill_mesh.top_radius = radius
-	fill_mesh.bottom_radius = radius
-	fill_mesh.height = 0.01
-	var fill := MeshInstance3D.new()
-	fill.mesh = fill_mesh
-	var fill_mat := _telegraph_material(Color(color, 0.35))
-	fill.material_override = fill_mat
-	fill.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	fill.scale = Vector3(0.05, 1, 0.05)
-	holder.add_child(fill)
-	var tween := holder.create_tween()
-	tween.tween_property(fill, "scale", Vector3.ONE, duration).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	tween.tween_property(fill_mat, "albedo_color", Color(1, 1, 1, 0.7), 0.04)
-	tween.tween_callback(holder.queue_free).set_delay(0.08)
+	var size := (radius + 0.3) * 2.0
+	var holder := _telegraph(parent, pos, 0.0, Vector2(size, size), Vector3.ZERO,
+		{"shape": 0, "radius": radius}, duration, color)
+	_telegraph_embers(holder, color, duration, "circle", radius, 0.0)
 
 
-## A warning fan (cone) on the floor for the boss's Fast Slash: the outline
-## shows the area at once, the inside grows out until the hit.
+## A warning fan (cone) on the floor, e.g. the boss's Fast Slash or the hero's sweep.
 static func spawn_telegraph_cone(parent: Node, pos: Vector3, yaw: float, reach: float, arc_degrees: float,
 		duration: float, color: Color = Color(1.0, 0.55, 0.2)) -> void:
-	var holder := Node3D.new()
-	parent.add_child(holder)
-	holder.global_position = pos + Vector3(0, 0.08, 0)
-	holder.rotation.y = yaw
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var steps := 20
-	var half := deg_to_rad(arc_degrees) / 2.0
-	for i in steps:
-		var a0 := lerpf(-half, half, i / float(steps))
-		var a1 := lerpf(-half, half, (i + 1) / float(steps))
-		st.add_vertex(Vector3.ZERO)
-		st.add_vertex(Vector3(sin(a1), 0.0, cos(a1)) * reach)
-		st.add_vertex(Vector3(sin(a0), 0.0, cos(a0)) * reach)
-	var fan := st.commit()
-	var outline := MeshInstance3D.new()
-	outline.mesh = fan
-	outline.material_override = _telegraph_material(Color(color, 0.18))
-	outline.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	holder.add_child(outline)
-	var edge := MeshInstance3D.new()
-	edge.mesh = _arc_mesh(reach, 0.08, arc_degrees)
-	var edge_mat := _telegraph_material(Color(color, 0.95))
-	edge_mat.vertex_color_use_as_albedo = false
-	edge.material_override = edge_mat
-	edge.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	holder.add_child(edge)
-	var fill := MeshInstance3D.new()
-	fill.mesh = fan
-	var fill_mat := _telegraph_material(Color(color, 0.45))
-	fill.material_override = fill_mat
-	fill.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	fill.scale = Vector3(0.05, 1, 0.05)
-	holder.add_child(fill)
-	var tween := holder.create_tween()
-	tween.tween_property(fill, "scale", Vector3.ONE, duration).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	tween.tween_property(fill_mat, "albedo_color", Color(color.lightened(0.4), 0.55), 0.04)
-	tween.tween_callback(holder.queue_free).set_delay(0.06)
+	var size := (reach + 0.3) * 2.0
+	var half := deg_to_rad(clampf(arc_degrees, 1.0, 359.0)) / 2.0
+	var holder := _telegraph(parent, pos, yaw, Vector2(size, size), Vector3.ZERO,
+		{"shape": 1, "radius": reach, "half_angle": half}, duration, color)
+	_telegraph_embers(holder, color, duration, "cone", reach, half)
 
 
-## A warning strip for a charging attack (the hero's lunge): from "start" in
-## direction "dir", "length" long and "width" wide. It fills from start to end.
+## A warning strip for a charging attack: from "start" in direction "dir",
+## "length" long and "width" wide. The timing ring runs from start to end.
 static func spawn_telegraph_line(parent: Node, start: Vector3, dir: Vector3, length: float, width: float,
 		duration: float, color: Color = Color(1.0, 0.6, 0.2)) -> void:
-	var holder := Node3D.new()
-	parent.add_child(holder)
-	holder.global_position = start + Vector3(0, 0.08, 0)
-	holder.rotation.y = atan2(dir.x, dir.z)
-	var outline := MeshInstance3D.new()
-	var box := BoxMesh.new()
-	box.size = Vector3(width, 0.01, length)
-	outline.mesh = box
-	outline.material_override = _telegraph_material(Color(color, 0.25))
-	outline.position.z = length / 2.0
-	holder.add_child(outline)
-	var fill := MeshInstance3D.new()
-	var fill_box := BoxMesh.new()
-	fill_box.size = Vector3(width * 0.9, 0.012, length)
-	fill.mesh = fill_box
-	var fill_mat := _telegraph_material(Color(color, 0.55))
-	fill.material_override = fill_mat
-	# The fill grows from the hero to the end of the strip.
-	var pivot := Node3D.new()
-	holder.add_child(pivot)
-	pivot.add_child(fill)
-	fill.position.z = length / 2.0
-	pivot.scale = Vector3(1, 1, 0.02)
-	var tween := holder.create_tween()
-	tween.tween_property(pivot, "scale", Vector3.ONE, duration).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	tween.tween_property(fill_mat, "albedo_color", Color(1, 1, 1, 0.8), 0.04)
-	tween.tween_callback(holder.queue_free).set_delay(0.08)
+	var holder := _telegraph(parent, start, atan2(dir.x, dir.z), Vector2(width + 0.6, length + 0.6),
+		Vector3(0, 0, length / 2.0), {"shape": 2, "line_size": Vector2(width, length)}, duration, color)
+	_telegraph_embers(holder, color, duration, "line", length, width)
 
 
 # ---------------------------------------------------------------- Duel effects (v3)
