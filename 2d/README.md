@@ -283,6 +283,10 @@ a BIG, slow boss against a SMALL, fast hero (set it to `false` for the old horde
 The 12-round flow, The Altar and the hero memory are the same in both modes. In the duel,
 The Altar only offers cards that work there (no mana, horde, brute, gargoyle, spell cards;
 see `DUEL_OFF_TAGS` / `DUEL_OFF_IDS` in `scripts/upgrade_list.gd`), and "Reap" cards use duel wording.
+The Boss synergy **Aftershock** (5 Boss cards) works in the duel: a wider second ring follows
+your Ground Slam with 50% damage. In the Dark Altar (main menu), perks that only matter for the
+horde (`ProgressionList.DUEL_OFF`) are greyed out under "Horde mode only" in the duel; levels you
+already own are kept and work again when the flag is set back to the horde game.
 
 - Hero moves: bolts (sometimes a 3-bolt volley), LEAP STRIKE from range (red circle shows
   where he lands), quick slash, heavy strike. Knight/berserker leap more, ranger shoots more,

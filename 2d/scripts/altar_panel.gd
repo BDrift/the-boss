@@ -71,7 +71,14 @@ func refresh() -> void:
 	var placed := {}
 	var groups := GROUPS.duplicate(true)
 	var other := []
+	var horde_only := []
+	if Features.duel_test_mode:
+		for g in groups:
+			g[1] = (g[1] as Array).filter(func(id): return not ProgressionList.DUEL_OFF.has(id))
+		horde_only = ProgressionList.DUEL_OFF.duplicate()
 	for perk in ProgressionList.ALL:
+		if horde_only.has(perk["id"]):
+			continue
 		var found := false
 		for g in groups:
 			if (g[1] as Array).has(perk["id"]):
@@ -80,6 +87,8 @@ func refresh() -> void:
 			other.append(perk["id"])
 	if not other.is_empty():
 		groups.append(["Other", other])
+	if not horde_only.is_empty():
+		groups.append(["Horde mode only  ·  not used in the duel", horde_only])
 	for g in groups:
 		var cards := []
 		for perk in ProgressionList.ALL:
@@ -128,11 +137,21 @@ func _perk_card(perk: Dictionary) -> Button:
 	pips.max_level = max_level
 	top.add_child(pips)
 	v.add_child(top)
-	var d := UiStyle.body(String(perk["text"]).replace("{v}", str(perk["value"])), 13, UiStyle.BONE)
+	var horde_only := Features.duel_test_mode and ProgressionList.DUEL_OFF.has(perk["id"])
+	var perk_text := String(perk.get("duel_text", perk["text"])) if Features.duel_test_mode else String(perk["text"])
+	var d := UiStyle.body(perk_text.replace("{v}", str(perk["value"])), 13, UiStyle.BONE)
 	d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	d.custom_minimum_size = Vector2(316, 0)
 	d.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.add_child(d)
+	if horde_only:
+		# Duel: shown so you can see what you own, but greyed out and not for sale.
+		var m := UiStyle.body("Horde mode only" + ("  ·  level %d owned" % level if level > 0 else ""), 13, UiStyle.MUTED)
+		m.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		v.add_child(m)
+		b.disabled = true
+		b.modulate = Color(1, 1, 1, 0.5)
+		return b
 	if maxed:
 		var m := UiStyle.body("MASTERED", 13, UiStyle.GOLD, true)
 		m.mouse_filter = Control.MOUSE_FILTER_IGNORE

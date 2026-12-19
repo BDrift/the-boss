@@ -76,7 +76,8 @@ static func apply(upgrade_id: String, boss: Boss) -> Array:
 		if before < tier and boss.tag_count(tag) >= tier:
 			var synergy: Dictionary = SynergyList.ALL[tag][tier]
 			boss.add_stats(synergy["stats"])
-			boss.synergies.append({"tag": tag, "tier": tier, "title": synergy["title"], "text": synergy["text"]})
+			var text: String = synergy.get("duel_text", synergy["text"]) if Features.duel_test_mode else synergy["text"]
+			boss.synergies.append({"tag": tag, "tier": tier, "title": synergy["title"], "text": text})
 			unlocked.append(boss.synergies.back())
 	return unlocked
 

@@ -12,7 +12,7 @@ class_name SynergyList
 ##   "color"  Colour of the family on the cards.
 ##   3 / 5    The synergy unlocked at 3 and at 5 cards:
 ##              "title", "text", and "stats" (stat -> value, same stat names
-##              as in upgrade_list.gd).
+##              as in upgrade_list.gd). Optional "duel_text": the wording in the hunt duel.
 
 const TIERS := [3, 5]
 
@@ -20,7 +20,7 @@ const ALL := {
 	"swarm": {
 		"name": "Swarm", "color": Color(1.0, 0.45, 0.3),
 		3: {"title": "Brood", "text": "Dying imps have a 30% chance to rise again.", "stats": {"imp_rebirth": 30}},
-		5: {"title": "Endless Brood", "text": "+3 imps per pack, and the imp swarm bonus can go twice as high.", "stats": {"imp_count": 3, "swarm_cap": 100}},
+		5: {"title": "Endless Brood", "text": "+3 imps per pack, and the imp swarm bonus can go twice as high.", "duel_text": "The imp swarm bonus can go twice as high. (The duel brings no extra imps.)", "stats": {"imp_count": 3, "swarm_cap": 100}},
 	},
 	"poison": {
 		"name": "Poison", "color": Color(0.55, 0.95, 0.35),
@@ -50,12 +50,12 @@ const ALL := {
 	"horde": {
 		"name": "Horde", "color": Color(0.95, 0.85, 0.4),
 		3: {"title": "Warband", "text": "The rally when you land is twice as strong.", "stats": {"rally_bonus": 100}},
-		5: {"title": "Legion", "text": "The horde comes 20% faster, and ALL demons +15% health.", "stats": {"horde_rate": 20, "troop_health": 15}},
+		5: {"title": "Legion", "text": "The horde comes 20% faster, and ALL demons +15% health.", "duel_text": "ALL demons +15% health.", "stats": {"horde_rate": 20, "troop_health": 15}},
 	},
 	"boss": {
 		"name": "Boss", "color": Color(1.0, 0.35, 0.25),
 		3: {"title": "Iron Will", "text": "The boss takes 15% less damage.", "stats": {"boss_armor": 15}},
-		5: {"title": "Aftershock", "text": "Every Reap hits a second time, with 50% damage.", "stats": {"slam_aftershock": 50}},
+		5: {"title": "Aftershock", "text": "Every Reap hits a second time, with 50% damage.", "duel_text": "Your Ground Slam is followed by a wider second ring with 50% damage.", "stats": {"slam_aftershock": 50}},
 	},
 	"mana": {
 		"name": "Mana", "color": Color(0.4, 0.65, 1.0),

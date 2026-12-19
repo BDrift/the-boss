@@ -1133,6 +1133,8 @@ func try_ground_slam() -> void:
 	Effects.spawn_ring(_units_parent, slam_target, (SLAM_RADIUS * _rs()) * 1.7, Color(1, 0.85, 0.5, 0.35), 0.5)
 	Effects.spawn_sparks(_units_parent, slam_target, Color(0.7, 0.65, 0.55), 26, 10.0, 0.18)
 	Effects.shake_camera(get_viewport(), 0.28, 0.22)
+	if bonus("slam_aftershock") > 0.0:
+		_duel_aftershock(slam_target, SLAM_RADIUS * _rs() * 1.3)
 	var hero := _duel_hero()
 	if hero == null or Arena.meters(hero.global_position, slam_target) > (SLAM_RADIUS * _rs()) + hero.body_radius:
 		return
@@ -1158,6 +1160,23 @@ func try_ground_slam() -> void:
 		_execution_juice(hero)
 	elif count >= 1.0 and total > 0.0:
 		Effects.spawn_text(_units_parent, hero.global_position + Vector2(0, -3.2 * Arena.PX), "SLAM x%d" % floori(count), Color(1.0, 0.6, 0.25), 50, true)
+
+
+## Aftershock synergy (5 Boss cards) in the hunt duel: a second, wider ring hits a moment
+## after your Ground Slam, with slam_aftershock % of the Slam's base damage. It does not use marks.
+func _duel_aftershock(center: Vector2, radius: float) -> void:
+	Effects.spawn_ring(_units_parent, center, radius, Color(1, 0.55, 0.15, 0.3), 0.3)
+	await get_tree().create_timer(0.3, false).timeout
+	if is_dead or not is_inside_tree():
+		return
+	Sfx.play(self, "quake", -6.0, 1.3)
+	Effects.spawn_ring(_units_parent, center, radius, Color(1, 0.6, 0.2, 0.6), 0.3)
+	Effects.spawn_sparks(_units_parent, center, Color(0.8, 0.6, 0.4), 18, 8.0, 0.14)
+	var hero := _duel_hero()
+	if hero == null or hero.is_dead or Arena.meters(hero.global_position, center) > radius + hero.body_radius:
+		return
+	var base := SLAM_DAMAGE * maxf(mult("slam_damage"), 0.2) * (1.0 + enrage_slam_bonus * enrage_factor())
+	hero.duel_hit("aftershock", base * bonus("slam_aftershock") / 100.0, {}, false)
 
 
 # ---------------------------------------------------------------- Fire beam (Q)
