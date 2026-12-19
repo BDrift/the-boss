@@ -1,9 +1,10 @@
 class_name HeroAdapt
 ## DUEL TEST: HOW THE HERO ADAPTS during the fight (see Features.duel_test_mode).
 ##
-## Every attack you land is counted by type. Use the SAME type 3 times in a row
-## (ADAPT_AFTER) and the hero adapts to it: he changes his TIMING and SPACING.
-## He never becomes immune - a different attack, or a feint, still works.
+## Every attack you start is counted by type. Use the SAME one 3 times in a row
+## (ADAPT_AFTER) and the hero adapts to it: he rolls away from it the moment you
+## start it (no reaction delay, 95 % instead of 55 %) and changes his spacing.
+## He never becomes immune: when he is out of stamina or cornered he can't roll.
 ## He remembers at most 3 adaptations (MAX_SLOTS); a 4th pushes the oldest out.
 ## They stay for the rest of the run (the hero remembers), F5 clears them.
 ##
@@ -12,35 +13,42 @@ class_name HeroAdapt
 const ADAPT_AFTER := 3
 const MAX_SLOTS := 3
 
-## Your attack types: "reap" (left click), "heavy" (Heavy Break, right click),
-## "dash" (Demon Dash that hits him), "imps" (Imp Rush hits).
+## Your attack types: "cleave" (left click), "slam" (right click), "beam" (Q),
+## "dash" (Space), "imps" (Imp Rush). He counts the attacks you START, hit or miss.
 const INFO := {
-	"reap": {
-		"name": "Riposte Rhythm",
-		"short": "R",
-		"from": "your fast Reaps",
-		"effect": "Raises his guard sooner against Reaps, keeps a step away, and answers the 2nd Reap in a row with a quick riposte.",
-		"color": Color(0.55, 0.75, 1.0),
+	"cleave": {
+		"name": "Out of Reach",
+		"short": "C",
+		"from": "your Cleaves",
+		"effect": "Keeps further away and rolls the moment you start a Cleave. Cut him off first.",
+		"color": Color(1.0, 0.6, 0.4),
 	},
-	"heavy": {
-		"name": "Read the Wind-up",
-		"short": "W",
-		"from": "your Heavy Breaks",
-		"effect": "Often sidesteps a Heavy Break wind-up and lunges back. Feint with a Reap first.",
+	"slam": {
+		"name": "Ground Sense",
+		"short": "S",
+		"from": "your Ground Slams",
+		"effect": "Rolls out of the circle as soon as it appears. Slam where he has to roll TO.",
 		"color": Color(1.0, 0.8, 0.35),
 	},
+	"beam": {
+		"name": "Fire Dancer",
+		"short": "B",
+		"from": "your Fire Beams",
+		"effect": "Circles faster and rolls through the beam at once. Pin him with lava first.",
+		"color": Color(1.0, 0.45, 0.15),
+	},
 	"dash": {
-		"name": "Broken Cadence",
-		"short": "C",
-		"from": "your dash strikes",
-		"effect": "Varies the timing of his heavy strike and swings it wider. Wait for the swing, then go.",
+		"name": "Bullfighter",
+		"short": "D",
+		"from": "your Dashes",
+		"effect": "Rolls aside the instant you dash.",
 		"color": Color(0.85, 0.5, 1.0),
 	},
 	"imps": {
 		"name": "Swatter",
-		"short": "S",
+		"short": "I",
 		"from": "your Imp Rushes",
-		"effect": "Imps interrupt him less often, and he sweeps them away faster. Time the Rush for his wind-up.",
+		"effect": "Imps interrupt him less often. Time the Rush for his wind-up.",
 		"color": Color(1.0, 0.5, 0.35),
 	},
 }

@@ -129,11 +129,12 @@ func setup(round_num: int, learned_counters: Dictionary, veteran: int = 0, hero_
 	if Features.duel_test_mode:
 		max_health *= DUEL_HEALTH
 		health = max_health
-		guard_max = GUARD_BASE + GUARD_PER_ROUND * (round_num - 1)
-		guard = guard_max
-		var arc := _GuardArc.new()
-		arc.hero = self
-		add_child(arc)
+		move_speed *= DUEL_SPEED
+		stamina_max = STAMINA_BASE + STAMINA_PER_ROUND * (round_num - 1)
+		stamina = stamina_max
+		var overlay := _DuelOverlay.new()
+		overlay.hero = self
+		add_child(overlay)
 	var boss := _get_boss()
 	if boss:
 		boss.slam_started.connect(_on_boss_slam_started)
@@ -807,10 +808,6 @@ func _start_heavy_strike(target: Unit) -> void:
 		_heavy_dir = facing
 	_heavy_windup_left = HEAVY_WINDUP * (0.85 if round_number >= 8 else 1.0)
 	_heavy_reach = HEAVY_REACH
-	# Duel, adapted to dash strikes: an uneven rhythm (shorter or longer wind-up) and a wider swing.
-	if Features.duel_test_mode and has_adapted("dash"):
-		_heavy_windup_left *= randf_range(0.6, 1.5)
-		_heavy_reach = HEAVY_REACH + 0.8
 	_heavy_cooldown_left = maxf(HEAVY_COOLDOWN - 0.15 * (round_number - 1), 2.8)
 	face_towards(global_position + _heavy_dir * Arena.PX)
 	play_attack_animation(_heavy_windup_left)
@@ -905,78 +902,92 @@ func _remember(counter: String) -> void:
 	counter_triggered.emit(counter)
 
 
-# ================================================================ DUEL TEST
-# (Features.duel_test_mode) A focused 1-on-1: the hero fights YOU, with a guard,
-# quick slashes and his heavy strike. A few imps buzz around as interrupts.
-# He adapts live to your patterns (hero_adapt.gd): 3 identical attacks in a row.
+# ================================================================ HUNT DUEL
+# (Features.duel_test_mode) A BIG, SLOW boss against a SMALL, FAST hero.
+# He never stands still: he circles you at range shooting bolts, tries to get
+# behind you, ROLLS out of your telegraphed attacks and DIVES IN for a quick slash
+# (or his heavy strike) when you are in RECOVERY after an attack or turned away.
+# Every roll costs STAMINA. Cut off his escape lanes (lava, walls, corners) until
+# he runs dry: an EXHAUSTED hero can't roll - that is your opening.
+# He ADAPTS (hero_adapt.gd): use the same attack 3 times in a row and he starts
+# rolling away from it the instant you start it. Never immune: a hit is a hit.
 
-signal guard_changed(current: float, maximum: float)
-## He adapted to one of your attack types ("reap", "heavy", "dash", "imps").
+## He adapted to one of your attacks.
 signal adapted(kind: String)
-## A hit of yours landed on his guard (true) or on him (false).
-signal hit_blocked(blocked: bool)
 
-## His health in the duel (a share of the normal hero health).
-const DUEL_HEALTH := 0.6
-const DUEL_MARK_LIFE := 5.0
-## Marks per imp hit in the duel (imps are few, so each hit counts).
+## His health in the duel (a share of the normal hero health) and speed multiplier.
+const DUEL_HEALTH := 0.35
+const DUEL_SPEED := 1.35
+const DUEL_MARK_LIFE := 6.0
+## Marks per imp hit in the duel.
 const DUEL_IMP_MARK := 1.0
-const GUARD_BASE := 100.0
-const GUARD_PER_ROUND := 10.0
-## Seconds without guard damage before the guard refills, and how fast (per second).
-const GUARD_REGEN_DELAY := 2.5
-const GUARD_REGEN := 22.0
-## A broken guard stuns him this long (a staggered hero takes +30 % damage).
-const GUARD_BREAK_STUN := 2.0
-const STAGGER_VULN := 1.3
-## Blocked hits do only this share of their damage.
-const BLOCK_DAMAGE := 0.2
-## The quick slash: wind-up, reach (meters from his edge) and damage multiplier.
-const LIGHT_WINDUP := 0.28
-const LIGHT_REACH := 1.9
-## Seconds between his actions (random in this range).
-const ACTION_GAP := Vector2(1.0, 1.6)
+const STAMINA_BASE := 100.0
+const STAMINA_PER_ROUND := 6.0
+const ROLL_COST := 30.0
+const ROLL_COOLDOWN := 0.35
+const STAMINA_REGEN := 16.0
+const STAMINA_REGEN_DELAY := 1.0
+## Out of stamina: he is EXHAUSTED this long (slow, no rolls, half stamina back after).
+const EXHAUSTED_TIME := 2.2
+## The distance (meters) he likes to keep while he circles you and shoots.
+const KITE_RANGE := Vector2(4.5, 7.0)
+const SHOT_EVERY := Vector2(1.3, 1.9)
+const SHOT_SPEED := 15.0
+const SHOT_DAMAGE := 0.5
+## His quick slash when he dives in.
+const LIGHT_WINDUP := 0.22
+const LIGHT_REACH := 1.6
+const LIGHT_DAMAGE := 1.3
+## Seconds before he reacts to your wind-up. Adapted: no delay.
+const REACT_DELAY := Vector2(0.12, 0.3)
+const ROLL_CHANCE := 0.55
+const ROLL_CHANCE_ADAPTED := 0.95
+## Lava: slower, drains stamina, a little damage (it never kills him by itself).
+const LAVA_SLOW := 0.5
+const LAVA_STAMINA_DRAIN := 30.0
+const LAVA_DPS := 0.01  # share of his max health per second
+const LAVA_MIN_HEALTH := 0.05
 
-var guard: float = 100.0
-var guard_max: float = 100.0
+var stamina: float = 100.0
+var stamina_max: float = 100.0
 ## The run's adaptations (shared with main.gd, oldest first, at most HeroAdapt.MAX_SLOTS).
 var adaptations: Array = []
+## True when your last attack on him was rolled through (no damage, no mark).
+var last_hit_blocked: bool = false
 
-var _guard_rest: float = 0.0
-var _block_left: float = 0.0
+var _stamina_rest: float = 0.0
+var _exhausted_left: float = 0.0
+var _orbit_dir: float = 1.0
+var _orbit_flip_left: float = 2.0
+var _shot_left: float = 1.5
+var _retreat_left: float = 0.0
 var _light_left: float = 0.0
 var _light_dir: Vector2 = Vector2.DOWN
 var _light_tele: Node2D
-var _swat_left: float = 0.0
-var _swat_cooldown: float = 2.0
-var _action_left: float = 1.0
+var _react_left: float = -1.0
+var _react_kind: String = ""
 var _last_kind: String = ""
 var _streak: int = 0
-var _reaps_in_a_row: int = 0
-var _last_reap_time: int = 0
-var _strafe: float = 1.0
 
 
 func has_adapted(kind: String) -> bool:
 	return adaptations.has(kind)
 
 
-func is_blocking() -> bool:
-	return _block_left > 0.0
+func is_exhausted() -> bool:
+	return _exhausted_left > 0.0
 
 
-func is_guard_broken() -> bool:
-	return guard <= 0.0
+func is_rolling() -> bool:
+	return _dodge_time_left > 0.0
 
 
 func _duel_process(delta: float) -> void:
 	var px := Arena.PX
-	_swat_cooldown = maxf(_swat_cooldown - delta, 0.0)
-	_action_left -= delta
-	_update_guard(delta)
+	_update_stamina(delta)
 	var boss := _get_boss()
 
-	# A quick slash on its way (short red arc).
+	# A quick slash on its way.
 	if _light_left > 0.0:
 		_light_left -= delta
 		velocity = consume_knockback(delta)
@@ -986,60 +997,215 @@ func _duel_process(delta: float) -> void:
 		if _light_left <= 0.0:
 			_finish_light(boss)
 		return
-	# Sweeping imps away.
-	if _swat_left > 0.0:
-		_swat_left -= delta
-		velocity = Vector2.ZERO
-		if _swat_left <= 0.0:
-			_finish_swat()
-		return
-	# Guard up: he stands and faces you.
-	if _block_left > 0.0:
-		_block_left -= delta
-		if boss and boss.in_arena:
-			face_towards(boss.global_position)
-		velocity = consume_knockback(delta) * 0.5
-		move_and_slide()
-		global_position = Arena.clamp_position(global_position, body_radius)
-		return
-
-	# Too many imps on him: sweep them away.
-	if _swat_cooldown <= 0.0 and _imps_close(2.2) >= (2 if has_adapted("imps") else 3):
-		_start_swat()
-		return
 
 	if boss == null or boss.is_dead or not boss.in_arena:
 		velocity = consume_knockback(delta)
 		move_and_slide()
 		return
-	face_towards(boss.global_position)
+
+	# Reacting to your wind-up (a short delay, unless he has adapted to that attack).
+	if _react_left >= 0.0:
+		_react_left -= delta
+		if _react_left < 0.0:
+			_try_roll(boss, _react_kind, has_adapted(_react_kind))
+	# The fire beam is sweeping: inside it he rolls out (and pays stamina every time).
+	if boss.is_beaming() and boss.in_danger("beam", global_position, body_radius + 0.3) and _react_left < 0.0:
+		_react_left = 0.0 if has_adapted("beam") else randf_range(REACT_DELAY.x, REACT_DELAY.y)
+		_react_kind = "beam"
+
+	var lava := _lava_at(global_position)
+	if lava:
+		_in_lava(delta)
+
 	var to_boss := boss.global_position - global_position
 	var dist := edge_distance_to(boss)
-	# Spacing: normally close. Adapted to fast Reaps, he keeps a step away and steps in to attack.
-	var keep := 2.3 if has_adapted("reap") else 0.9
 	var speed := move_speed * (1.0 - slow_amount) * px
+	if is_exhausted():
+		speed *= 0.55
+	if lava:
+		speed *= LAVA_SLOW
+	face_towards(boss.global_position)
+
+	# Is the boss OPEN? In recovery after an attack, or looking away from him.
+	var looking_away := boss.facing.dot(-to_boss.normalized()) < 0.1
+	var open := boss.is_recovering() or (looking_away and not boss.is_beaming())
 	var desired := Vector2.ZERO
-	if _action_left <= 0.0:
-		if _heavy_cooldown_left <= 0.0 and dist <= HEAVY_REACH - 0.2 and randf() < 0.45:
-			_start_heavy_strike(boss)
-			_action_left = randf_range(ACTION_GAP.x, ACTION_GAP.y) + 0.4
-			return
+	_retreat_left -= delta
+	if _retreat_left > 0.0:
+		# Just hit you: get out again.
+		desired = -to_boss.normalized() * speed * 1.1
+	elif open and not is_exhausted():
+		# DIVE IN for a quick slash (or the heavy strike if you are stuck in a long recovery).
 		if dist <= LIGHT_REACH:
-			_start_light(boss, LIGHT_WINDUP)
-			_action_left = randf_range(ACTION_GAP.x, ACTION_GAP.y)
+			if _heavy_cooldown_left <= 0.0 and boss.recovery_left() > 0.45 and randf() < 0.5:
+				_start_heavy_strike(boss)
+				_retreat_left = 0.0
+			else:
+				_start_light(boss, LIGHT_WINDUP)
 			return
-		desired = to_boss.normalized() * speed * 1.3  # close in to attack
-	elif dist > keep + 0.4:
-		desired = to_boss.normalized() * speed
-	elif dist < keep - 0.4:
-		desired = -to_boss.normalized() * speed * 0.8
+		desired = to_boss.normalized() * speed * 1.25
 	else:
-		if randf() < delta * 0.5:
-			_strafe = -_strafe
-		desired = to_boss.orthogonal().normalized() * _strafe * speed * 0.45
+		desired = _kite(boss, to_boss, dist, speed, delta)
+		_shot_left -= delta
+		if _shot_left <= 0.0 and dist < 10.0 and not is_exhausted():
+			_shot_left = randf_range(SHOT_EVERY.x, SHOT_EVERY.y)
+			_shoot(boss)
+	desired += _avoid_lava() * speed
 	velocity = _smart_steer(desired, delta) + consume_knockback(delta)
 	move_and_slide()
 	global_position = Arena.clamp_position(global_position, body_radius)
+
+
+## Circling at range, trying to get BEHIND the boss. Adapted to your cleave he keeps
+## further away; adapted to the beam he circles faster.
+func _kite(boss: Boss, to_boss: Vector2, dist: float, speed: float, delta: float) -> Vector2:
+	var near := KITE_RANGE.x + (1.2 if has_adapted("cleave") else 0.0)
+	var far := KITE_RANGE.y + (1.0 if has_adapted("cleave") else 0.0)
+	var dir := to_boss.normalized()
+	var radial := 0.0
+	if dist < near:
+		radial = -1.0
+	elif dist > far:
+		radial = 1.0
+	# Circle the side that leads behind the boss.
+	_orbit_flip_left -= delta
+	var behind := -boss.facing
+	var side := dir.orthogonal()
+	var wanted := 1.0 if side.dot(behind) < 0.0 else -1.0
+	if _orbit_flip_left <= 0.0:
+		_orbit_flip_left = randf_range(1.5, 3.0)
+		_orbit_dir = wanted if randf() < 0.75 else -wanted
+	# A wall or lava ahead: turn around.
+	var ahead := global_position - side * _orbit_dir * 2.0 * Arena.PX
+	if Arena.clamp_position(ahead, body_radius + 0.5) != ahead or _lava_at(ahead):
+		_orbit_dir = -_orbit_dir
+		_orbit_flip_left = 1.0
+	var orbit_speed := 0.85 if has_adapted("beam") else 0.65
+	return (dir * radial * 0.8 - side * _orbit_dir * orbit_speed).normalized() * speed
+
+
+func _shoot(boss: Boss) -> void:
+	var aim := boss.global_position + boss.velocity * 0.35 + Vector2(0, -0.6 * Arena.PX)
+	var from := global_position + Vector2(0, -0.8 * Arena.PX)
+	play_attack_animation(0.1)
+	_DuelBolt.fire(get_parent(), from, (aim - from).normalized(), damage * DAMAGE_VS_BOSS * SHOT_DAMAGE, SHOT_SPEED)
+
+
+# ---------------------------------------------------------------- Rolling
+
+## The boss starts an attack: count it (for adapting) and get ready to roll.
+func _on_boss_attack_started(kind: String, _windup: float) -> void:
+	if not Features.duel_test_mode or is_dead or not active:
+		return
+	_register_attack(kind)
+	if _stagger_left > 0.0 or _heavy_windup_left > 0.0 or _light_left > 0.0:
+		return
+	if has_adapted(kind):
+		_try_roll(_get_boss(), kind, true)  # He saw it coming: rolls away at once.
+	else:
+		_react_kind = kind
+		_react_left = randf_range(REACT_DELAY.x, REACT_DELAY.y)
+
+
+func _try_roll(boss: Boss, kind: String, adapted_roll: bool) -> void:
+	_react_left = -1.0
+	if boss == null or is_dead or is_rolling() or is_exhausted() or _stagger_left > 0.0:
+		return
+	if _dodge_cooldown_left > 0.0 or stamina < ROLL_COST:
+		return
+	if not adapted_roll and not boss.in_danger(kind, global_position, body_radius + 0.4):
+		return
+	if randf() > (ROLL_CHANCE_ADAPTED if adapted_roll else ROLL_CHANCE):
+		return
+	var dir := _roll_direction(boss, kind)
+	if dir == Vector2.ZERO:
+		return  # Cornered: nowhere to go.
+	_cancel_heavy_strike()
+	_cancel_duel_actions()
+	_dodge_dir = dir
+	_dodge_time_left = dodge_duration
+	_dodge_cooldown_left = ROLL_COOLDOWN
+	_spend_stamina(ROLL_COST)
+	Effects.spawn_ring(get_parent(), global_position, 0.6, Color(0.8, 0.9, 1.0, 0.4), 0.25)
+
+
+## Away from the danger, and never into a wall or lava. ZERO = trapped.
+func _roll_direction(boss: Boss, kind: String) -> Vector2:
+	var away := global_position - boss.global_position
+	if kind == "slam":
+		away = global_position - boss.slam_target
+	if away.length() < 2.0:
+		away = Vector2.from_angle(randf() * TAU)
+	away = away.normalized()
+	var across := boss.facing.orthogonal()
+	if across.dot(away) < 0.0:
+		across = -across
+	var options: Array = [across, (across + away).normalized(), away, -across]
+	if kind == "slam" or kind == "dash":
+		options = [away, (away + across).normalized(), (away - across).normalized(), across, -across]
+	var reach := dodge_speed * dodge_duration * Arena.PX
+	for option in options:
+		var dir: Vector2 = option
+		var land := global_position + dir * reach
+		if Arena.clamp_position(land, body_radius + 0.2) != land:
+			continue
+		if _lava_at(land) or _lava_at(global_position + dir * reach * 0.5):
+			continue
+		if boss.in_danger(kind, land, body_radius) and kind != "beam":
+			continue
+		return dir
+	return Vector2.ZERO
+
+
+# ---------------------------------------------------------------- Stamina
+
+func _update_stamina(delta: float) -> void:
+	_stamina_rest += delta
+	if _exhausted_left > 0.0:
+		_exhausted_left -= delta
+		if _exhausted_left <= 0.0:
+			stamina = stamina_max * 0.5
+		return
+	if _stamina_rest >= STAMINA_REGEN_DELAY and stamina < stamina_max:
+		stamina = minf(stamina + STAMINA_REGEN * delta, stamina_max)
+
+
+func _spend_stamina(amount: float) -> void:
+	if is_exhausted():
+		return
+	stamina = maxf(stamina - amount, 0.0)
+	_stamina_rest = 0.0
+	if stamina <= 0.0:
+		_exhausted_left = EXHAUSTED_TIME
+		Effects.spawn_text(get_parent(), global_position + Vector2(0, -3.0 * Arena.PX), "EXHAUSTED", Color(0.7, 0.85, 1.0), 58, true)
+
+
+# ---------------------------------------------------------------- Lava
+
+func _lava_at(point: Vector2) -> Node2D:
+	for node in get_tree().get_nodes_in_group("lava"):
+		var pool := node as Node2D
+		if pool.global_position.distance_to(point) < float(pool.get("radius_px")):
+			return pool
+	return null
+
+
+func _avoid_lava() -> Vector2:
+	var push := Vector2.ZERO
+	for node in get_tree().get_nodes_in_group("lava"):
+		var pool := node as Node2D
+		var away := global_position - pool.global_position
+		var edge := away.length() - float(pool.get("radius_px"))
+		if edge < 1.5 * Arena.PX:
+			push += away.normalized() * clampf(1.0 - edge / (1.5 * Arena.PX), 0.0, 1.5)
+	return push
+
+
+func _in_lava(delta: float) -> void:
+	_spend_stamina(LAVA_STAMINA_DRAIN * delta)
+	if health > max_health * LAVA_MIN_HEALTH:
+		health = maxf(health - max_health * LAVA_DPS * delta, max_health * LAVA_MIN_HEALTH)
+		health_changed.emit(health, max_health)
 
 
 # ---------------------------------------------------------------- Quick slash
@@ -1062,176 +1228,65 @@ func _finish_light(boss: Boss) -> void:
 	if is_instance_valid(_light_tele):
 		_light_tele.queue_free()
 	Effects.spawn_slash(get_parent(), global_position, _light_dir, LIGHT_REACH + body_radius, 55.0)
+	_retreat_left = 0.7
 	if boss == null or boss.is_dead or not boss.in_arena or boss.is_dashing():
 		return
 	var to_boss := boss.global_position - global_position
-	if edge_distance_to(boss) <= LIGHT_REACH and (to_boss.length() < 5.0 or _light_dir.dot(to_boss.normalized()) >= cos(deg_to_rad(60.0))):
-		boss.take_damage(damage * DAMAGE_VS_BOSS, "hero")
-
-
-# ---------------------------------------------------------------- Sweeping imps
-
-func _imps_close(radius: float) -> int:
-	var n := 0
-	for node in Minion.all_alive(get_tree()):
-		var m := node as Minion
-		if not m.is_dead and m.visible and edge_distance_to(m) < radius:
-			n += 1
-	return n
-
-
-func _start_swat() -> void:
-	_swat_left = 0.2 if has_adapted("imps") else 0.4
-	_swat_cooldown = 2.5 if has_adapted("imps") else 5.0
-	Effects.spawn_ring(get_parent(), global_position, 2.6, Color(1, 0.95, 0.5, 0.3), _swat_left)
-
-
-func _finish_swat() -> void:
-	Effects.spawn_ring(get_parent(), global_position, 2.6, Color(1, 0.95, 0.5, 0.6), 0.3)
-	for node in Minion.all_alive(get_tree()):
-		var m := node as Minion
-		if m.is_dead or edge_distance_to(m) > 2.6:
-			continue
-		m.take_damage(damage * damage_vs_troops * 2.0, "hero")
-		m.apply_knockback((m.global_position - global_position).normalized() * 10.0)
+	if edge_distance_to(boss) <= LIGHT_REACH + 0.3 and (to_boss.length() < 5.0 or _light_dir.dot(to_boss.normalized()) >= cos(deg_to_rad(60.0))):
+		boss.take_damage(damage * DAMAGE_VS_BOSS * LIGHT_DAMAGE, "hero")
 
 
 ## An imp hit him: during a wind-up it can INTERRUPT him (time your Imp Rush!).
 func _imp_hit() -> void:
-	if _block_left > 0.0:
-		_damage_guard(3.0)
 	if _heavy_windup_left <= 0.0 and _light_left <= 0.0:
 		return
 	if randf() > (0.35 if has_adapted("imps") else 1.0):
 		return
 	_cancel_heavy_strike()
 	_cancel_duel_actions()
-	_stagger_left = maxf(_stagger_left, 0.4)
+	_stagger_left = maxf(_stagger_left, 0.5)
 	Effects.spawn_text(get_parent(), global_position + Vector2(0, -3.0 * Arena.PX), "INTERRUPTED", Color(1, 0.55, 0.35), 54, true)
 
 
 func _cancel_duel_actions() -> void:
 	_light_left = 0.0
-	_swat_left = 0.0
-	_block_left = 0.0
 	if is_instance_valid(_light_tele):
 		_light_tele.queue_free()
 
 
-# ---------------------------------------------------------------- Guard
-
-func _update_guard(delta: float) -> void:
-	_guard_rest += delta
-	if _guard_rest >= GUARD_REGEN_DELAY and guard < guard_max and _stagger_left <= 0.0:
-		guard = minf(guard + GUARD_REGEN * delta, guard_max)
-		guard_changed.emit(guard, guard_max)
-
-
-func _damage_guard(amount: float) -> void:
-	if amount <= 0.0 or guard <= 0.0:
-		return
-	guard = maxf(guard - amount, 0.0)
-	_guard_rest = 0.0
-	guard_changed.emit(guard, guard_max)
-	if guard <= 0.0:
-		_guard_break(GUARD_BREAK_STUN)
-
-
-## His guard shatters: he is stunned (he can't block, move or attack) and takes more damage.
-func _guard_break(seconds: float) -> void:
-	_cancel_heavy_strike()
-	_cancel_duel_actions()
-	_stagger_left = maxf(_stagger_left, seconds)
-	guard = 0.0
-	guard_changed.emit(guard, guard_max)
-	Effects.spawn_ring(get_parent(), global_position, 1.8, Color(0.6, 0.8, 1.0, 0.8), 0.4)
-	Effects.spawn_sparks(get_parent(), global_position + Vector2(0, -1.0 * Arena.PX), Color(0.7, 0.85, 1.0), 30, 7.0, 0.12)
-	Effects.spawn_text(get_parent(), global_position + Vector2(0, -3.2 * Arena.PX), "GUARD BROKEN", Color(0.7, 0.85, 1.0), 66, true)
-	Effects.shake_camera(get_viewport(), 0.25, 0.2)
-	# Once he recovers, his guard comes back half full.
-	get_tree().create_timer(seconds, false).timeout.connect(func():
-		if not is_dead and guard <= 0.0:
-			guard = guard_max * 0.5
-			guard_changed.emit(guard, guard_max))
-
-
-func _front_of_him(from: Vector2) -> bool:
-	var to := from - global_position
-	return to.length() < 5.0 or facing.dot(to.normalized()) > 0.1
-
-
 # ---------------------------------------------------------------- Your hits
 
-## One of your attacks hits him in the duel. "kind": reap / heavy / dash.
-## Blocked from the front: BLOCK_DAMAGE of the damage, and the guard takes "guard_damage".
-## Returns the damage dealt. hit_blocked tells the HUD what happened.
-var last_hit_blocked: bool = false
-
-
-func duel_hit(kind: String, base: float, bonus_by_source: Dictionary, guard_damage: float, execution: bool, from: Vector2) -> float:
+## One of your attacks hits him in the duel ("cleave", "slam", "beam", "dash").
+## While he is ROLLING it goes through him (no damage, last_hit_blocked = true).
+## Returns the damage dealt.
+func duel_hit(kind: String, base: float, bonus_by_source: Dictionary, execution: bool) -> float:
 	if is_dead:
 		return 0.0
-	_register_attack(kind)
-	var blocked := _block_left > 0.0 and _front_of_him(from)
-	last_hit_blocked = blocked
-	hit_blocked.emit(blocked)
-	var mult := 1.0
-	if blocked:
-		mult = BLOCK_DAMAGE
-		Effects.spawn_ring(get_parent(), global_position, 1.2, Color(0.55, 0.75, 1.0, 0.7), 0.25)
-		Effects.spawn_sparks(get_parent(), global_position + Vector2(0, -0.8 * Arena.PX), Color(0.7, 0.85, 1.0), 12, 5.0, 0.1)
-		_damage_guard(guard_damage)
-	else:
-		_damage_guard(guard_damage * 0.35)
-	if _stagger_left > 0.0:
-		mult *= STAGGER_VULN
+	last_hit_blocked = is_rolling()
+	if last_hit_blocked:
+		if kind != "beam":
+			Effects.spawn_text(get_parent(), global_position + Vector2(0, -2.4 * Arena.PX), "rolled", Color(0.8, 0.9, 1.0), 52)
+		return 0.0
+	var mult := 1.3 if (is_exhausted() or _stagger_left > 0.0) else 1.0
 	var bonus := {}
 	for source in bonus_by_source:
 		bonus[source] = float(bonus_by_source[source]) * mult
-	var dealt := take_reap(base * mult, bonus, execution)
-	# Adapted to Reaps: the 2nd Reap in a row gets a quick riposte.
-	if kind == "reap" and has_adapted("reap") and not is_dead and _stagger_left <= 0.0:
-		var now := Time.get_ticks_msec()
-		_reaps_in_a_row = _reaps_in_a_row + 1 if now - _last_reap_time < 1500 else 1
-		_last_reap_time = now
-		if _reaps_in_a_row >= 2:
-			_reaps_in_a_row = 0
-			var boss := _get_boss()
-			if boss:
-				_cancel_duel_actions()
-				_start_light(boss, 0.3)
-	return dealt
+	return take_reap(base * mult, bonus, execution)
 
 
-## The boss starts an attack: the hero may raise his guard or sidestep.
-func _on_boss_attack_started(kind: String, windup: float) -> void:
-	if not Features.duel_test_mode or is_dead or not active:
-		return
-	if _stagger_left > 0.0 or _heavy_windup_left > 0.0 or _light_left > 0.0 or _swat_left > 0.0:
-		return
-	var boss := _get_boss()
-	if boss == null or edge_distance_to(boss) > 4.0:
-		return
-	match kind:
-		"reap":
-			if randf() < (0.6 if has_adapted("reap") else 0.22):
-				_block_left = windup + 0.35
-		"heavy":
-			if has_adapted("heavy") and randf() < 0.6 and _dodge_cooldown_left <= 0.0:
-				# He reads the wind-up: a sidestep, then he lunges back with a quick slash.
-				var side := (boss.global_position - global_position).orthogonal().normalized() * (1.0 if randf() < 0.5 else -1.0)
-				_dodge_dir = side
-				_dodge_time_left = dodge_duration
-				_dodge_cooldown_left = dodge_cooldown
-				_action_left = dodge_duration + 0.05
-			elif randf() < 0.45:
-				_block_left = windup + 0.4
+func knock_down(seconds: float) -> void:
+	_cancel_heavy_strike()
+	_cancel_duel_actions()
+	_dodge_time_left = 0.0
+	_stagger_left = maxf(_stagger_left, seconds)
 
 
 # ---------------------------------------------------------------- Adapting
 
-## Counts your attacks. The same type ADAPT_AFTER times in a row = he adapts.
+## Counts your attacks. The same attack ADAPT_AFTER times in a row = he adapts.
 func _register_attack(kind: String) -> void:
+	if not HeroAdapt.INFO.has(kind):
+		return
 	if kind == _last_kind:
 		_streak += 1
 	else:
@@ -1242,7 +1297,7 @@ func _register_attack(kind: String) -> void:
 		_adapt(kind)
 
 
-## Used by Imp Rush (horde_control.gd): using the command counts as an attack.
+## Used by Imp Rush (horde_control.gd).
 func register_attack(kind: String) -> void:
 	if Features.duel_test_mode and not is_dead:
 		_register_attack(kind)
@@ -1259,17 +1314,19 @@ func _adapt(kind: String) -> void:
 	adapted.emit(kind)
 
 
-## F6: adapt to your last attack type (or to Reaps).
+## F6: adapt to your last attack (or to the cleave).
 func force_adapt() -> void:
-	_adapt(_last_kind if _last_kind != "" else "reap")
+	_adapt(_last_kind if _last_kind != "" else "cleave")
 
 
-## F7: marks at the Execution line and the guard broken, so the next Heavy Break executes.
+## F7: marks at the Execution line, out of stamina and knocked down: Slam now = EXECUTION.
 func debug_setup_execution() -> void:
 	_marks.clear()
 	_marks.append({"source": "boss", "w": EXECUTE_AT, "t": DUEL_MARK_LIFE})
 	marks_changed.emit(mark_count())
-	_guard_break(3.0)
+	stamina = 0.0
+	_exhausted_left = 3.0
+	knock_down(3.0)
 
 
 ## F5: back to the start of the fight.
@@ -1279,21 +1336,58 @@ func debug_reset() -> void:
 	_cancel_heavy_strike()
 	_cancel_duel_actions()
 	_stagger_left = 0.0
+	_dodge_time_left = 0.0
 	_streak = 0
 	_last_kind = ""
+	_react_left = -1.0
 	health = max_health
 	health_changed.emit(health, max_health)
-	guard = guard_max
-	guard_changed.emit(guard, guard_max)
+	stamina = stamina_max
+	_exhausted_left = 0.0
 	_scars_taken = 0
 	_heavy_cooldown_left = 2.5
-	_action_left = 1.0
 	global_position = Arena.hero_door() + Vector2(0, 4.0 * Arena.PX)
 
 
+## His crossbow bolt: flies STRAIGHT (you can walk or dash out of the way).
+class _DuelBolt extends Node2D:
+	var dir: Vector2 = Vector2.RIGHT
+	var damage: float = 10.0
+	var speed: float = 15.0
+	var _travelled: float = 0.0
 
-## Duel: a blue shield arc in front of him while he blocks, and a cracked ring while his guard is broken.
-class _GuardArc extends Node2D:
+	static func fire(parent: Node, from: Vector2, direction: Vector2, dmg: float, spd: float) -> void:
+		var bolt := _DuelBolt.new()
+		bolt.dir = direction
+		bolt.damage = dmg
+		bolt.speed = spd
+		bolt.z_index = 40
+		bolt.rotation = direction.angle()
+		parent.add_child(bolt)
+		bolt.global_position = from
+
+	func _draw() -> void:
+		draw_line(Vector2(-14, 0), Vector2(12, 0), Color(0.95, 0.85, 0.5), 3.0)
+		draw_colored_polygon(PackedVector2Array([Vector2(18, 0), Vector2(10, -5), Vector2(10, 5)]), Color(0.9, 0.9, 0.95))
+
+	func _physics_process(delta: float) -> void:
+		var step := speed * Arena.PX * delta
+		global_position += dir * step
+		_travelled += step
+		var boss := get_tree().get_first_node_in_group("boss") as Boss
+		if boss and boss.in_arena and not boss.is_dead and not boss.is_dashing():
+			var hit_point := boss.global_position + Vector2(0, -0.6 * Arena.PX)
+			if global_position.distance_to(hit_point) < (boss.body_radius + 0.2) * Arena.PX:
+				boss.take_damage(damage, "hero")
+				Effects.spawn_sparks(get_parent(), global_position, Color(1, 0.9, 0.6), 6, 4.0, 0.08)
+				queue_free()
+				return
+		if _travelled > 14.0 * Arena.PX or Arena.clamp_position(global_position, 0.0) != global_position:
+			queue_free()
+
+
+## Duel: rolls leave a short streak, and a pulsing ring while he is EXHAUSTED.
+class _DuelOverlay extends Node2D:
 	var hero: Hero
 	var _t: float = 0.0
 
@@ -1307,13 +1401,10 @@ class _GuardArc extends Node2D:
 	func _draw() -> void:
 		if hero == null or hero.is_dead:
 			return
-		var r := (hero.body_radius + 0.55) * Arena.PX
-		if hero.is_blocking():
-			var a := hero.facing.angle()
-			draw_arc(Vector2(0, -0.5 * Arena.PX), r, a - 1.0, a + 1.0, 18, Color(0.65, 0.85, 1.0, 0.95), 5.0)
-			draw_arc(Vector2(0, -0.5 * Arena.PX), r + 5.0, a - 0.8, a + 0.8, 14, Color(0.65, 0.85, 1.0, 0.4), 2.0)
-		elif hero.is_guard_broken():
+		if hero.is_rolling():
+			draw_line(Vector2.ZERO, -hero._dodge_dir * 1.6 * Arena.PX, Color(0.8, 0.9, 1.0, 0.5), 6.0)
+		if hero.is_exhausted() or hero.is_staggered():
 			var col := Color(0.7, 0.8, 1.0, 0.5 + 0.3 * sin(_t * 12.0))
 			for i in 6:
-				var a0 := TAU * i / 6.0 + _t
-				draw_arc(Vector2(0, -2.2 * Arena.PX), 0.5 * Arena.PX, a0, a0 + 0.6, 6, col, 3.0)
+				var a0 := TAU * i / 6.0 + _t * 2.0
+				draw_arc(Vector2(0, -2.0 * Arena.PX), 0.45 * Arena.PX, a0, a0 + 0.6, 6, col, 3.0)

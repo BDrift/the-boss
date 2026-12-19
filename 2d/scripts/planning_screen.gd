@@ -162,6 +162,11 @@ func _horde_row(round_number: int) -> Control:
 		if WaveManager.unlock_round_for(_boss, t) == round_number and round_number > 1:
 			text.text += "\n[color=#%s][b]NEW DEMON: %s.[/b][/color] %s" % [MinionData.INFO[t]["color"].to_html(false), MinionData.INFO[t]["name"], MinionData.INFO[t]["text"]]
 	text.text += "[/center]"
+	if Features.duel_test_mode:
+		text.text = "[center]He is small and fast: he circles you, shoots, and ROLLS out of your attacks. Every roll costs him [b]STAMINA[/b].\n" \
+			+ "Use [b]LAVA[/b] and the walls to cut off his escape. Out of stamina (or knocked down) with 6+ marks: [b]SLAM[/b] for an [color=#d49b35][b]EXECUTION[/b][/color].\n" \
+			+ "After each attack you are stuck in RECOVERY for a moment - that is when he dives in. Dash out of his red cone.\n" \
+			+ "[color=#7a6f64]WASD move  ·  Left click Cleave  ·  Right click Slam  ·  Q Fire Beam  ·  E Lava  ·  Space Dash  ·  1 Imp Rush[/color][/center]"
 	box.add_child(text)
 	return box
 

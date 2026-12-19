@@ -43,6 +43,8 @@ func setup(game, boss: Boss) -> void:
 	_on_mana_changed(boss.mana, boss.max_mana)
 	_build_minion_buttons()
 	_restyle()
+	if Features.duel_test_mode:
+		($BossPanel/SlamRow/SlamText as Label).text = "Cleave (left click)"
 
 
 ## The new look (ui_style.gd): thin iron-framed bars in the palette colours.
@@ -185,7 +187,7 @@ func _update_phase_text() -> void:
 		_game.Phase.BOSS:
 			# A short reminder in the first rounds.
 			if Features.duel_test_mode:
-				phase_label.text = "Left click REAP marks him  ·  Right click HEAVY BREAK cracks his guard and uses the marks\nGuard broken + 6 marks = EXECUTION  ·  Space dash  ·  1 Imp Rush interrupts his wind-ups  ·  F5 reset  F6 adapt  F7 execution setup"
+				phase_label.text = "Left click CLEAVE  ·  Right click SLAM (uses the marks)  ·  Q FIRE BEAM  ·  E LAVA cuts off his escape  ·  Space dash  ·  1 Imp Rush\nRolls cost him stamina. Out of stamina or knocked down + 6 marks: SLAM = EXECUTION  ·  F5 reset  F6 adapt  F7 execution setup"
 			elif _game.round_number <= 2:
 				phase_label.text = "Demons MARK him. Left click REAP uses the marks (6+ = EXECUTION).\nSpace: dash out of red cones   ·   1-4: orders   ·   Shift: move the main gate to the mouse"
 			else:
@@ -197,10 +199,11 @@ func _update_phase_text() -> void:
 func _spell_text() -> String:
 	var parts: Array[String] = []
 	if Features.duel_test_mode:
-		var heavy: float = _boss.spell_cooldowns["heavy"]
-		var dash: float = _boss.spell_cooldowns["dash"]
-		parts.append("Right click  Heavy Break: %s" % ("READY" if heavy <= 0.0 else "%.1fs" % heavy))
-		parts.append("Space  Dash: %s" % ("READY" if dash <= 0.0 else "%ds" % ceili(dash)))
+		for spell in [["heavy", "Right click  Slam"], ["beam", "Q  Fire Beam"], ["lava", "E  Lava"], ["dash", "Space  Dash"]]:
+			var left: float = _boss.spell_cooldowns[spell[0]]
+			parts.append("%s: %s" % [spell[1], "READY" if left <= 0.0 else "%.1fs" % left])
+		if _boss.is_recovering():
+			parts.append("RECOVERING")
 		return "    ".join(parts)
 	var hc: HordeControl = _game.horde_control
 	parts.append("Shift  Gates: %s" % ("READY" if hc.shift_cooldown <= 0.0 else "%ds" % ceili(hc.shift_cooldown)))
@@ -228,7 +231,7 @@ func _setup_duel_bars(hero: Hero) -> void:
 	_adapt_strip.hero = hero
 
 
-## The hero's GUARD (blue). Empty = guard broken (he is stunned).
+## The hero's STAMINA (blue). Every roll costs some. Empty = EXHAUSTED: he can't roll.
 class _GuardBar extends Control:
 	var hero: Hero
 
@@ -241,14 +244,20 @@ class _GuardBar extends Control:
 		var w := size.x
 		var r := Rect2(Vector2(0, 3), Vector2(w, size.y - 6))
 		draw_rect(r, Color(0.05, 0.05, 0.08, 0.9))
-		var p := clampf(hero.guard / maxf(hero.guard_max, 1.0), 0.0, 1.0)
-		var col := Color(0.45, 0.65, 1.0) if not hero.is_blocking() else Color(0.75, 0.88, 1.0)
-		if hero.is_guard_broken():
+		var p := clampf(hero.stamina / maxf(hero.stamina_max, 1.0), 0.0, 1.0)
+		var col := Color(0.45, 0.65, 1.0)
+		if hero.is_exhausted():
 			col = Color(0.4, 0.4, 0.5)
+			p = 0.0
 		draw_rect(Rect2(r.position, Vector2(w * p, r.size.y)), col)
+		var cost_x := w * Hero.ROLL_COST / maxf(hero.stamina_max, 1.0)
+		var x := cost_x
+		while x < w:
+			draw_line(Vector2(x, r.position.y), Vector2(x, r.end.y), Color(0, 0, 0, 0.5), 1.0)
+			x += cost_x
 		draw_rect(r, Color(UiStyle.IRON_LIGHT, 0.9), false, 1.0)
-		var text := "GUARD BROKEN" if hero.is_guard_broken() else ("BLOCKING" if hero.is_blocking() else "Guard")
-		draw_string(UiStyle.title_bold, Vector2(4, size.y - 3), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.05, 0.05, 0.1, 0.95) if not hero.is_guard_broken() else Color(1, 1, 1, 0.9))
+		var text := "EXHAUSTED - CAN'T ROLL" if hero.is_exhausted() else "Stamina (rolls)"
+		draw_string(UiStyle.title_bold, Vector2(4, size.y - 3), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(1, 1, 1, 0.9) if hero.is_exhausted() else Color(0.05, 0.05, 0.1, 0.95))
 
 
 ## HE ADAPTS: 3 slots. A slot fills when he has seen the same attack 3 times in a row.

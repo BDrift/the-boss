@@ -276,18 +276,22 @@ mostly one family, `--passive` to let the boss stand still (tests the game over 
 
 It prints each round's damage breakdown and what the hero learned, and stops after 6 rounds or at game over.
 
-## Duel test (Dec 19)
+## Hunt duel (Dec 19)
 
-`scripts/features.gd` -> `duel_test_mode = true` turns the arena fight into a focused duel
-(set it to `false` for the old horde fight). Menu, The Altar, the hero intro card and the
-12-round flow are unchanged.
+`scripts/features.gd` -> `duel_test_mode = true` turns the arena fight into a hunt:
+a BIG, slow boss against a SMALL, fast hero (set it to `false` for the old horde fight).
+Menu, The Altar, the hero intro card and the 12-round flow are unchanged.
 
-- **Left click: Reap** - fast strike, puts 1 mark on the hero (unless he blocks it).
-- **Right click: Heavy Break** - slow, telegraphed: cracks his guard and uses up all marks.
-- **EXECUTION** only with setup: his guard is broken (he is stunned) AND 6+ marks.
-- **Space: dash** out of his red cone. **1: Imp Rush** (6 s cooldown) - imps that hit him
-  during a wind-up interrupt it. Max 7 imps, and they fade after 9 s.
-- The hero has a **guard** (blue bar) and blocks sometimes; guard at 0 = guard broken (2 s stun).
-- **He adapts** (3-slot strip under his health): the same attack 3 times in a row and he
-  changes timing/spacing (never immune). See `scripts/hero_adapt.gd`.
+- The hero never stands still: he circles you at range, shoots bolts (they fly straight,
+  dodge them), tries to get behind you, ROLLS out of your attacks and DIVES IN when you
+  are in RECOVERY after an attack or looking away. Every roll costs STAMINA (blue bar).
+- **Left click: Cleave** - wide arc in front of you, +1 mark.
+- **Right click: Ground Slam** - circle at the mouse, uses up all marks, knocks him down.
+- **Q: Fire Beam** - steer it with the mouse (you turn slowly while it burns), marks him.
+- **E: Lava** - pool at the mouse (max 3). It never kills: it closes escape lanes and
+  drains his stamina. **Space: dash**, **1: Imp Rush** (imps interrupt his wind-ups).
+- The boss turns slowly, can't turn during a wind-up and can't move during recovery.
+- **EXECUTION**: 6+ marks AND he is exhausted or knocked down, then Slam.
+- **He adapts** (3-slot strip under his health): start the same attack 3 times in a row
+  and he rolls away from it the instant you start it. Never immune. See `scripts/hero_adapt.gd`.
 - Debug: **F5** reset fight, **F6** force an adaptation, **F7** set up an Execution.
