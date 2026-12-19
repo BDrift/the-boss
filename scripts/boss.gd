@@ -36,6 +36,8 @@ signal command_roared(from: Vector3)
 signal order_given(minion_type: String)
 ## A demon died during the horde phase: its soul flies into the rage meter (HUD).
 signal troop_soul(world_position: Vector3, is_large: bool)
+## DUEL TEST: sent after every committed move ("slash", "break" or "dash").
+signal action_used(action: String)
 
 @export_group("Movement")
 @export var move_speed: float = 4.0
@@ -164,7 +166,6 @@ var normal_form: bool = false
 ## Cooldowns of the normal-form abilities (seconds left).
 var ability_cooldowns: Dictionary = {"shove": 0.0, "command": 0.0, "sacrifice": 0.0, "war_drums": 0.0}
 var _full_body_radius: float = 0.0
-var _command_ring: MeshInstance3D
 ## The rage meter, 0 - 100 (see the "Rage" group above).
 var rage: float = 0.0
 ## Seconds of enrage left, and how strong it is (0 - 1, from the rage at landing).
@@ -179,6 +180,19 @@ var _claw_side: float = 1.0
 var _stun_left: float = 0.0
 var _is_slamming: bool = false
 var _second_wind_used: bool = false
+
+# ---- Duel test (data/duel_settings.tres): three committed moves.
+## The last 3 moves, oldest first, e.g. ["slash", "slash", "break"] (HUD + hero).
+var action_history: Array[String] = []
+## The move whose hit is landing right now ("slash" / "break"), so the hero
+## knows what hit him.
+var current_move: String = ""
+var duel_cooldowns: Dictionary = {"slash": 0.0, "break": 0.0, "dash": 0.0}
+## While > 0 the boss is committed: no walking, no turning, no other move.
+var _committed_left: float = 0.0
+var _dash_left: float = 0.0
+var _dash_dir: Vector3 = Vector3.ZERO
+var _parry_left: float = 0.0
 
 ## Where new units are added (the "Units" node in main.tscn).
 @onready var _units_parent: Node = get_parent()
@@ -301,6 +315,21 @@ func _physics_process(delta: float) -> void:
 
 	if not controlled_by_ai:
 		aim_point = get_mouse_ground_point()
+	# Duel test: a committed move holds the boss in place (no turning either).
+	for move in duel_cooldowns:
+		duel_cooldowns[move] = maxf(duel_cooldowns[move] - delta, 0.0)
+	_parry_left = maxf(_parry_left - delta, 0.0)
+	if _dash_left > 0.0:
+		_dash_left -= delta
+		var duel := DuelSettings.current()
+		velocity = _dash_dir * duel.dash_distance / duel.dash_seconds
+		move_and_slide()
+		global_position = Arena.clamp_position(global_position, body_radius)
+		return
+	if _committed_left > 0.0:
+		_committed_left -= delta
+		velocity = Vector3.ZERO
+		return
 	# The boss turns instantly to the mouse: your claws go where you aim.
 	face_towards(aim_point, true)
 
@@ -333,6 +362,18 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if not in_arena:
 		return
+	if DuelSettings.enabled():
+		if event.is_action_pressed("attack"):
+			try_fast_slash()
+		elif event.is_action_pressed("slam"):
+			try_heavy_break()
+		elif event is InputEventKey and event.pressed and not event.echo and event.physical_keycode in [KEY_SPACE, KEY_SHIFT]:
+			try_dash_parry()
+		elif event.is_action_pressed("spell_1"):
+			try_fire_rain()
+		elif event.is_action_pressed("spell_2"):
+			try_fear_roar()
+		return
 	if event.is_action_pressed("attack"):
 		try_claw()
 	elif event.is_action_pressed("slam"):
@@ -353,12 +394,17 @@ func leave_arena() -> void:
 	in_arena = false
 	normal_form = false
 	_set_form_size(1.0)
-	if _command_ring:
-		_command_ring.visible = false
 	visible = false
 	collision_layer = 0
 	velocity = Vector3.ZERO
 	_second_wind_used = false
+	action_history.clear()
+	current_move = ""
+	_committed_left = 0.0
+	_dash_left = 0.0
+	_parry_left = 0.0
+	for move in duel_cooldowns:
+		duel_cooldowns[move] = 0.0
 	rage = 0.0
 	enrage_left = 0.0
 	enrage_power = 0.0
@@ -373,8 +419,6 @@ func transform() -> void:
 	if not normal_form or not is_rage_full():
 		return
 	normal_form = false
-	if _command_ring:
-		_command_ring.visible = false
 	velocity = Vector3.ZERO
 	play_action_animation("roar", 0.3)
 	Effects.play_sound(self, "roar", 2.0, 0.05)
@@ -446,7 +490,6 @@ func enter_normal_form() -> void:
 	aim_point = global_position + Vector3(0, 0, -1)
 	for key in ability_cooldowns:
 		ability_cooldowns[key] = 0.0
-	_show_command_ring()
 
 
 func _normal_form_process(delta: float) -> void:
@@ -481,28 +524,6 @@ func is_leading() -> bool:
 ## The hero can hit the boss in normal form AND in demon form.
 func is_targetable() -> bool:
 	return not is_dead and (in_arena or normal_form)
-
-
-## A faint ring on the floor around the boss: demons inside it follow you.
-func _show_command_ring() -> void:
-	if _command_ring == null:
-		_command_ring = MeshInstance3D.new()
-		var torus := TorusMesh.new()
-		torus.inner_radius = 0.96
-		torus.outer_radius = 1.0
-		torus.rings = 48
-		_command_ring.mesh = torus
-		var mat := StandardMaterial3D.new()
-		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		mat.albedo_color = Color(1.0, 0.3, 0.1, 0.35)
-		_command_ring.material_override = mat
-		_command_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(_command_ring)
-	# The ring is a child of the boss, so undo his model size.
-	_command_ring.scale = Vector3(follow_radius, 0.05, follow_radius)
-	_command_ring.position.y = 0.05
-	_command_ring.visible = true
 
 
 ## 0 = ready, 1 = just used (HUD).
@@ -755,6 +776,206 @@ func stun(duration: float) -> void:
 	Effects.spawn_text(_units_parent, global_position + Vector3(0, 3.5, 0), "STUNNED", Color(1, 1, 0.4))
 
 
+# ---------------------------------------------------------------- Duel test
+
+## DUEL TEST: the boss starts the round in his full demon form at the south
+## end of the arena (no horde phase, no rage meter, no transformation).
+func enter_duel() -> void:
+	normal_form = false
+	visible = true
+	in_arena = true
+	collision_layer = 2
+	_set_form_size(1.0)
+	global_position = Vector3(0.0, 0.0, Arena.ARENA_HALF_SIZE.y - 8.0)
+	aim_point = global_position + Vector3(0, 0, -1)
+	_slam_cooldown_left = 0.0
+	_claw_cooldown_left = 0.0
+	play_action_animation("roar", 0.3)
+	Effects.spawn_shockwave(_units_parent, global_position, 4.0, Color(1, 0.45, 0.15, 0.8), 0.5)
+
+
+func is_committed() -> bool:
+	return _committed_left > 0.0 or _dash_left > 0.0 or _is_clawing or _is_slamming
+
+
+## True while a hero blow that hits the boss would be parried.
+func is_parrying() -> bool:
+	return _parry_left > 0.0
+
+
+func can_use_move(move: String) -> bool:
+	return in_arena and not is_dead and _stun_left <= 0.0 and not is_committed() and duel_cooldowns[move] <= 0.0
+
+
+## 0 = ready, 1 = just used (HUD).
+func get_move_cooldown_ratio(move: String) -> float:
+	var duel := DuelSettings.current()
+	var total: float = {"slash": duel.slash_cooldown + duel.slash_windup + duel.slash_recovery,
+		"break": duel.break_cooldown + duel.break_windup + duel.break_recovery,
+		"dash": duel.dash_cooldown + duel.dash_seconds + duel.dash_recovery}[move]
+	var left: float = duel_cooldowns[move]
+	if is_committed() and move != "dash" and _committed_left > left:
+		left = _committed_left
+	return clampf(left / total, 0.0, 1.0)
+
+
+func _record_action(move: String) -> void:
+	action_history.append(move)
+	while action_history.size() > 3:
+		action_history.pop_front()
+	action_used.emit(move)
+
+
+## LEFT CLICK: a quick claw slash in a cone. The cone shows on the floor for a
+## split second, then it hits. You are committed until it is over.
+func try_fast_slash() -> void:
+	if not can_use_move("slash"):
+		return
+	var duel := DuelSettings.current()
+	_committed_left = duel.slash_windup + duel.slash_recovery
+	duel_cooldowns["slash"] = duel.slash_windup + duel.slash_recovery + duel.slash_cooldown
+	_is_clawing = true
+	var side := _claw_side
+	_claw_side = -_claw_side
+	_record_action("slash")
+	claw_started.emit(global_position, duel.slash_range)
+	Effects.spawn_telegraph_cone(_units_parent, global_position, rotation.y, duel.slash_range, duel.slash_arc_degrees,
+		duel.slash_windup, Color(1.0, 0.6, 0.2))
+	play_action_animation("attack" if side > 0.0 else "attack_left", duel.slash_windup)
+	Effects.play_sound(self, "swing", -4.0, 0.15)
+	await get_tree().create_timer(duel.slash_windup, false).timeout
+	_is_clawing = false
+	if is_dead or not in_arena:
+		return
+	var forward := Vector3(sin(rotation.y), 0.0, cos(rotation.y))
+	Effects.spawn_claw_slash(_units_parent, global_position + Vector3(0, 1.6, 0) + forward * 0.4,
+		rotation.y, duel.slash_range, Color(1.0, 0.55, 0.2, 1.0), side, duel.slash_arc_degrees)
+	current_move = "slash"
+	var hits := 0
+	for unit in _heroes_in_cone(forward, duel.slash_range, duel.slash_arc_degrees):
+		unit.take_damage(duel.slash_damage * mult("claw_damage"), "boss")
+		var push := unit.global_position - global_position
+		push.y = 0.0
+		unit.apply_knockback(push.normalized() * claw_knockback)
+		Effects.spawn_sparks(_units_parent, unit.global_position + Vector3(0, 1.1, 0), Color(1.0, 0.3, 0.15), 14, 5.0, 0.1)
+		hits += 1
+	current_move = ""
+	if hits > 0:
+		Effects.hit_stop(get_tree(), 0.05)
+		Effects.shake_camera(get_viewport(), 0.14, 0.12)
+		Effects.play_sound(self, "hit", 0.0, 0.1)
+
+
+## RIGHT CLICK: a slow, heavy overhead blow. A red circle fills up in front of
+## the boss, then it lands. It CRACKS the hero's SHIELD UP and GUARD STANCE.
+func try_heavy_break() -> void:
+	if not can_use_move("break"):
+		return
+	var duel := DuelSettings.current()
+	_committed_left = duel.break_windup + duel.break_recovery
+	duel_cooldowns["break"] = duel.break_windup + duel.break_recovery + duel.break_cooldown
+	_is_slamming = true
+	_record_action("break")
+	var forward := Vector3(sin(rotation.y), 0.0, cos(rotation.y))
+	var center := global_position + forward * (body_radius + duel.break_radius * 0.6)
+	slam_started.emit(center, duel.break_radius)
+	Effects.spawn_telegraph_circle(_units_parent, center, duel.break_radius, duel.break_windup, Color(1.0, 0.2, 0.1))
+	play_action_animation("slam", duel.break_windup)
+	Effects.play_sound(self, "roar", -6.0, 0.1)
+	if model:
+		var hop := model.create_tween()
+		hop.tween_property(model, "position:y", 0.7, duel.break_windup * 0.7).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		hop.tween_property(model, "position:y", 0.0, duel.break_windup * 0.3).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	await get_tree().create_timer(duel.break_windup, false).timeout
+	_is_slamming = false
+	if is_dead or not in_arena:
+		return
+	if model:
+		model.position.y = 0.0
+		model.scale = Vector3(1.18, 0.82, 1.18) * base_model_scale
+		model.create_tween().tween_property(model, "scale", Vector3.ONE * base_model_scale, 0.25)
+	Effects.add_trauma(get_viewport(), 0.6)
+	Effects.spawn_sparks(_units_parent, center + Vector3(0, 0.2, 0), Color(1.0, 0.5, 0.15), 40, 9.0, 0.15)
+	Effects.spawn_shockwave(_units_parent, center, duel.break_radius * 1.5, Color(1, 0.5, 0.15, 0.85), 0.45)
+	Effects.spawn_debris(_units_parent, center, 16, 8.0)
+	Effects.spawn_ground_cracks(_units_parent, center, duel.break_radius * 0.9)
+	Effects.play_sound(self, "slam", 2.0, 0.08)
+	current_move = "break"
+	var hits := 0
+	for hero in get_tree().get_nodes_in_group("hero_side"):
+		var unit := hero as Unit
+		if unit.is_dead:
+			continue
+		var dist := Vector2(unit.global_position.x - center.x, unit.global_position.z - center.z).length()
+		if dist > duel.break_radius + unit.body_radius:
+			continue
+		var damage := duel.break_damage * mult("slam_damage")
+		# The Break cracks his guard: more damage and a long stagger (your opening).
+		if unit is Hero and (unit as Hero).crack_guard(duel.break_vs_guard_stagger):
+			damage *= duel.break_vs_guard_damage
+		unit.take_damage(damage, "boss")
+		var away := unit.global_position - center
+		away.y = 0.0
+		unit.apply_knockback(away.normalized() * 7.0 if away.length() > 0.1 else forward * 7.0)
+		hits += 1
+	current_move = ""
+	if hits > 0:
+		Effects.hit_stop(get_tree(), 0.12)
+		Effects.shake_camera(get_viewport(), 0.25, 0.15)
+
+
+## SPACE / SHIFT: a short dash (where you walk, or towards the mouse). For a
+## moment you PARRY: a hero blow that lands now is stopped and stuns him.
+func try_dash_parry() -> void:
+	if not can_use_move("dash"):
+		return
+	var duel := DuelSettings.current()
+	var input := ai_move_input if controlled_by_ai else Input.get_vector("move_left", "move_right", "move_up", "move_down")
+	var dir := Vector3(input.x, 0.0, input.y)
+	if dir.length() < 0.1:
+		dir = aim_point - global_position
+		dir.y = 0.0
+	_dash_dir = dir.normalized() if dir.length() > 0.1 else Vector3(sin(rotation.y), 0.0, cos(rotation.y))
+	_dash_left = duel.dash_seconds
+	_committed_left = duel.dash_recovery
+	_parry_left = duel.parry_window
+	duel_cooldowns["dash"] = duel.dash_seconds + duel.dash_recovery + duel.dash_cooldown
+	_record_action("dash")
+	Effects.spawn_puff(_units_parent, global_position, Color(0.5, 0.45, 0.4, 0.5), 10, 1.0)
+	Effects.flash_model(model, Color(0.6, 0.85, 1.0, 0.6), duel.parry_window)
+	Effects.play_sound(self, "swing", -2.0, 0.2)
+
+
+func _on_parry(hero: Hero) -> void:
+	var duel := DuelSettings.current()
+	_parry_left = 0.0
+	hero.parried(duel.parry_stun)
+	Effects.hit_stop(get_tree(), 0.15)
+	Effects.punch_zoom(get_viewport(), 0.08)
+	Effects.add_trauma(get_viewport(), 0.35)
+	Effects.spawn_sparks(_units_parent, global_position + Vector3(0, 2.0, 0), Color(0.6, 0.85, 1.0), 30, 7.0, 0.14)
+	Effects.spawn_shockwave(_units_parent, global_position, 2.5, Color(0.6, 0.85, 1.0, 0.9), 0.3)
+	Effects.spawn_text(_units_parent, global_position + Vector3(0, 6.0, 0), "PARRY!", Color(0.6, 0.85, 1.0), 72)
+	Effects.play_sound(self, "hit", 2.0, 0.05)
+
+
+## Heroes (and companions) inside the cone in front of the boss.
+func _heroes_in_cone(forward: Vector3, reach: float, arc_degrees: float) -> Array[Unit]:
+	var found: Array[Unit] = []
+	for hero in get_tree().get_nodes_in_group("hero_side"):
+		var unit := hero as Unit
+		if unit.is_dead:
+			continue
+		var to_unit := unit.global_position - global_position
+		to_unit.y = 0.0
+		if to_unit.length() > reach + unit.body_radius:
+			continue
+		if to_unit.length() > body_radius and rad_to_deg(forward.angle_to(to_unit)) > arc_degrees / 2.0:
+			continue
+		found.append(unit)
+	return found
+
+
 # ---------------------------------------------------------------- Spells
 
 ## 0 = ready, 1 = just used. Used by the HUD.
@@ -877,6 +1098,12 @@ func _on_troop_died(unit: Unit) -> void:
 # ---------------------------------------------------------------- Damage
 
 func take_damage(amount: float, source: String, is_poison: bool = false) -> void:
+	# Duel test: inside the parry window the hero's blow is PARRIED.
+	if source == "hero" and not is_poison and _parry_left > 0.0 and is_targetable():
+		var hero := get_tree().get_first_node_in_group("hero") as Hero
+		if hero and hero.can_be_parried():
+			_on_parry(hero)
+			return
 	super(amount, source, is_poison)
 	# The hero's sword on the boss: a small jolt, so his hits feel dangerous.
 	if source == "hero" and not is_poison and is_targetable():

@@ -62,6 +62,30 @@ add files. Put a `.wav`, `.ogg` or `.mp3` with the right name in `assets/sounds/
 `hero_slain`, `ui_hover`, `ui_click`, `upgrade_pick`, `buy`, `sell`, `card_deal`, `no_mana`, `swing`, `roar`. The list is also in
 `play_sound()` in `scripts/effects.gd`.
 
+## Duel test (current build)
+
+Right now the game runs a **duel test** to prove the core loop: the boss (full demon form from the
+start) against the hero, with only a few helper demons (max 7, mostly imps, at most 1 brute).
+No rage meter and no F transform. Everything is in **`data/duel_settings.tres`**; set
+`duel_test_mode` OFF to get the horde game below back (nothing was deleted).
+
+| Input | Move |
+|---|---|
+| **Left click** | **Fast Slash**: an orange cone shows for a split second, then it hits |
+| **Right click** | **Heavy Break**: a red circle fills up, then a heavy blow. Cracks SHIELD UP and GUARD STANCE |
+| **Space / Shift** | **Dash / Parry**: a short dash; a hero blow that lands in the first moment is PARRIED (he is stunned) |
+| **F5 / F6 / F7** (or **8 / 9 / 0**) | Debug: reset the round / force the hero to adapt / knock the hero DOWN |
+
+Every move is **committed**: you can't walk or turn until it is over. The strip at the bottom shows
+your **last 3 moves**. Use the same move 3 times in a row and the hero **adapts** (he changes how he
+fights, he never becomes immune), and every stance has a punish window ("OPEN!"):
+
+| 3 in a row | He takes | Your answer |
+|---|---|---|
+| Fast Slash | GUARD STANCE: blocks slashes from the front, ripostes | Heavy Break cracks his guard (long stagger) |
+| Heavy Break | LIGHT FEET: sidesteps the Break, counter-lunges | Dash/parry the lunge, or hit him while he is OPEN after it |
+| Dash / Parry | PATIENT: waits out your parry, then an UNPARRYABLE overhead | Step out of the red circle, then punish (OPEN!) |
+
 ## How to play
 
 Every round has three phases:

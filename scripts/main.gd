@@ -16,6 +16,12 @@ extends Node3D
 ## ELITE round: the hero brings one companion (companion.gd). The hero of
 ## the last round is the Champion. Beat him and you WIN the run.
 ## Boss dies -> the run is lost. Either way you earn gold for the Throne Room.
+##
+## DUEL TEST (data/duel_settings.tres, "duel_test_mode" ON): after the War
+## Table the boss starts in his full demon form and duels the hero, with a few
+## helper demons (mostly imps, max 1 brute). No rage meter, no F transform.
+## Debug keys: F5 (or 8) = reset the round, F6 (or 9) = force the hero to
+## adapt, F7 (or 0) = knock the hero DOWN.
 
 enum Phase { PLANNING, HORDES, BOSS, ROUND_END, GAME_OVER }
 
@@ -110,7 +116,8 @@ func _set_phase(new_phase: Phase) -> void:
 
 # ---------------------------------------------------------------- 1. Planning
 
-func start_round(number: int) -> void:
+## skip_planning = start the fight at once (debug reset, F5).
+func start_round(number: int, skip_planning: bool = false) -> void:
 	round_number = number
 	damage_tracker.reset()
 	Effects.clear_splats()
@@ -141,6 +148,9 @@ func start_round(number: int) -> void:
 		round_number, hero.max_health, hero.damage, hero_counters])
 
 	_set_phase(Phase.PLANNING)
+	if skip_planning:
+		_on_plan_confirmed()
+		return
 	get_tree().paused = true
 	planning_screen.open(round_number, hero, boss)
 
@@ -150,8 +160,17 @@ func start_round(number: int) -> void:
 func _on_plan_confirmed() -> void:
 	get_tree().paused = false
 	print("The horde is unleashed (mana left %d)" % boss.mana)
-	_set_phase(Phase.HORDES)
 	hero.active = true
+	if DuelSettings.enabled():
+		# Duel test: straight into the fight, the boss in full demon form.
+		_set_phase(Phase.BOSS)
+		boss.enter_duel()
+		wave_manager.start(boss, round_number)
+		_boss_fight_start_time = Time.get_ticks_msec()
+		_boss_health_at_landing = boss.health
+		Effects.spawn_text(units, hero.global_position + Vector3(0, 5, 0), "DUEL!", Color(1, 0.75, 0.35), 72)
+		return
+	_set_phase(Phase.HORDES)
 	boss.enter_normal_form()
 	if companion_kind != "":
 		Effects.spawn_text(units, hero.global_position + Vector3(0, 5, 0),
@@ -174,7 +193,8 @@ func _on_plan_confirmed() -> void:
 
 
 func _process(delta: float) -> void:
-	if phase == Phase.HORDES:
+	# Duel test: no rage that fills by itself.
+	if phase == Phase.HORDES and not DuelSettings.enabled():
 		if is_instance_valid(hero) and not hero.is_dead:
 			# Rage: it fills by itself while the horde fights...
 			boss.add_rage(boss.rage_per_second_waiting * delta)
@@ -184,7 +204,11 @@ func _process(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if phase != Phase.HORDES or boss.controlled_by_ai:
+	if event is InputEventKey and event.pressed and not event.echo:
+		if _debug_key(event.physical_keycode):
+			get_viewport().set_input_as_handled()
+			return
+	if phase != Phase.HORDES or boss.controlled_by_ai or DuelSettings.enabled():
 		return
 	if event.is_action_pressed("send_wave"):
 		wave_manager.send_next_pack()
@@ -195,6 +219,53 @@ func _unhandled_input(event: InputEvent) -> void:
 			transform_boss()
 		else:
 			hud.flash_rage_not_full()
+
+
+## Debug keys for testing the duel. F5/F6/F7, or 8/9/0 if the Godot editor
+## takes the F keys. Returns true when the key was used.
+func _debug_key(key: Key) -> bool:
+	if phase != Phase.BOSS and phase != Phase.HORDES:
+		return false
+	match key:
+		KEY_F5, KEY_8:
+			reset_round()
+		KEY_F6, KEY_9:
+			force_adaptation()
+		KEY_F7, KEY_0:
+			if is_instance_valid(hero):
+				hero.knock_down(true)
+		_:
+			return false
+	return true
+
+
+## F5: the same round starts over at once (fresh hero, full boss health).
+func reset_round() -> void:
+	if is_game_over:
+		return
+	wave_manager.stop()
+	_clear_minions()
+	_clear_companions()
+	if is_instance_valid(hero):
+		hero.died.disconnect(_on_hero_died)
+		hero.queue_free()
+	boss.health = boss.max_health
+	boss.health_changed.emit(boss.health, boss.max_health)
+	Effects.spawn_text(units, Vector3(0, 4, 0), "ROUND RESET", Color(0.8, 0.9, 1.0), 64)
+	start_round(round_number, true)
+
+
+## F6: the hero adapts to your last move at once (or the next stance each press).
+var _forced_adapt: int = 0
+func force_adaptation() -> void:
+	if not is_instance_valid(hero) or hero.is_dead:
+		return
+	var moves := ["slash", "break", "dash"]
+	var move: String = boss.action_history.back() if boss.action_history.size() > 0 else moves[_forced_adapt % 3]
+	if Hero.STANCE_FOR_MOVE.get(move, "") == hero.stance:
+		_forced_adapt += 1
+		move = moves[_forced_adapt % 3]
+	hero.adapt_to(move)
 
 
 ## A surge (three per round): many packs at once for a few seconds.

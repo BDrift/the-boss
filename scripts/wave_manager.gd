@@ -149,6 +149,9 @@ func send_next_pack() -> void:
 func _process(delta: float) -> void:
 	if not running:
 		return
+	if DuelSettings.enabled():
+		_duel_process(delta)
+		return
 	time_running += delta
 	_update_mood(delta)
 	if speed_boost_left > 0.0:
@@ -194,6 +197,29 @@ func _update_mood(delta: float) -> void:
 
 ## Picks a random demon type. "weight" in minion_data.gd says how often each
 ## one comes; upgrades with the stat "<type>_weight" add percent to it.
+## DUEL TEST: only a few helpers (data/duel_settings.tres): a couple of imps
+## at a time, and now and then ONE brute. No surges, no mercy, no ramp.
+func _duel_process(delta: float) -> void:
+	time_running += delta
+	_timer -= delta
+	if _timer > 0.0:
+		return
+	var duel := DuelSettings.current()
+	_timer = duel.seconds_between_refills
+	var alive := Minion.all_alive(get_tree()).size() + _incoming
+	var room := duel.max_active_demons - alive
+	if room <= 0:
+		return
+	var troop_type := "imp"
+	var count := mini(duel.imps_per_refill, room)
+	if _brutes_alive() < duel.max_brutes and randf() < duel.brute_chance:
+		troop_type = "brute"
+		count = 1
+	_send_group(troop_type, _pick_spot(), count, 1.6)
+	packs_sent += 1
+	pack_sent.emit(troop_type)
+
+
 ## Brutes are rare tanks: when the brute limit is reached, no more come.
 func pick_troop_type() -> String:
 	var total := 0.0

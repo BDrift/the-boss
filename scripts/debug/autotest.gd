@@ -179,6 +179,9 @@ func _play_boss(delta: float) -> void:
 	boss.aim_point = hero.global_position
 	var to_hero := hero.global_position - boss.global_position
 	var dist := Vector2(to_hero.x, to_hero.z).length()
+	if DuelSettings.enabled():
+		_play_duel(delta, boss, hero, dist, to_hero)
+		return
 	boss.ai_move_input = Vector2(to_hero.x, to_hero.z).normalized() if dist > boss.claw_range - 0.8 else Vector2.ZERO
 	# The slam (big, slow) when it is ready, otherwise the fast claws.
 	if dist < boss.slam_reach + boss.get_slam_radius() * 0.8 and boss.can_slam():
@@ -201,6 +204,43 @@ func _play_boss(delta: float) -> void:
 	if _fight_shot_taken != _game.round_number and hero.health < hero.max_health * 0.25:
 		_fight_shot_taken = _game.round_number
 		take_screenshot("round%d_boss" % _game.round_number)
+
+
+## Duel test bot: 3 slashes in a row (he adapts: guard), a Break to crack it,
+## a dash/parry when he winds up, and a mix after that.
+var _duel_plan: Array[String] = ["slash", "slash", "slash", "break", "slash", "break", "break", "break", "slash", "dash", "dash", "dash", "slash"]
+var _duel_step: int = 0
+var _duel_log: int = 0
+var _adapt_shot: bool = false
+func _play_duel(_delta: float, boss: Boss, hero: Hero, dist: float, to_hero: Vector3) -> void:
+	var duel := DuelSettings.current()
+	if int(_game.wave_manager.time_running / 10.0) > _duel_log:
+		_duel_log = int(_game.wave_manager.time_running / 10.0)
+		print("[autotest]   duel %ds: hero %d / %d (state '%s', stance '%s'), boss %d / %d, demons %d (brutes %d), last moves %s, fps %d" % [
+			int(_game.wave_manager.time_running), hero.health, hero.max_health, hero.state, hero.stance,
+			boss.health, boss.max_health, Minion.all_alive(get_tree()).size(), _game.wave_manager._brutes_alive(),
+			boss.action_history, Engine.get_frames_per_second()])
+	if hero.stance != "" and not _adapt_shot:
+		_adapt_shot = true
+		print("[autotest] hero adapted: ", hero.stance)
+		_shot_later("duel_adapted", 0.3)
+	boss.ai_move_input = Vector2(to_hero.x, to_hero.z).normalized() if dist > duel.slash_range - 0.6 else Vector2.ZERO
+	# Parry his telegraphed blows when they are about to land.
+	if hero._windup_left > 0.0 and hero._windup_left < 0.25 and boss.can_use_move("dash") and _rng.randf() < 0.5:
+		boss.try_dash_parry()
+		return
+	var move: String = _duel_plan[_duel_step % _duel_plan.size()]
+	var reach := duel.slash_range if move == "slash" else (duel.break_radius * 1.4 if move == "break" else 4.0)
+	if dist > reach or not boss.can_use_move(move):
+		return
+	match move:
+		"slash": boss.try_fast_slash()
+		"break": boss.try_heavy_break()
+		"dash": boss.try_dash_parry()
+	_duel_step += 1
+	if _fight_shot_taken != _game.round_number and hero.health < hero.max_health * 0.5:
+		_fight_shot_taken = _game.round_number
+		_shot_later("round%d_duel" % _game.round_number, 0.15)
 
 
 # ---------------------------------------------------------------- Screens

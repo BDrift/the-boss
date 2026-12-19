@@ -53,6 +53,19 @@ void fragment() {
 
 var _game
 
+# ---- Duel test: last 3 moves, the three move keys, the hero's stance.
+const MOVE_LOOK := {
+	"slash": {"name": "SLASH", "key": "LMB", "color": Color(1.0, 0.6, 0.25), "full": "Fast Slash"},
+	"break": {"name": "BREAK", "key": "RMB", "color": Color(1.0, 0.3, 0.2), "full": "Heavy Break"},
+	"dash": {"name": "DASH", "key": "SPACE", "color": Color(0.55, 0.8, 1.0), "full": "Dash / Parry"},
+}
+var _duel_bar: Control
+var _move_slots: Array[Label] = []
+var _move_slot_panels: Array[PanelContainer] = []
+var _move_bars: Dictionary = {}
+var _stance_label: Label
+var _stance_hint: Label
+
 
 ## Called once by main.gd when the game starts.
 func setup(game, boss: Boss) -> void:
@@ -74,6 +87,9 @@ func setup(game, boss: Boss) -> void:
 	_on_boss_health_changed(boss.health, boss.max_health)
 	_on_mana_changed(boss.mana, boss.max_mana)
 	_build_minion_buttons()
+	if DuelSettings.enabled():
+		_build_duel_bar()
+		boss.action_used.connect(func(_move): _update_move_slots())
 
 
 func _process(delta: float) -> void:
@@ -85,8 +101,14 @@ func _process(delta: float) -> void:
 	slam_bar.value = 1.0 - _boss.get_slam_cooldown_ratio()
 	claw_bar.value = 1.0 - _boss.get_claw_cooldown_ratio()
 	# Claws and slam only exist in the full demon form.
-	slam_bar.get_parent().visible = not _boss.normal_form
-	claw_bar.get_parent().visible = not _boss.normal_form
+	var duel := DuelSettings.enabled()
+	slam_bar.get_parent().visible = not _boss.normal_form and not duel
+	claw_bar.get_parent().visible = not _boss.normal_form and not duel
+	# Duel test: no rage meter, and mana only matters for spells.
+	rage_bar.visible = not duel
+	mana_bar.visible = not duel or _boss.has_spell("fire_rain") or _boss.has_spell("fear_roar")
+	if duel:
+		_update_duel_bar()
 	spell_label.text = _spell_text()
 	# Grey out the buttons you can't afford, and keep the costs up to date
 	# (upgrades can make minions cheaper).
@@ -118,6 +140,10 @@ func _on_round_started(round_number: int, hero: Hero) -> void:
 	elif round_number % ProgressionList.ELITE_EVERY == 0:
 		round_label.text += "  -  ELITE"
 	hero.health_changed.connect(_on_hero_health_changed)
+	if _duel_bar:
+		hero.stance_changed.connect(func(_stance): _update_stance_text())
+		_update_stance_text()
+		_update_move_slots()
 	_on_hero_health_changed(hero.health, hero.max_health)
 	var gear: Array[String] = []
 	for counter in hero.counters:
@@ -154,7 +180,9 @@ func _on_hero_health_changed(current: float, maximum: float) -> void:
 
 func _on_phase_changed(_phase) -> void:
 	# The summon buttons are only useful while the boss is in the arena.
-	minion_buttons.visible = _game.phase == _game.Phase.BOSS
+	minion_buttons.visible = _game.phase == _game.Phase.BOSS and not DuelSettings.enabled()
+	if _duel_bar:
+		_duel_bar.visible = _game.phase == _game.Phase.BOSS
 	# The big rage meter only during the horde phase.
 	horde_rage.visible = _game.phase == _game.Phase.HORDES
 	if _horde_controls:
@@ -495,3 +523,156 @@ func _update_vignette(delta: float) -> void:
 		goal = 0.3 + 0.35 * beat
 	var current: float = _vignette_mat.get_shader_parameter("intensity")
 	_vignette_mat.set_shader_parameter("intensity", lerpf(current, goal, 1.0 - exp(-8.0 * delta)))
+
+
+# ---------------------------------------------------------------- Duel test HUD
+
+## A clean strip at the bottom: what the hero is doing, your last 3 moves and
+## your 3 move keys with their cooldowns.
+func _build_duel_bar() -> void:
+	var holder := VBoxContainer.new()
+	holder.alignment = BoxContainer.ALIGNMENT_END
+	holder.add_theme_constant_override("separation", 8)
+	add_child(holder)
+	holder.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_KEEP_SIZE)
+	holder.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	holder.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	holder.offset_bottom = -22.0
+	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_duel_bar = holder
+
+	_stance_label = UiStyle.label("", 22, UiStyle.PARCHMENT, UiStyle.title_font(800, 3))
+	_stance_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	holder.add_child(_stance_label)
+	_stance_hint = UiStyle.label("", 16, UiStyle.MUTED.lightened(0.2))
+	_stance_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	holder.add_child(_stance_hint)
+
+	var panel := PanelContainer.new()
+	panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var style := UiStyle.frame(Color(0.04, 0.025, 0.03, 0.88), UiStyle.BRONZE_DARK.lightened(0.15), 10.0)
+	style.content_margin_left = 16
+	style.content_margin_right = 16
+	panel.add_theme_stylebox_override("panel", style)
+	holder.add_child(panel)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	panel.add_child(row)
+
+	var last := UiStyle.kicker("Last moves", 12, UiStyle.BRONZE)
+	last.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(last)
+	for i in 3:
+		var slot := PanelContainer.new()
+		slot.custom_minimum_size = Vector2(86, 38)
+		slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var label := UiStyle.label("-", 15, UiStyle.MUTED, UiStyle.title_font(800, 2))
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		slot.add_child(label)
+		row.add_child(slot)
+		_move_slots.append(label)
+		_move_slot_panels.append(slot)
+
+	var gap := Control.new()
+	gap.custom_minimum_size = Vector2(22, 0)
+	row.add_child(gap)
+	var line := ColorRect.new()
+	line.color = Color(UiStyle.BRONZE, 0.4)
+	line.custom_minimum_size = Vector2(1, 0)
+	row.add_child(line)
+	var gap2 := Control.new()
+	gap2.custom_minimum_size = Vector2(14, 0)
+	row.add_child(gap2)
+
+	for move in ["slash", "break", "dash"]:
+		var look: Dictionary = MOVE_LOOK[move]
+		var box := VBoxContainer.new()
+		box.custom_minimum_size = Vector2(128, 0)
+		box.add_theme_constant_override("separation", 3)
+		box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var key := UiStyle.label(look["key"], 11, UiStyle.MUTED, UiStyle.title_font(700, 3))
+		key.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		box.add_child(key)
+		var name_label := UiStyle.label(String(look["full"]).to_upper(), 14, look["color"], UiStyle.title_font(800, 1))
+		name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		box.add_child(name_label)
+		var bar := ProgressBar.new()
+		bar.custom_minimum_size = Vector2(0, 5)
+		bar.max_value = 1.0
+		bar.show_percentage = false
+		var bg := StyleBoxFlat.new()
+		bg.bg_color = Color(0.1, 0.07, 0.07)
+		var fill := StyleBoxFlat.new()
+		fill.bg_color = look["color"]
+		bar.add_theme_stylebox_override("background", bg)
+		bar.add_theme_stylebox_override("fill", fill)
+		box.add_child(bar)
+		row.add_child(box)
+		_move_bars[move] = bar
+
+	# Debug keys, small in the corner.
+	var debug := UiStyle.label("F5 reset   F6 adapt   F7 down   (or 8 / 9 / 0)", 12, UiStyle.MUTED.darkened(0.3))
+	add_child(debug)
+	debug.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	debug.offset_left = -420
+	debug.offset_right = -18
+	debug.offset_top = -30
+	debug.offset_bottom = -10
+	debug.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_duel_bar.visible = false
+
+
+func _update_duel_bar() -> void:
+	if _duel_bar == null or not _duel_bar.visible:
+		return
+	for move in _move_bars:
+		var bar: ProgressBar = _move_bars[move]
+		bar.value = 1.0 - _boss.get_move_cooldown_ratio(move)
+		bar.modulate = Color.WHITE if bar.value >= 1.0 else Color(1, 1, 1, 0.5)
+
+
+## The last 3 moves, oldest on the left. 3 of the same = he is about to adapt.
+func _update_move_slots() -> void:
+	if _duel_bar == null:
+		return
+	var history: Array[String] = _boss.action_history
+	var same := history.size() >= 3 and history[0] == history[1] and history[1] == history[2]
+	for i in 3:
+		var label := _move_slots[i]
+		var panel := _move_slot_panels[i]
+		var style := StyleBoxFlat.new()
+		style.set_corner_radius_all(3)
+		style.set_border_width_all(1)
+		if i < history.size():
+			var look: Dictionary = MOVE_LOOK[history[i]]
+			label.text = look["name"]
+			label.add_theme_color_override("font_color", look["color"])
+			style.bg_color = Color(look["color"], 0.12)
+			style.border_color = Color(look["color"], 0.9 if same else 0.45)
+			if same:
+				style.shadow_color = Color(look["color"], 0.45)
+				style.shadow_size = 8
+		else:
+			label.text = "-"
+			label.add_theme_color_override("font_color", UiStyle.MUTED.darkened(0.3))
+			style.bg_color = Color(0.08, 0.06, 0.06, 0.8)
+			style.border_color = Color(UiStyle.BRONZE_DARK, 0.8)
+		panel.add_theme_stylebox_override("panel", style)
+	if history.size() > 0:
+		UiJuice.punch(_move_slot_panels[history.size() - 1], 0.15)
+
+
+func _update_stance_text() -> void:
+	if _stance_label == null or not is_instance_valid(_hero):
+		return
+	if _hero.stance == "":
+		_stance_label.text = ""
+		_stance_hint.text = "Mix your moves: use the same move 3 times in a row and he adapts."
+		return
+	var look: Dictionary = Hero.STANCE_LOOK[_hero.stance]
+	_stance_label.text = "HE ADAPTED:  " + String(look["text"])
+	_stance_label.add_theme_color_override("font_color", look["color"])
+	_stance_hint.text = look["hint"]
+	UiJuice.punch(_stance_label, 0.2)

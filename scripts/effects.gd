@@ -606,6 +606,50 @@ static func spawn_telegraph_circle(parent: Node, pos: Vector3, radius: float, du
 	tween.tween_callback(holder.queue_free).set_delay(0.08)
 
 
+## A warning fan (cone) on the floor for the boss's Fast Slash: the outline
+## shows the area at once, the inside grows out until the hit.
+static func spawn_telegraph_cone(parent: Node, pos: Vector3, yaw: float, reach: float, arc_degrees: float,
+		duration: float, color: Color = Color(1.0, 0.55, 0.2)) -> void:
+	var holder := Node3D.new()
+	parent.add_child(holder)
+	holder.global_position = pos + Vector3(0, 0.08, 0)
+	holder.rotation.y = yaw
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var steps := 20
+	var half := deg_to_rad(arc_degrees) / 2.0
+	for i in steps:
+		var a0 := lerpf(-half, half, i / float(steps))
+		var a1 := lerpf(-half, half, (i + 1) / float(steps))
+		st.add_vertex(Vector3.ZERO)
+		st.add_vertex(Vector3(sin(a1), 0.0, cos(a1)) * reach)
+		st.add_vertex(Vector3(sin(a0), 0.0, cos(a0)) * reach)
+	var fan := st.commit()
+	var outline := MeshInstance3D.new()
+	outline.mesh = fan
+	outline.material_override = _telegraph_material(Color(color, 0.18))
+	outline.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	holder.add_child(outline)
+	var edge := MeshInstance3D.new()
+	edge.mesh = _arc_mesh(reach, 0.08, arc_degrees)
+	var edge_mat := _telegraph_material(Color(color, 0.95))
+	edge_mat.vertex_color_use_as_albedo = false
+	edge.material_override = edge_mat
+	edge.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	holder.add_child(edge)
+	var fill := MeshInstance3D.new()
+	fill.mesh = fan
+	var fill_mat := _telegraph_material(Color(color, 0.45))
+	fill.material_override = fill_mat
+	fill.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	fill.scale = Vector3(0.05, 1, 0.05)
+	holder.add_child(fill)
+	var tween := holder.create_tween()
+	tween.tween_property(fill, "scale", Vector3.ONE, duration).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tween.tween_property(fill_mat, "albedo_color", Color(color.lightened(0.4), 0.55), 0.04)
+	tween.tween_callback(holder.queue_free).set_delay(0.06)
+
+
 ## A warning strip for a charging attack (the hero's lunge): from "start" in
 ## direction "dir", "length" long and "width" wide. It fills from start to end.
 static func spawn_telegraph_line(parent: Node, start: Vector3, dir: Vector3, length: float, width: float,

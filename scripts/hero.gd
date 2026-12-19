@@ -25,6 +25,16 @@ extends Unit
 ## - Once per round he drinks a potion when his health gets low.
 ## - He REMEMBERS what you do most and gets HABITS (hero_counters.gd): new
 ##   behaviour, never a plain resistance. Look for has_counter() below.
+##
+## DUEL TEST (data/duel_settings.tres): he watches your last moves. After the
+## same move 3 times in a row he ADAPTS: he takes a STANCE that changes how he
+## fights, and every stance has a clear punish window ("OPEN!"):
+##   3x Fast Slash  -> GUARD STANCE: blocks slashes from the front and ripostes.
+##                     Heavy Break cracks it (long stagger).
+##   3x Heavy Break -> LIGHT FEET: sidesteps the Break and counter-lunges.
+##                     Dash/parry the lunge, or punish him after it (OPEN!).
+##   3x Dash/Parry  -> PATIENT: waits out your parry, then swings an
+##                     UNPARRYABLE overhead. Step out, then punish (OPEN!).
 
 @export_group("Base stats (round 1)")
 ## The hero is VERY strong: the horde wears him down over about a minute,
@@ -155,6 +165,29 @@ var _fight_time: float = 0.0
 var _looking_up_left: float = 0.0
 var _combo_text_left: float = 0.0
 
+## Sent when he adapts to you (duel test) or drops his stance ("" = none).
+signal stance_changed(stance: String)
+## His stance in the duel test: "", "guard", "evasive" or "patient".
+var stance: String = ""
+var _stance_left: float = 0.0
+var _same_move: String = ""
+var _same_count: int = 0
+var _riposte_ready: bool = false
+var _counter_lunge_ready: bool = false
+var _open_after_dash: bool = false
+var _overhead_ready: bool = false
+var _unparryable: bool = false
+
+const STANCE_FOR_MOVE := {"slash": "guard", "break": "evasive", "dash": "patient"}
+const STANCE_LOOK := {
+	"guard": {"text": "GUARD STANCE", "color": Color(0.55, 0.8, 1.0),
+		"hint": "He blocks slashes from the front and ripostes. HEAVY BREAK cracks his guard."},
+	"evasive": {"text": "LIGHT FEET", "color": Color(0.6, 1.0, 0.6),
+		"hint": "He sidesteps your Break and lunges back. Dash through it - he is OPEN after."},
+	"patient": {"text": "PATIENT", "color": Color(1.0, 0.75, 0.35),
+		"hint": "He waits out your parry, then swings an UNPARRYABLE overhead. Step out, then punish."},
+}
+
 const STATE_LOOK := {
 	"hunting": {"text": "HUNTING YOU", "color": Color(1.0, 0.3, 0.25)},
 	"shield": {"text": "SHIELD UP", "color": Color(0.45, 0.7, 1.0)},
@@ -216,6 +249,8 @@ func setup(round_num: int, learned_counters: Dictionary) -> void:
 		glow.omni_range = 4.0
 		glow.position.y = 1.6
 		add_child(glow)
+	if DuelSettings.enabled():
+		max_health *= DuelSettings.current().hero_health_mult
 	health = max_health
 	dodge_chance = minf(0.3 + 0.04 * (round_num - 1), 0.6)
 	counters = learned_counters.duplicate()
@@ -225,6 +260,7 @@ func setup(round_num: int, learned_counters: Dictionary) -> void:
 		boss.slam_started.connect(_on_boss_slam_started)
 		boss.claw_started.connect(_on_boss_claw_started)
 		boss.command_roared.connect(_on_boss_command_roared)
+		boss.action_used.connect(_on_boss_action_used)
 	health_changed.emit(health, max_health)
 
 
@@ -289,6 +325,19 @@ func _physics_process(delta: float) -> void:
 		global_position = Arena.clamp_position(global_position, body_radius)
 		return
 
+	# Duel stances: his counters start here (see the DUEL TEST notes at the top).
+	if _riposte_ready:
+		_riposte_ready = false
+		var boss_r := _get_boss()
+		if boss_r and boss_r.is_targetable():
+			_start_windup("riposte", _dir_to(boss_r))
+	elif _counter_lunge_ready and _dodge_time_left <= 0.0:
+		_counter_lunge_ready = false
+		var boss_l := _get_boss()
+		if boss_l and boss_l.is_targetable():
+			_start_windup("lunge", _dir_to(boss_l))
+			_open_after_dash = true
+
 	# Winding up a telegraphed attack: he stands his ground, then it lands.
 	if _windup_left > 0.0:
 		_windup_left -= delta
@@ -305,6 +354,9 @@ func _physics_process(delta: float) -> void:
 		move_and_slide()
 		global_position = Arena.clamp_position(global_position, body_radius)
 		_check_lunge_hit()
+		if _dash_left <= 0.0 and _open_after_dash:
+			_open_after_dash = false
+			_open()
 		return
 
 	# Exhausted: he staggers slowly out of the crowd, no attacks.
@@ -403,8 +455,12 @@ func _update_state(delta: float) -> void:
 	# In demon form the boss is the fight: no hunting label needed.
 	if boss and boss.in_arena and state == "hunting":
 		set_state("", 0.0)
+	if stance != "":
+		_stance_left -= delta
+		if _stance_left <= 0.0:
+			_set_stance("")
 	# The looking-up note only shows when there is no real state.
-	if state == "" and _state_label:
+	if state == "" and _state_label and stance == "":
 		_state_label.visible = _looking_up_left > 0.0
 
 
@@ -416,6 +472,11 @@ func _hunt_range() -> float:
 
 func _update_state_label() -> void:
 	if _state_label == null:
+		return
+	if state == "" and stance != "":
+		_state_label.text = STANCE_LOOK[stance]["text"]
+		_state_label.modulate = STANCE_LOOK[stance]["color"]
+		_state_label.visible = true
 		return
 	if state == "":
 		_state_label.text = "LOOKING UP"
@@ -439,8 +500,11 @@ func _on_boss_command_roared(from: Vector3) -> void:
 
 
 ## A brute knocked him over (or you shoved him while he was exhausted).
-func knock_down() -> void:
-	if is_dead or _down_cooldown_left > 0.0:
+## force = ignore the cooldown (debug key F7).
+func knock_down(force: bool = false) -> void:
+	if is_dead:
+		return
+	if _down_cooldown_left > 0.0 and not force:
 		stagger(0.4)
 		return
 	_down_cooldown_left = down_cooldown
@@ -509,6 +573,14 @@ func _modify_incoming_damage(amount: float, source: String, is_poison: bool) -> 
 		else:
 			mult *= shield_back
 			combo_text("FLANKED!", Color(0.5, 0.75, 1.0))
+	# GUARD STANCE (duel): your slash from the front is blocked, and he ripostes.
+	if stance == "guard" and source == "boss" and not is_poison:
+		var boss_g := _get_boss()
+		if boss_g and boss_g.current_move == "slash" and _is_in_front(boss_g.global_position):
+			mult *= DuelSettings.current().guard_front_damage
+			combo_text("BLOCKED", STANCE_LOOK["guard"]["color"])
+			if _windup_left <= 0.0 and _dash_left <= 0.0:
+				_riposte_ready = true
 	if _looking_up_left > 0.0 and not is_poison and source in ["imp", "minion", "brute"]:
 		mult *= 1.4
 	# Many hits in a short time: up goes the shield.
@@ -618,6 +690,14 @@ func _fight_boss(boss: Boss, speed_mult: float) -> Vector3:
 	to_boss.y = 0.0
 	var dir := to_boss.normalized()
 	var dist := edge_distance_to(boss)
+	# PATIENT (duel): never swing into a parry; after your dash, the overhead.
+	if stance == "patient":
+		if boss.is_parrying() or boss._dash_left > 0.0:
+			return -dir * move_speed * 0.4 * speed_mult
+		if _overhead_ready and dist <= strike_start_distance + 0.6:
+			_overhead_ready = false
+			_start_windup("overhead", dir)
+			return Vector3.ZERO
 	# Lunge from a distance when it is ready.
 	if _lunge_cooldown_left <= 0.0 and dist > 2.5 and dist < lunge_distance - 1.5:
 		_start_windup("lunge", dir)
@@ -643,6 +723,20 @@ func _start_windup(kind: String, dir: Vector3) -> void:
 		_windup_center = global_position + dir * (body_radius + strike_radius * 0.8)
 		Effects.spawn_telegraph_circle(get_parent(), _windup_center, strike_radius, strike_windup)
 		play_attack_animation(strike_windup)
+	elif kind == "riposte":
+		# Guard stance: a quick counter right after a block.
+		_windup_left = strike_windup * 0.8
+		_windup_center = global_position + dir * (body_radius + strike_radius * 0.8)
+		Effects.spawn_telegraph_circle(get_parent(), _windup_center, strike_radius, _windup_left, Color(0.55, 0.8, 1.0))
+		Effects.spawn_text(get_parent(), global_position + Vector3(0, 2.6, 0), "RIPOSTE", Color(0.55, 0.8, 1.0), 48)
+		play_attack_animation(_windup_left)
+	elif kind == "overhead":
+		# Patient: a slow, huge blow that can NOT be parried (red).
+		_windup_left = strike_windup * 2.0
+		_windup_center = global_position + dir * (body_radius + strike_radius)
+		Effects.spawn_telegraph_circle(get_parent(), _windup_center, strike_radius * 1.3, _windup_left, Color(1.0, 0.15, 0.1))
+		Effects.spawn_text(get_parent(), global_position + Vector3(0, 2.6, 0), "UNPARRYABLE!", Color(1.0, 0.25, 0.15), 52)
+		play_attack_animation(_windup_left)
 	else:
 		_windup_left = lunge_windup
 		_lunge_cooldown_left = lunge_cooldown
@@ -663,15 +757,22 @@ func _release_windup() -> void:
 		return
 	_attack_cooldown_left = strike_cooldown
 	var hit_boss := false
-	for unit in _units_in_circle(_windup_center, strike_radius):
-		var dmg := _sword_damage_against(unit) * (strike_damage_mult if unit is Boss else 1.0)
+	var radius := strike_radius * (1.3 if _windup_kind == "overhead" else 1.0)
+	var boss_mult := strike_damage_mult * (1.4 if _windup_kind == "overhead" else 1.0)
+	_unparryable = _windup_kind == "overhead"
+	for unit in _units_in_circle(_windup_center, radius):
+		var dmg := _sword_damage_against(unit) * (boss_mult if unit is Boss else 1.0)
 		unit.take_damage(dmg, "hero")
 		if unit is Boss:
 			hit_boss = true
-	Effects.spawn_shockwave(get_parent(), _windup_center, strike_radius * 1.2, Color(1, 0.9, 0.5, 0.8), 0.25)
+	_unparryable = false
+	Effects.spawn_shockwave(get_parent(), _windup_center, radius * 1.2, Color(1, 0.9, 0.5, 0.8), 0.25)
 	Effects.spawn_sparks(get_parent(), _windup_center + Vector3(0, 0.8, 0), Color(1.0, 0.85, 0.5), 18, 6.0, 0.12)
 	if hit_boss:
 		Effects.hit_stop(get_tree(), 0.06)
+	# His stance counters leave him open for a moment: your punish window.
+	if _windup_kind in ["riposte", "overhead"]:
+		_open()
 
 
 func _check_lunge_hit() -> void:
@@ -844,7 +945,8 @@ func _on_boss_claw_started(from: Vector3, reach: float) -> void:
 		return
 	var away := global_position - from
 	away.y = 0.0
-	if away.length() > reach + body_radius or randf() > dodge_chance * 0.5:
+	var chance := dodge_chance * (1.2 if stance == "evasive" else 0.5)
+	if away.length() > reach + body_radius or randf() > chance:
 		return
 	_dodge_dir = away.normalized() if away.length() > 0.1 else Vector3.BACK
 	_dodge_time_left = dodge_duration
@@ -853,6 +955,17 @@ func _on_boss_claw_started(from: Vector3, reach: float) -> void:
 
 
 func _on_boss_slam_started(center: Vector3, radius: float) -> void:
+	# LIGHT FEET (duel): he always sidesteps the Break, then lunges back.
+	if stance == "evasive" and not is_dead and state != "down" and _stagger_left <= 0.0 and _windup_left <= 0.0 and _dash_left <= 0.0:
+		var boss := _get_boss()
+		var away := global_position - (boss.global_position if boss else center)
+		away.y = 0.0
+		var side := Vector3(-away.z, 0.0, away.x).normalized() * (1.0 if randf() < 0.5 else -1.0)
+		_dodge_dir = (side + away.normalized() * 0.6).normalized()
+		_dodge_time_left = dodge_duration * 1.4
+		_counter_lunge_ready = true
+		Effects.spawn_text(get_parent(), global_position + Vector3(0, 2.3, 0), "sidestep", Color(0.6, 1.0, 0.6), 44)
+		return
 	# While winding up an attack he is committed: no dodging (punish him!).
 	if is_dead or _dodge_cooldown_left > 0.0 or _windup_left > 0.0 or _dash_left > 0.0 or state == "exhausted" or state == "down":
 		return
@@ -868,6 +981,98 @@ func _on_boss_slam_started(center: Vector3, radius: float) -> void:
 	_dodge_time_left = dodge_duration
 	_dodge_cooldown_left = dodge_cooldown
 	Effects.spawn_text(get_parent(), global_position + Vector3(0, 2.3, 0), "dodge", Color(0.8, 0.9, 1.0), 40)
+
+
+# ---------------------------------------------------------------- Duel test
+
+## The boss used a move. The same move N times in a row: he adapts.
+func _on_boss_action_used(move: String) -> void:
+	if not DuelSettings.enabled() or is_dead or not active:
+		return
+	if move == _same_move:
+		_same_count += 1
+	else:
+		_same_move = move
+		_same_count = 1
+	if stance == "patient" and move == "dash":
+		_overhead_ready = true
+	if _same_count >= DuelSettings.current().adapt_after:
+		_same_count = 0
+		adapt_to(move)
+
+
+## He changes how he fights against "move" (also debug key F6).
+func adapt_to(move: String) -> void:
+	if not STANCE_FOR_MOVE.has(move) or is_dead:
+		return
+	_set_stance(STANCE_FOR_MOVE[move])
+	var look: Dictionary = STANCE_LOOK[stance]
+	Effects.spawn_text(get_parent(), global_position + Vector3(0, 4.2, 0), "HE ADAPTS: " + look["text"], look["color"], 66)
+	Effects.flash_model(model, Color(look["color"], 0.6), 0.25)
+	Effects.add_trauma(get_viewport(), 0.2)
+	if stance == "patient":
+		_overhead_ready = true
+
+
+func _set_stance(new_stance: String) -> void:
+	if new_stance == "" and stance != "":
+		Effects.spawn_text(get_parent(), global_position + Vector3(0, 3.2, 0), "he drops his stance", Color(0.8, 0.8, 0.8), 40)
+	stance = new_stance
+	_stance_left = DuelSettings.current().stance_seconds
+	_riposte_ready = false
+	_counter_lunge_ready = false
+	_overhead_ready = false
+	_update_state_label()
+	stance_changed.emit(stance)
+
+
+## The Heavy Break hits him. With SHIELD UP or GUARD STANCE it cracks his
+## guard: a long stagger. Returns true when it did.
+func crack_guard(stagger_time: float) -> bool:
+	if state != "shield" and stance != "guard":
+		return false
+	if state == "shield":
+		set_state("", 0.0)
+	if stance == "guard":
+		_set_stance("")
+	_windup_left = 0.0
+	_dash_left = 0.0
+	_stagger_left = maxf(_stagger_left, stagger_time)
+	Effects.spawn_text(get_parent(), global_position + Vector3(0, 3.4, 0), "GUARD BROKEN!", Color(1.0, 0.85, 0.3), 70)
+	Effects.add_trauma(get_viewport(), 0.35)
+	return true
+
+
+## False while he swings his UNPARRYABLE overhead.
+func can_be_parried() -> bool:
+	return not _unparryable
+
+
+## The boss parried his blow: he reels, open for a punish.
+func parried(stun_time: float) -> void:
+	_windup_left = 0.0
+	_dash_left = 0.0
+	_open_after_dash = false
+	_stagger_left = maxf(_stagger_left, stun_time)
+
+
+## His counter is over: he is OPEN for a moment (your punish window).
+func _open() -> void:
+	_stagger_left = maxf(_stagger_left, DuelSettings.current().open_seconds)
+	Effects.spawn_text(get_parent(), global_position + Vector3(0, 2.8, 0), "OPEN!", Color(1.0, 0.95, 0.4), 58)
+
+
+func _dir_to(unit: Node3D) -> Vector3:
+	var to := unit.global_position - global_position
+	to.y = 0.0
+	return to.normalized() if to.length() > 0.01 else Vector3.FORWARD
+
+
+func _is_in_front(point: Vector3) -> bool:
+	var facing := Vector3(sin(rotation.y), 0.0, cos(rotation.y))
+	var to := point - global_position
+	to.y = 0.0
+	return to.length() > 0.01 and facing.dot(to.normalized()) > 0.2
 
 
 # ---------------------------------------------------------------- Helpers
