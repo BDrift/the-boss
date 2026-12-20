@@ -215,7 +215,12 @@ func _right_column() -> Control:
 	col.custom_minimum_size = Vector2(300, 0)
 	col.add_theme_constant_override("separation", 8)
 	var chest: Array = _game.last_chest
-	col.add_child(UiStyle.overline("The chest  ·  %d free card%s" % [chest.size(), "" if chest.size() == 1 else "s"], UiStyle.GOLD))
+	if chest.is_empty():
+		# The chest comes every RoundExtras.CHEST_EVERY rounds.
+		col.add_child(UiStyle.overline("The chest", UiStyle.MUTED))
+		col.add_child(UiStyle.body("Next chest after round %d." % RoundExtras.next_chest_round(_game.round_number), 13, UiStyle.MUTED))
+	else:
+		col.add_child(UiStyle.overline("The chest  ·  %d free card%s" % [chest.size(), "" if chest.size() == 1 else "s"], UiStyle.GOLD))
 	var i := 0
 	for card in chest:
 		var row := HBoxContainer.new()

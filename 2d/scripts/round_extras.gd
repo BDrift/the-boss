@@ -9,18 +9,23 @@ class_name RoundExtras
 # ---------------------------------------------------------------- Blood
 const BLOOD_PER_DEATH := 0.6
 const BLOOD_PER_BIG_DEATH := 2.0
-## Blood for every hero you beat.
-const BLOOD_PER_ROUND := 10
+## Blood for every hero you beat (Dec 20: 10 -> 6, the build grew too fast).
+const BLOOD_PER_ROUND := 6
+## Blood when a Reap / hit breaks one of the hero's scar lines (75 / 50 / 25 %). Was 8.
+const BLOOD_PER_SCAR := 4
 
 # ---------------------------------------------------------------- Chest
 ## The chest gives ONE free card (Kasper: never a pile of free cards, above all early on).
 ## Lucky Chest (perk) makes that card a rare more often: +LUCK_RARE_CHANCE per level.
 const CHEST_CARDS := 1
+## The chest only comes after every CHEST_EVERY-th round (2 = after rounds 2, 4, 6...).
+const CHEST_EVERY := 2
 const LUCK_RARE_CHANCE := 0.25
 
 # ---------------------------------------------------------------- Shop
 const SHOP_SIZE := 3
-const SHOP_PRICE := {"common": 25, "rare": 45, "epic": 70, "pact": 90}
+## Dec 20: prices up (was 25 / 45 / 70 / 90) so blood buys about one card every other round.
+const SHOP_PRICE := {"common": 35, "rare": 60, "epic": 85, "pact": 110}
 ## The first reroll costs this, every next one costs REROLL_STEP more (back to start each round).
 const REROLL_BASE := 5
 const REROLL_STEP := 5
@@ -62,9 +67,14 @@ static func pick_event(round_number: int) -> Dictionary:
 	return EVENTS[randi() % EVENTS.size()]
 
 
-## How many cards the chest after "round_number" gives (always CHEST_CARDS now).
-static func chest_size(_round_number: int, _luck: float) -> int:
-	return CHEST_CARDS
+## How many cards the chest after "round_number" gives: CHEST_CARDS every CHEST_EVERY rounds.
+static func chest_size(round_number: int, _luck: float) -> int:
+	return CHEST_CARDS if round_number % CHEST_EVERY == 0 else 0
+
+
+## The next round after "round_number" that gives a chest.
+static func next_chest_round(round_number: int) -> int:
+	return round_number - round_number % CHEST_EVERY + CHEST_EVERY
 
 
 ## Random free cards for the chest: commons and rares only (no epics or pacts).

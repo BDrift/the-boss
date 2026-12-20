@@ -170,7 +170,7 @@ func _on_hero_scarred(index: int) -> void:
 		return
 	if not Features.duel_test_mode:
 		hero.stagger(1.2)  # Duel: no free openings, you have to set them up.
-	boss.blood += 8
+	boss.blood += RoundExtras.BLOOD_PER_SCAR
 	boss.add_rage(15.0)
 	for node in ([] if Features.duel_test_mode else Minion.all_alive(get_tree())):
 		var m := node as Minion

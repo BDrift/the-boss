@@ -98,12 +98,12 @@ random events and demon evolution at 5 cards. They come back once the core fight
 
 A full screen in the same dark look. At the top: the round, the hero's memory strip and your blood.
 Then what he learned and what hurt him most. In the middle: **CHOOSE AN OFFERING**, 3 upgrade cards that
-flip in one by one (pips at the bottom show how close the card brings its family to a synergy at 3 and 5).
+flip in one by one (pips at the bottom show how close the card brings its family to a synergy at 4 and 7).
 Click one, buy offerings in the blood shop if you like, then press **DESCEND** for the next round.
 All numbers are in `scripts/round_extras.gd`, the screen is `scripts/round_screen.gd` and `scripts/altar_card.gd`.
 
 - **Blood** is your money in a run: every demon that dies gives a little (brutes more), plus 10 per round.
-- **The chest** gives ONE free card after every round (Lucky Chest makes it a rare more often).
+- **The chest** gives ONE free card after every 2nd round (rounds 2, 4, 6...). Lucky Chest makes it a rare more often.
 - **The blood shop** sells 3 cards. Rerolling it costs 5 blood, then 10, 15...
 - **Events** (off for now) can change the next round: Blood Moon, Hell Surge, Eclipse, Holy Day, Golden Rain, War Council.
 - **Evolution** (off for now): with 5 cards of a family, its demons evolve: bigger, golden and much stronger.
@@ -179,7 +179,7 @@ scripts/
   round_extras.gd          Blood, chests, the blood shop, events and companion rounds (all numbers)
   companion.gd             The hero's companion in champion rounds (priest or archer)
   champion_list.gd         The 12-round goal, champion traits and hero classes
-  synergy_list.gd          Synergies: bonuses for 3 and 5 cards of one family
+  synergy_list.gd          Synergies: bonuses for 4 and 7 cards of one family
   demon_bolt.gd, slash_arc.gd   The spitter's fireball and the hero's sword arc
   planning_screen.gd       "A hero arrives": who he is, what he remembers, ENTER THE ARENA
   unit.gd                  Shared base for boss, hero and troops: health, damage, poison, death
@@ -318,6 +318,14 @@ already own are kept and work again when the flag is set back to the horde game.
 - **Sound**: generated in code (`scripts/sfx.gd`), no sound files.
 - Debug: **F5** reset fight, **F6** force an adaptation, **F7** set up an Execution.
 - Lava never makes him adapt (it never hits him directly).
+
+### Slower power curve (Dec 20)
+
+Kasper: "the build grows far too fast". Blood per round 10 -> 6, blood per scar 8 -> 4
+(`round_extras.gd`); shop 35 / 60 / 85 / 110 blood (was 25 / 45 / 70 / 90); the chest only
+after every 2nd round; synergies at 4 and 7 cards (was 3 and 5, `SynergyList.TIERS`);
+smaller card values: Thick Hide / Heavy Fists 10 %, Imp Claws 15 %, Leathery Imps 20 %,
+Unholy Vigor / Bloodlust 10 %, Demon Lord 15 %, Pact: Tyrant 30 % / 30 %. Hero scaling unchanged.
 
 ### Movement and animation feel (Dec 20)
 

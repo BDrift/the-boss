@@ -12,7 +12,7 @@ class_name UpgradeList
 ##   "rarity"   "common", "rare", "epic" or "pact" (rarer = shows up less often).
 ##   "tag"      The card's family (swarm, poison, brute, flyer, beast, fire, horde, boss, mana, spell).
 ##              Every card you pick counts towards its family. 3 and 5 cards of the
-##              same family unlock a SYNERGY (see synergy_list.gd).
+##              same family unlock a SYNERGY (see synergy_list.gd, SynergyList.TIERS).
 ##   "stat"     Which bonus it adds to (see the list at the bottom of this file).
 ##   "value"    How much it adds EVERY time you pick it.
 ##              Percent bonuses ADD UP: picking +15% twice gives +30% (not 32.25%).
@@ -48,8 +48,8 @@ const DUEL_OFF_IDS := ["earthquake", "fury", "vampiric_slam", "executioner", "im
 
 const ALL := [
 	# ---------------------------------------------------------------- Boss (common)
-	{"id": "thick_hide", "title": "Thick Hide", "text": "Boss max health +{v}%.", "rarity": "common", "tag": "boss", "stat": "boss_health", "value": 15, "max": 5},
-	{"id": "heavy_fists", "title": "Heavy Fists", "text": "Reap damage +{v}%.", "duel_text": "All your attacks deal +{v}% damage.", "rarity": "common", "tag": "boss", "stat": "slam_damage", "value": 15, "max": 5},
+	{"id": "thick_hide", "title": "Thick Hide", "text": "Boss max health +{v}%.", "rarity": "common", "tag": "boss", "stat": "boss_health", "value": 10, "max": 5},
+	{"id": "heavy_fists", "title": "Heavy Fists", "text": "Reap damage +{v}%.", "duel_text": "All your attacks deal +{v}% damage.", "rarity": "common", "tag": "boss", "stat": "slam_damage", "value": 10, "max": 5},
 	{"id": "earthquake", "title": "Earthquake", "text": "Reap area +{v}%.", "rarity": "common", "tag": "boss", "stat": "slam_radius", "value": 10, "max": 4},
 	{"id": "fury", "title": "Fury", "text": "Reap cooldown -{v}%.", "rarity": "common", "tag": "boss", "stat": "slam_cooldown", "value": 8, "max": 4},
 	{"id": "long_strides", "title": "Long Strides", "text": "Boss moves {v}% faster.", "rarity": "common", "tag": "boss", "stat": "boss_speed", "value": 10, "max": 3},
@@ -61,8 +61,8 @@ const ALL := [
 	{"id": "cheap_labor", "title": "Cheap Labor", "text": "Summons cost {v}% less mana, and the horde comes {v}% faster.", "rarity": "common", "tag": "mana", "stat": "troop_cost", "value": 8, "max": 4},
 	# ---------------------------------------------------------------- Troops (common)
 	{"id": "imp_nest", "title": "Imp Nest", "text": "Each imp pack brings +{v} imps.", "rarity": "common", "tag": "swarm", "stat": "imp_count", "value": 2, "max": 3},
-	{"id": "imp_claws", "title": "Imp Claws", "text": "Imps deal +{v}% damage.", "rarity": "common", "tag": "swarm", "stat": "imp_damage", "value": 20, "max": 4},
-	{"id": "imp_hide", "title": "Leathery Imps", "text": "Imps get +{v}% health.", "rarity": "common", "tag": "swarm", "stat": "imp_health", "value": 25, "max": 4},
+	{"id": "imp_claws", "title": "Imp Claws", "text": "Imps deal +{v}% damage.", "rarity": "common", "tag": "swarm", "stat": "imp_damage", "value": 15, "max": 4},
+	{"id": "imp_hide", "title": "Leathery Imps", "text": "Imps get +{v}% health.", "rarity": "common", "tag": "swarm", "stat": "imp_health", "value": 20, "max": 4},
 	{"id": "venom", "title": "Potent Venom", "text": "Minion poison +{v}%.", "rarity": "common", "tag": "poison", "stat": "minion_poison", "value": 25, "max": 4},
 	{"id": "minion_armor", "title": "Rusty Armor", "text": "Minions get +{v}% health.", "rarity": "common", "tag": "poison", "stat": "minion_health", "value": 20, "max": 4},
 	{"id": "minion_claws", "title": "Jagged Claws", "text": "Minions deal +{v}% damage.", "rarity": "common", "tag": "poison", "stat": "minion_damage", "value": 20, "max": 4},
@@ -71,8 +71,8 @@ const ALL := [
 	{"id": "stone_talons", "title": "Stone Talons", "text": "Gargoyles deal +{v}% damage.", "rarity": "common", "tag": "flyer", "stat": "gargoyle_damage", "value": 20, "max": 4},
 	{"id": "stone_skin", "title": "Stone Skin", "text": "Gargoyles get +{v}% health.", "rarity": "common", "tag": "flyer", "stat": "gargoyle_health", "value": 25, "max": 4},
 	# ---------------------------------------------------------------- Rare
-	{"id": "unholy_vigor", "title": "Unholy Vigor", "text": "ALL troops get +{v}% health.", "rarity": "rare", "tag": "horde", "stat": "troop_health", "value": 15, "max": 3},
-	{"id": "bloodlust", "title": "Bloodlust", "text": "ALL troops deal +{v}% damage.", "rarity": "rare", "tag": "horde", "stat": "troop_damage", "value": 15, "max": 3},
+	{"id": "unholy_vigor", "title": "Unholy Vigor", "text": "ALL troops get +{v}% health.", "rarity": "rare", "tag": "horde", "stat": "troop_health", "value": 10, "max": 3},
+	{"id": "bloodlust", "title": "Bloodlust", "text": "ALL troops deal +{v}% damage.", "rarity": "rare", "tag": "horde", "stat": "troop_damage", "value": 10, "max": 3},
 	{"id": "war_drums", "title": "War Drums", "text": "ALL troops move {v}% faster.", "rarity": "rare", "tag": "horde", "stat": "troop_speed", "value": 15, "max": 2},
 	{"id": "extra_wave", "title": "Endless Hordes", "text": "The horde comes {v}% faster.", "rarity": "rare", "tag": "horde", "stat": "horde_rate", "value": 20, "max": 2},
 	{"id": "imp_swarm", "title": "Imp Swarm", "text": "Each imp pack brings +{v} imps.", "rarity": "rare", "tag": "swarm", "stat": "imp_count", "value": 4, "max": 1},
@@ -97,14 +97,14 @@ const ALL := [
 	{"id": "inferno", "title": "Inferno", "text": "Fire Rain deals +{v}% damage.", "rarity": "epic", "tag": "spell", "stat": "fire_rain_power", "value": 50, "max": 2, "requires": "fire_rain"},
 	{"id": "terror", "title": "Terror", "text": "Fear Roar lasts +{v} second longer.", "rarity": "epic", "tag": "spell", "stat": "fear_duration", "value": 1, "max": 2, "requires": "fear_roar"},
 	{"id": "second_wind", "title": "Second Wind", "text": "Once per round, heal {v}% when you drop below 25% health.", "rarity": "epic", "tag": "boss", "stat": "second_wind", "value": 40, "max": 1},
-	{"id": "demon_lord", "title": "Demon Lord", "text": "Boss max health +{v}% and Reap damage +{v}%.", "duel_text": "Boss max health +{v}% and all your attacks deal +{v}% damage.", "rarity": "epic", "tag": "boss", "stat": "boss_health,slam_damage", "value": 25, "max": 1},
+	{"id": "demon_lord", "title": "Demon Lord", "text": "Boss max health +{v}% and Reap damage +{v}%.", "duel_text": "Boss max health +{v}% and all your attacks deal +{v}% damage.", "rarity": "epic", "tag": "boss", "stat": "boss_health,slam_damage", "value": 15, "max": 1},
 	# ---------------------------------------------------------------- Pacts (only ONE per run, each counts as 2 cards of its family)
 	{"id": "pact_imp_king", "title": "Pact: Imp King", "text": "The horde is mostly imps, and imps deal +40% damage.\nAll other demons come much less often.", "duel_text": "Imps deal +40% damage.", "rarity": "pact", "tag": "swarm", "counts": 2, "max": 1,
 		"stat": "imp_cost,imp_damage,minion_cost,brute_cost,gargoyle_cost", "values": [50, 40, -50, -50, -50]},
 	{"id": "pact_plague_lord", "title": "Pact: Plague Lord", "text": "ALL troops poison the hero (4 per second).\nYour Reap deals 30% LESS damage.", "duel_text": "Imps poison the hero (4 per second).\nYour attacks deal 30% LESS damage.", "rarity": "pact", "tag": "poison", "counts": 2, "max": 1,
 		"stat": "troop_poison,slam_damage", "values": [4, -30]},
-	{"id": "pact_tyrant", "title": "Pact: Tyrant", "text": "Boss health +50% and Reap damage +50%.\nThe horde comes 30% SLOWER.", "duel_text": "Boss health +50% and all your attacks deal +50% damage.", "rarity": "pact", "tag": "boss", "counts": 2, "max": 1,
-		"stat": "boss_health,slam_damage,horde_rate", "values": [50, 50, -30]},
+	{"id": "pact_tyrant", "title": "Pact: Tyrant", "text": "Boss health +30% and Reap damage +30%.\nThe horde comes 30% SLOWER.", "duel_text": "Boss health +30% and all your attacks deal +30% damage.", "rarity": "pact", "tag": "boss", "counts": 2, "max": 1,
+		"stat": "boss_health,slam_damage,horde_rate", "values": [30, 30, -30]},
 	{"id": "pact_titan_keeper", "title": "Pact: Titan Keeper", "text": "Brutes come in pairs, have +25% health and come more often.\nImps and minions come much less often.", "rarity": "pact", "tag": "brute", "counts": 2, "max": 1,
 		"stat": "brute_count,brute_health,brute_cost,imp_cost,minion_cost", "values": [1, 25, 50, -50, -50]},
 	{"id": "pact_sky_lord", "title": "Pact: Lord of the Sky", "text": "Every gargoyle pack brings +2 gargoyles.\nBoss max health 20% LOWER.", "rarity": "pact", "tag": "flyer", "counts": 2, "max": 1,

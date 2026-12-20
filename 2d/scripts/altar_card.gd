@@ -182,10 +182,11 @@ func _draw() -> void:
 		var have := boss.tag_count(family)
 		var after := have + int(upgrade.get("counts", 1))
 		var y := SIZE.y - 30.0
-		var label := "%s  %d/%d" % [SynergyList.family_name(family).to_upper(), mini(after, 5), 5]
-		draw_string(UiStyle.title_bold, Vector2(0, y - 12), label, HORIZONTAL_ALIGNMENT_CENTER, SIZE.x, 11, fam_color if after < 5 else gold)
-		for i in 5:
-			var p := Vector2(SIZE.x / 2.0 + (i - 2) * 16.0, y + 2)
+		var top: int = SynergyList.TIERS.back()
+		var label := "%s  %d/%d" % [SynergyList.family_name(family).to_upper(), mini(after, top), top]
+		draw_string(UiStyle.title_bold, Vector2(0, y - 12), label, HORIZONTAL_ALIGNMENT_CENTER, SIZE.x, 11, fam_color if after < top else gold)
+		for i in top:
+			var p := Vector2(SIZE.x / 2.0 + (i - (top - 1) / 2.0) * 16.0, y + 2)
 			if i < have:
 				_diamond(p, 5.0, fam_color)
 			elif i < after:
