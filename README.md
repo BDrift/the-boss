@@ -110,8 +110,10 @@ red warning on the floor first, then he is **OPEN!** for a short moment:
 - **Outside his OPEN window he BLOCKS** hits from the front (15% damage, "BLOCKED") and answers with
   a fast orange counter cone. Hits from **behind** still do full damage.
 - **While OPEN** (after a pattern, when DOWN, exhausted or staggered) your hits do 125% ("PUNISHED!").
-- **Brute helper:** the brute holds its ground with an orange ring around it. Lure the hero into the
-  ring: the brute knocks him DOWN and opens him for 2.2 s ("BRUTE OPENS HIM UP!").
+- **Brute helper:** the brute stalks the hero: it walks to a new spot on his flank, then plants its
+  feet (stomp + glare) with an orange ring around it. Get the hero into the ring: the brute knocks him
+  DOWN and opens him for 2.2 s ("BRUTE OPENS HIM UP!"). Walk/plant timing is under "Helpers" in
+  `data/duel_settings.tres` (brute_walk_speed, brute_walk_seconds, brute_plant_seconds, brute_stand_distance).
 - Hero HP is x0.45 in the duel (he is meant to be HARD). All numbers (damage, warning times, window
   length, block %, brute reach) are under "The hero's attack patterns" in `data/duel_settings.tres`.
 
