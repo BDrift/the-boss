@@ -49,6 +49,7 @@ static func create(kind_name: String, the_hero: Hero, round_number: int) -> Comp
 	model.name = "Model"
 	model.set_script(load("res://scripts/sprite_model.gd"))
 	model.set("kind", "hero")
+	model.set("stands_in_for", kind_name)  # No priest/archer renders yet: borrows the hero's (warns once).
 	model.set("figure_scale", 0.8)
 	c.add_child(model)
 	c.modulate = info["tint"]
@@ -88,7 +89,7 @@ func _physics_process(delta: float) -> void:
 	var threat := _nearest_demon(3.0)
 	if threat:
 		desired += (global_position - threat.global_position).normalized() * move_speed * 0.7
-	velocity = desired * (1.0 - slow_amount) * Arena.PX + consume_knockback(delta)
+	velocity = smooth_move(desired * (1.0 - slow_amount) * Arena.PX, delta) + consume_knockback(delta)
 	move_and_slide()
 	global_position = Arena.clamp_position(global_position, body_radius)
 	if desired.length() > 0.1:

@@ -35,6 +35,8 @@ static func _weight(upgrade: Dictionary, boss: Boss) -> float:
 static func is_available(upgrade: Dictionary, boss: Boss) -> bool:
 	if boss.upgrade_level(upgrade["id"]) >= upgrade["max"]:
 		return false
+	if Features.duel_test_mode and not works_in_duel(upgrade):
+		return false
 	if upgrade.has("requires") and boss.upgrade_level(upgrade["requires"]) == 0:
 		return false
 	# Only one pact per run.
@@ -45,9 +47,15 @@ static func is_available(upgrade: Dictionary, boss: Boss) -> bool:
 	return true
 
 
-## Text for an upgrade card, with {v} filled in.
+## False for cards that do nothing in the hunt duel (see UpgradeList.DUEL_OFF_TAGS / DUEL_OFF_IDS).
+static func works_in_duel(upgrade: Dictionary) -> bool:
+	return not UpgradeList.DUEL_OFF_TAGS.has(upgrade.get("tag", "")) and not UpgradeList.DUEL_OFF_IDS.has(upgrade["id"])
+
+
+## Text for an upgrade card, with {v} filled in (the duel wording in the hunt duel).
 static func describe(upgrade: Dictionary) -> String:
-	return String(upgrade["text"]).replace("{v}", str(upgrade.get("value", "")))
+	var text := String(upgrade.get("duel_text", upgrade["text"])) if Features.duel_test_mode else String(upgrade["text"])
+	return text.replace("{v}", str(upgrade.get("value", "")))
 
 
 ## Applies one upgrade to the boss. Returns the synergies it unlocked
@@ -68,7 +76,8 @@ static func apply(upgrade_id: String, boss: Boss) -> Array:
 		if before < tier and boss.tag_count(tag) >= tier:
 			var synergy: Dictionary = SynergyList.ALL[tag][tier]
 			boss.add_stats(synergy["stats"])
-			boss.synergies.append({"tag": tag, "tier": tier, "title": synergy["title"], "text": synergy["text"]})
+			var text: String = synergy.get("duel_text", synergy["text"]) if Features.duel_test_mode else synergy["text"]
+			boss.synergies.append({"tag": tag, "tier": tier, "title": synergy["title"], "text": text})
 			unlocked.append(boss.synergies.back())
 	return unlocked
 

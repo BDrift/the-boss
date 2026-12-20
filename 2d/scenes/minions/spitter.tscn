@@ -18,4 +18,5 @@ minion_type = "spitter"
 [node name="Model" type="Node2D" parent="."]
 script = ExtResource("2_model")
 kind = "minion"
+stands_in_for = "spitter"
 figure_scale = 0.9

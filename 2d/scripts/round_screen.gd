@@ -104,9 +104,18 @@ func _top_bar() -> Control:
 	var strip_title := UiStyle.overline("The hero remembers")
 	strip_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	mid.add_child(strip_title)
-	var strip := UiWidgets.memory_strip(_game.hero_counters, _data.get("counter", ""))
-	strip.alignment = BoxContainer.ALIGNMENT_CENTER
-	mid.add_child(strip)
+	if Features.duel_test_mode:
+		# Hunt duel: what he has adapted to (your attacks he reads).
+		var names := []
+		for kind in _game.hero_adaptations:
+			names.append(HeroAdapt.display_name(kind))
+		var line := UiStyle.body("  ·  ".join(names) if not names.is_empty() else Pronouns.fit("He has not read your attacks yet."), 16, UiStyle.BONE if not names.is_empty() else UiStyle.MUTED)
+		line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		mid.add_child(line)
+	else:
+		var strip := UiWidgets.memory_strip(_game.hero_counters, _data.get("counter", ""))
+		strip.alignment = BoxContainer.ALIGNMENT_CENTER
+		mid.add_child(strip)
 	bar.add_child(mid)
 	var right := VBoxContainer.new()
 	right.custom_minimum_size = Vector2(280, 0)
@@ -136,12 +145,14 @@ func _headline() -> Control:
 	learned.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(learned)
 	if counter != "":
-		var effect := UiStyle.body(HeroCounters.INFO[counter]["name"] + ": " + HeroCounters.INFO[counter]["effect"] + "  Your best tactic will work worse now.", 15, UiStyle.MUTED)
+		var effect := UiStyle.body(HeroCounters.INFO[counter]["name"] + ": " + Pronouns.fit(HeroCounters.INFO[counter]["effect"]) + "  Your best tactic will work worse now.", 15, UiStyle.MUTED)
 		effect.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		effect.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		box.add_child(effect)
-	var stats := UiStyle.body("Slain in %d s   ·   %d Executions   ·   War spoils: +%d mana next round" % [
-		roundi(_data.get("time", 0.0)), _data.get("executions", 0), _data.get("spoils", 0)], 14, UiStyle.MUTED)
+	var stats_text := "Slain in %d s   ·   %d Executions" % [roundi(_data.get("time", 0.0)), _data.get("executions", 0)]
+	if not Features.duel_test_mode:  # No mana in the duel.
+		stats_text += "   ·   War spoils: +%d mana next round" % _data.get("spoils", 0)
+	var stats := UiStyle.body(stats_text, 14, UiStyle.MUTED)
 	stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(stats)
 	return box
@@ -151,12 +162,12 @@ func _left_column() -> Control:
 	var col := VBoxContainer.new()
 	col.custom_minimum_size = Vector2(300, 0)
 	col.add_theme_constant_override("separation", 10)
-	col.add_child(UiStyle.overline("What hurt him most"))
+	col.add_child(UiStyle.overline(Pronouns.fit("What hurt him most")))
 	var bars := UiWidgets.DamageBars.new()
 	bars.totals = _data.get("totals", {})
 	bars.top_source = _data.get("top_source", "")
 	col.add_child(bars)
-	var note := UiStyle.body("He learns from the biggest share. Spread your damage and he only gets tougher.", 13, UiStyle.MUTED)
+	var note := UiStyle.body(Pronouns.fit("He learns from the biggest share. Spread your damage and he only gets tougher."), 13, UiStyle.MUTED)
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	note.custom_minimum_size = Vector2(300, 0)
 	col.add_child(note)
@@ -204,7 +215,12 @@ func _right_column() -> Control:
 	col.custom_minimum_size = Vector2(300, 0)
 	col.add_theme_constant_override("separation", 8)
 	var chest: Array = _game.last_chest
-	col.add_child(UiStyle.overline("The chest  ·  %d free card%s" % [chest.size(), "" if chest.size() == 1 else "s"], UiStyle.GOLD))
+	if chest.is_empty():
+		# The chest comes every RoundExtras.CHEST_EVERY rounds.
+		col.add_child(UiStyle.overline("The chest", UiStyle.MUTED))
+		col.add_child(UiStyle.body("Next chest after round %d." % RoundExtras.next_chest_round(_game.round_number), 13, UiStyle.MUTED))
+	else:
+		col.add_child(UiStyle.overline("The chest  ·  %d free card%s" % [chest.size(), "" if chest.size() == 1 else "s"], UiStyle.GOLD))
 	var i := 0
 	for card in chest:
 		var row := HBoxContainer.new()
@@ -265,6 +281,15 @@ func _bottom_rail() -> Control:
 	var end := VBoxContainer.new()
 	end.alignment = BoxContainer.ALIGNMENT_END
 	end.add_theme_constant_override("separation", 6)
+	if Features.duel_test_mode:
+		_arsenal_summary = UiStyle.body("", 13, UiStyle.BONE)
+		_arsenal_summary.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		end.add_child(_arsenal_summary)
+		var arsenal_button := UiStyle.quiet_button("WAR ARSENAL  ·  choose Q / E / R", 16)
+		arsenal_button.focus_mode = Control.FOCUS_NONE
+		arsenal_button.pressed.connect(open_arsenal)
+		end.add_child(arsenal_button)
+		_update_arsenal_summary()
 	_descend_hint = UiStyle.body("Choose an offering first", 13, UiStyle.MUTED)
 	_descend_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	end.add_child(_descend_hint)
@@ -402,6 +427,149 @@ func _offering(index: int, card, blood: int) -> Button:
 		if _game.buy_shop_item(index):
 			_refresh_shop())
 	return button
+
+
+# ---------------------------------------------------------------- War Arsenal (hunt duel)
+## Buy attacks with blood and choose which 3 sit on Q, E and R (boss_attacks.gd).
+var _arsenal: Control
+var _arsenal_slot: int = 0
+var _arsenal_summary: Label
+
+
+func _update_arsenal_summary() -> void:
+	if _arsenal_summary == null:
+		return
+	var parts := []
+	for i in _boss.attack_slots.size():
+		parts.append("%s %s" % [BossAttacks.KEYS[i], BossAttacks.name_of(_boss.attack_slots[i])])
+	_arsenal_summary.text = "   ".join(parts)
+
+
+func close_arsenal() -> void:
+	if is_instance_valid(_arsenal):
+		_arsenal.queue_free()
+	_arsenal = null
+
+
+func open_arsenal() -> void:
+	close_arsenal()
+	_arsenal = Control.new()
+	_arsenal.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_arsenal.mouse_filter = Control.MOUSE_FILTER_STOP
+	_root.add_child(_arsenal)
+	var dim := ColorRect.new()
+	dim.color = Color(UiStyle.ABYSS, 0.94)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_arsenal.add_child(dim)
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_arsenal.add_child(center)
+	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", UiStyle.panel_box(UiStyle.GOLD.darkened(0.4)))
+	center.add_child(panel)
+	var pad := MarginContainer.new()
+	for side in ["left", "right", "top", "bottom"]:
+		pad.add_theme_constant_override("margin_" + side, 26)
+	panel.add_child(pad)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 14)
+	pad.add_child(box)
+
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 20)
+	var titles := VBoxContainer.new()
+	titles.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	titles.add_child(UiStyle.title("WAR ARSENAL", 34, UiStyle.GOLD))
+	titles.add_child(UiStyle.body("Left click combo, right click Slam and Space dash are always yours. Choose 3 attacks for Q, E and R.\nThe hero remembers what you use: a fixed build gets read.", 15, UiStyle.MUTED))
+	head.add_child(titles)
+	var blood := UiWidgets.currency(int(_boss.blood), false, 28)
+	head.add_child(blood)
+	box.add_child(head)
+
+	box.add_child(UiStyle.overline("1. Pick a slot", UiStyle.BLOOD_BRIGHT))
+	var slots := HBoxContainer.new()
+	slots.add_theme_constant_override("separation", 14)
+	for i in _boss.attack_slots.size():
+		var id: String = _boss.attack_slots[i]
+		var b := Button.new()
+		b.focus_mode = Control.FOCUS_NONE
+		b.custom_minimum_size = Vector2(250, 64)
+		b.text = "%s   %s" % [BossAttacks.KEYS[i], BossAttacks.name_of(id)]
+		b.add_theme_font_override("font", UiStyle.title_bold)
+		b.add_theme_font_size_override("font_size", 20)
+		b.add_theme_color_override("font_color", BossAttacks.color_of(id))
+		var selected := i == _arsenal_slot
+		b.add_theme_stylebox_override("normal", UiStyle.button_box(UiStyle.GOLD if selected else UiStyle.IRON_LIGHT, Color(UiStyle.ABYSS_2, 0.95)))
+		b.add_theme_stylebox_override("hover", UiStyle.button_box(UiStyle.GOLD, Color(UiStyle.IRON, 0.95)))
+		var slot := i
+		b.pressed.connect(func():
+			_arsenal_slot = slot
+			open_arsenal())
+		slots.add_child(b)
+	box.add_child(slots)
+
+	box.add_child(UiStyle.overline("2. Put an attack on %s (buy new ones with blood)" % BossAttacks.KEYS[_arsenal_slot], UiStyle.BLOOD_BRIGHT))
+	var grid := GridContainer.new()
+	grid.columns = 4
+	grid.add_theme_constant_override("h_separation", 12)
+	grid.add_theme_constant_override("v_separation", 12)
+	for id in BossAttacks.ORDER:
+		grid.add_child(_attack_card(id))
+	box.add_child(grid)
+
+	var done := UiStyle.cta_button("DONE", 220)
+	done.pressed.connect(close_arsenal)
+	var done_row := HBoxContainer.new()
+	done_row.alignment = BoxContainer.ALIGNMENT_END
+	done_row.add_child(done)
+	box.add_child(done_row)
+
+
+func _attack_card(id: String) -> Button:
+	var info: Dictionary = BossAttacks.INFO[id]
+	var owned: bool = _boss.owned_attacks.has(id)
+	var slot: int = _boss.attack_slots.find(id)
+	var cost: int = info["cost"]
+	var b := Button.new()
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = Vector2(290, 128)
+	var col: Color = info["color"]
+	b.add_theme_stylebox_override("normal", UiStyle.button_box(col.darkened(0.3) if slot >= 0 else UiStyle.IRON_LIGHT, Color(UiStyle.ABYSS_2, 0.95)))
+	b.add_theme_stylebox_override("hover", UiStyle.button_box(col, Color(UiStyle.IRON, 0.95)))
+	var v := VBoxContainer.new()
+	v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 10)
+	v.add_theme_constant_override("separation", 2)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(v)
+	var t := UiStyle.title(info["name"], 18, col.lerp(UiStyle.BONE_BRIGHT, 0.3))
+	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(t)
+	var d := UiStyle.body(Pronouns.fit(info["text"]), 12, UiStyle.BONE)
+	d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	d.custom_minimum_size = Vector2(266, 0)
+	d.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(d)
+	var status := ""
+	if slot >= 0:
+		status = "ON %s" % BossAttacks.KEYS[slot]
+	elif owned:
+		status = "Owned  ·  click: put on %s" % BossAttacks.KEYS[_arsenal_slot]
+	else:
+		status = "Buy for %d blood  ·  goes on %s" % [cost, BossAttacks.KEYS[_arsenal_slot]]
+	var st := UiStyle.body(status, 13, UiStyle.GOLD if slot >= 0 else (UiStyle.BONE_BRIGHT if owned else UiStyle.BLOOD_BRIGHT), true)
+	st.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(st)
+	b.tooltip_text = "%s\n%s" % [info["name"], Pronouns.fit(info["text"])]
+	if not owned and _boss.blood < cost:
+		b.disabled = true
+	b.pressed.connect(func():
+		if not _boss.owned_attacks.has(id) and not _boss.buy_attack(id):
+			return
+		_boss.equip_attack(id, _arsenal_slot)
+		_update_arsenal_summary()
+		_refresh_shop()
+		open_arsenal())
+	return b
 
 
 class _Pip extends Control:

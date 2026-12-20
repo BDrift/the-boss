@@ -6,6 +6,8 @@
 [node name="Boss" type="CharacterBody2D"]
 motion_mode = 1
 script = ExtResource("1_script")
+accel = 14.0
+friction = 24.0
 move_speed = 4.0
 slam_damage = 90.0
 slam_radius = 3.3

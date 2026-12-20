@@ -21,4 +21,5 @@ minion_type = "hellhound"
 [node name="Model" type="Node2D" parent="."]
 script = ExtResource("2_model")
 kind = "imp"
+stands_in_for = "hellhound"
 figure_scale = 1.25

@@ -22,24 +22,73 @@ static func spawn_ring(parent: Node, pos: Vector2, radius: float, color: Color, 
 
 
 ## A floating text (like "PARRY!") that rises and fades.
-static func spawn_text(parent: Node, pos: Vector2, text: String, color: Color = Color.WHITE, size: int = 64) -> void:
+## "important" texts (Execution, guard broken, adaptations) always show.
+static func spawn_text(parent: Node, pos: Vector2, text: String, color: Color = Color.WHITE, size: int = 64, important: bool = false) -> void:
+	# Duel test: no floating-text spam over the fight, so the hero's telegraphs stay readable.
+	# Small chatter is dropped, and big texts need some room in time and space.
+	if Features.duel_test_mode and not important and not _text_allowed(pos, size):
+		return
 	var label := _make_label(text, color, int(size * 0.55))
 	parent.add_child(label)
-	label.global_position = pos - label.size / 2.0
+	# Stagger: texts that pop up close together step upward and sideways, so they never stack.
+	var slot := _take_slot(pos)
+	var offset := Vector2((22.0 if slot % 2 == 1 else -22.0) * float(slot > 0), -30.0 * slot)
+	label.global_position = pos + offset - label.size / 2.0
+	label.pivot_offset = label.size / 2.0
+	label.scale = Vector2(0.7, 0.7)
+	var life := 1.05 if important else 0.65
 	var tween := label.create_tween()
 	tween.set_parallel(true)
-	tween.tween_property(label, "global_position:y", label.global_position.y - 70.0, 0.9)
-	tween.tween_property(label, "modulate:a", 0.0, 0.9).set_delay(0.3)
+	tween.tween_property(label, "scale", Vector2.ONE, 0.12).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tween.tween_property(label, "global_position:y", label.global_position.y - 48.0, life).set_ease(Tween.EASE_OUT)
+	tween.tween_property(label, "modulate:a", 0.0, life * 0.45).set_delay(life * 0.55)
 	tween.chain().tween_callback(label.queue_free)
+
+
+## Recent text spots: [time ms, position]. A new text near a recent one takes the next slot up.
+static var _slots: Array = []
+
+
+static func _take_slot(pos: Vector2) -> int:
+	var now := Time.get_ticks_msec()
+	_slots = _slots.filter(func(t): return now - int(t[0]) < 650)
+	var used := {}
+	for t in _slots:
+		if (t[1] as Vector2).distance_to(pos) < 3.5 * Arena.PX:
+			used[int(t[2])] = true
+	var slot := 0
+	while used.has(slot) and slot < 4:
+		slot += 1
+	_slots.append([now, pos, slot])
+	return slot
+
+
+static var _last_texts: Array = []
+
+
+static func _text_allowed(pos: Vector2, size: int) -> bool:
+	if size < 50:
+		return false
+	var now := Time.get_ticks_msec()
+	_last_texts = _last_texts.filter(func(t): return now - int(t[0]) < 700)
+	for t in _last_texts:
+		if (t[1] as Vector2).distance_to(pos) < 4.0 * Arena.PX:
+			return false
+	_last_texts.append([now, pos])
+	return true
 
 
 ## A small number that pops up where damage was done.
 static func spawn_damage_number(parent: Node, pos: Vector2, amount: float, color: Color) -> void:
 	if not Settings.damage_numbers or amount < 0.5:
 		return
+	# Duel test: only the numbers that matter (no imp scratches).
+	if Features.duel_test_mode and amount < 15.0:
+		return
 	var label := _make_label(str(roundi(amount)), color, 20 if amount < 30.0 else 30)
 	parent.add_child(label)
-	var start := pos + Vector2(randf_range(-18, 18), 0) - label.size / 2.0
+	# Radial scatter, so numbers from quick hits fan out instead of stacking.
+	var start := pos + Vector2.from_angle(randf_range(-PI * 0.85, -PI * 0.15)) * randf_range(10.0, 26.0) - label.size / 2.0
 	label.global_position = start
 	label.pivot_offset = label.size / 2.0
 	label.scale = Vector2(0.4, 0.4)

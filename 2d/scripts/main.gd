@@ -56,6 +56,9 @@ var last_chest: Array = []
 var shop_items: Array = []
 var shop_rerolls: int = 0
 var evolved_now: Array = []
+## Duel test: what the hero has adapted to (newest last, at most HeroAdapt.MAX_SLOTS).
+## Kept from hero to hero (they remember), cleared by F5.
+var hero_adaptations: Array = []
 
 @onready var units: Node2D = $Units
 @onready var boss: Boss = $Units/Boss
@@ -82,6 +85,7 @@ func _ready() -> void:
 	Progress.apply_perks(boss)
 	rerolls_left = int(boss.bonus("rerolls"))
 	hero_name = HeroCounters.NAMES[randi() % HeroCounters.NAMES.size()]
+	Pronouns.female = Pronouns.is_female_name(hero_name)
 	horde_control = HordeControl.new()
 	horde_control.name = "HordeControl"
 	add_child(horde_control)
@@ -118,7 +122,8 @@ func start_round(number: int) -> void:
 	var traits := ChampionList.pick_traits(round_number, used_traits)
 	hero.hero_class = ChampionList.pick_class(round_number)
 	used_traits.append_array(traits)
-	hero.setup(round_number, hero_counters, hero_veteran, traits)
+	hero.adaptations = hero_adaptations
+	hero.setup(round_number, {} if Features.duel_test_mode else hero_counters, hero_veteran, traits)
 	_start_event()
 	_add_companion()
 	camera.snap()
@@ -163,18 +168,57 @@ var executions: int = 0
 func _on_hero_scarred(index: int) -> void:
 	if not is_instance_valid(hero) or hero.is_dead:
 		return
-	hero.stagger(1.2)
-	boss.blood += 8
+	if not Features.duel_test_mode:
+		hero.stagger(1.2)  # Duel: no free openings, you have to set them up.
+	boss.blood += RoundExtras.BLOOD_PER_SCAR
 	boss.add_rage(15.0)
-	for node in Minion.all_alive(get_tree()):
+	for node in ([] if Features.duel_test_mode else Minion.all_alive(get_tree())):
 		var m := node as Minion
 		if not m.is_dead:
 			m.give_order("swarm", 4.0)
 	var labels := ["FIRST SCAR", "SECOND SCAR", "THIRD SCAR"]
 	Effects.spawn_text(units, hero.global_position + Vector2(0, -4.4 * Arena.PX), labels[mini(index, 2)], Color(0.95, 0.15, 0.2), 70)
-	Effects.spawn_text(units, hero.global_position + Vector2(0, -2.8 * Arena.PX), "the horde goes into a frenzy", Color(1, 0.6, 0.5), 32)
+	if not Features.duel_test_mode:
+		Effects.spawn_text(units, hero.global_position + Vector2(0, -2.8 * Arena.PX), "the horde goes into a frenzy", Color(1, 0.6, 0.5), 32)
 	Effects.spawn_decal(units, hero.global_position, 1.6, Color(0.5, 0.02, 0.05, 0.55), 20.0)
 	Effects.shake_camera(get_viewport(), 0.3, 0.3)
+
+
+# ---------------------------------------------------------------- Duel test debug keys
+## F5 reset the fight, F6 force an adaptation (3-in-a-row), F7 set up an Execution.
+func _unhandled_input(event: InputEvent) -> void:
+	if not Features.duel_test_mode or phase != Phase.BOSS:
+		return
+	if not (event is InputEventKey and event.pressed and not event.echo):
+		return
+	if not is_instance_valid(hero) or hero.is_dead or boss.is_dead:
+		return
+	match (event as InputEventKey).keycode:
+		KEY_F5:
+			_reset_fight()
+		KEY_F6:
+			hero.force_adapt()
+		KEY_F7:
+			hero.debug_setup_execution()
+			Effects.spawn_text(units, boss.global_position + Vector2(0, -4.0 * Arena.PX), "EXECUTION READY - HEAVY BREAK NOW", Color(1.0, 0.8, 0.3), 46, true)
+		_:
+			return
+	get_viewport().set_input_as_handled()
+
+
+func _reset_fight() -> void:
+	_clear_minions()
+	hero_adaptations.clear()
+	hero.debug_reset()
+	boss.debug_reset()
+	boss.global_position = BOSS_START * Arena.PX
+	damage_tracker.reset()
+	round_time = 0.0
+	executions = 0
+	for t in horde_control.cooldowns:
+		horde_control.cooldowns[t] = 0.0
+	wave_manager.start(boss, round_number)
+	Effects.spawn_text(units, Vector2(0, -2.0 * Arena.PX), "FIGHT RESET", Color(0.9, 0.85, 0.75), 70, true)
 
 
 func _on_boss_reaped(marks: float, execution: bool) -> void:
@@ -186,7 +230,7 @@ func _process(delta: float) -> void:
 	if phase == Phase.BOSS:
 		round_time += delta
 		# Rage: the hero is surrounded by many troops.
-		if is_instance_valid(hero) and not hero.is_dead:
+		if is_instance_valid(hero) and not hero.is_dead and not Features.duel_test_mode:
 			var close := 0
 			for minion in get_tree().get_nodes_in_group("minions"):
 				if Arena.meters(minion.global_position, hero.global_position) < 3.5:
@@ -209,6 +253,9 @@ func _on_boss_landed() -> void:
 
 func _on_hero_damaged(amount: float, source: String) -> void:
 	damage_tracker.record(amount, source)
+	if Features.duel_test_mode and is_instance_valid(hero) and hero.max_health > 0.0:
+		boss.on_duel_hit(amount / hero.max_health * 100.0)  # Rage: you hit him.
+		return
 	# Rage: your demons hurting the hero makes the boss angrier.
 	if source != "boss" and is_instance_valid(hero) and hero.max_health > 0.0:
 		boss.add_rage(boss.rage_per_hero_damage_percent * amount / hero.max_health * 100.0)
@@ -331,6 +378,14 @@ func hero_full_name() -> String:
 ## THE HERO LEARNS (see hero_counters.gd for the rules).
 ## Returns {"counter": counter learned or "", "message": text for the round screen}.
 func learn_from_round(top_source: String) -> Dictionary:
+	if Features.duel_test_mode:
+		# Duel test: no new counters. He keeps what he adapted to during the fight.
+		if hero_adaptations.is_empty():
+			return {"counter": "", "message": Pronouns.fit("You kept him guessing - he adapted to nothing.")}
+		var names := []
+		for kind in hero_adaptations:
+			names.append(HeroAdapt.display_name(kind))
+		return {"counter": "", "message": Pronouns.fit("He remembers how you fight: ") + ", ".join(names) + "."}
 	if top_source == "":
 		return {"counter": "", "message": "The hero learned nothing this time."}
 	var total := 0.0
@@ -341,11 +396,11 @@ func learn_from_round(top_source: String) -> Dictionary:
 	# Damage spread out: no clear lesson, he just gets tougher.
 	if share < HeroCounters.LEARN_SHARE:
 		hero_veteran += 1
-		return {"counter": "", "message": "Your attacks were too varied to learn from - but he became a hardened Veteran (+%d%% health and damage)." % roundi(Hero.VETERAN_BONUS * 100)}
+		return {"counter": "", "message": Pronouns.fit("Your attacks were too varied to learn from - but he became a hardened Veteran (+%d%% health and damage)." % roundi(Hero.VETERAN_BONUS * 100))}
 	var level: int = hero_counters.get(counter, 0)
 	if level >= HeroCounters.MAX_LEVEL:
 		hero_veteran += 1
-		return {"counter": "", "message": "His %s can't get any better - so he became a hardened Veteran instead." % HeroCounters.level_name(counter, level)}
+		return {"counter": "", "message": Pronouns.fit("His %s can't get any better - so he became a hardened Veteran instead." % HeroCounters.level_name(counter, level))}
 	var dropped := ""
 	if level == 0 and hero_counters.size() >= HeroCounters.MAX_CARRIED:
 		dropped = hero_counters.keys()[0]
@@ -354,9 +409,9 @@ func learn_from_round(top_source: String) -> Dictionary:
 	# Re-insert, so the counter he just used counts as his newest.
 	hero_counters.erase(counter)
 	hero_counters[counter] = level + 1
-	var message := HeroCounters.learn_message(top_source, counter, level + 1)
+	var message := Pronouns.fit(HeroCounters.learn_message(top_source, counter, level + 1))
 	if dropped != "":
-		message += "\nTo carry it, he dropped his %s!" % HeroCounters.INFO[dropped]["name"]
+		message += Pronouns.fit("\nTo carry it, he dropped his %s!" % HeroCounters.INFO[dropped]["name"])
 	return {"counter": counter, "message": message}
 
 

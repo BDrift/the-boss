@@ -98,12 +98,12 @@ random events and demon evolution at 5 cards. They come back once the core fight
 
 A full screen in the same dark look. At the top: the round, the hero's memory strip and your blood.
 Then what he learned and what hurt him most. In the middle: **CHOOSE AN OFFERING**, 3 upgrade cards that
-flip in one by one (pips at the bottom show how close the card brings its family to a synergy at 3 and 5).
+flip in one by one (pips at the bottom show how close the card brings its family to a synergy at 4 and 7).
 Click one, buy offerings in the blood shop if you like, then press **DESCEND** for the next round.
 All numbers are in `scripts/round_extras.gd`, the screen is `scripts/round_screen.gd` and `scripts/altar_card.gd`.
 
 - **Blood** is your money in a run: every demon that dies gives a little (brutes more), plus 10 per round.
-- **The chest** spins like a slot machine and gives 1-5 free cards (the first two chests are fixed: 3, then 2).
+- **The chest** gives ONE free card after every 2nd round (rounds 2, 4, 6...). Lucky Chest makes it a rare more often.
 - **The blood shop** sells 3 cards. Rerolling it costs 5 blood, then 10, 15...
 - **Events** (off for now) can change the next round: Blood Moon, Hell Surge, Eclipse, Holy Day, Golden Rain, War Council.
 - **Evolution** (off for now): with 5 cards of a family, its demons evolve: bigger, golden and much stronger.
@@ -179,7 +179,7 @@ scripts/
   round_extras.gd          Blood, chests, the blood shop, events and companion rounds (all numbers)
   companion.gd             The hero's companion in champion rounds (priest or archer)
   champion_list.gd         The 12-round goal, champion traits and hero classes
-  synergy_list.gd          Synergies: bonuses for 3 and 5 cards of one family
+  synergy_list.gd          Synergies: bonuses for 4 and 7 cards of one family
   demon_bolt.gd, slash_arc.gd   The spitter's fireball and the hero's sword arc
   planning_screen.gd       "A hero arrives": who he is, what he remembers, ENTER THE ARENA
   unit.gd                  Shared base for boss, hero and troops: health, damage, poison, death
@@ -275,3 +275,94 @@ mostly one family, `--passive` to let the boss stand still (tests the game over 
 `--give=fire_rain,fear_roar` to start with some upgrades. The test never changes your save file.
 
 It prints each round's damage breakdown and what the hero learned, and stops after 6 rounds or at game over.
+
+## Hunt duel (Dec 19)
+
+`scripts/features.gd` -> `duel_test_mode = true` turns the arena fight into a hunt:
+a BIG, slow boss against a SMALL, fast hero (set it to `false` for the old horde fight).
+The 12-round flow, The Altar and the hero memory are the same in both modes. In the duel,
+The Altar only offers cards that work there (no mana, horde, brute, gargoyle, spell cards;
+see `DUEL_OFF_TAGS` / `DUEL_OFF_IDS` in `scripts/upgrade_list.gd`), and "Reap" cards use duel wording.
+The Boss synergy **Aftershock** (5 Boss cards) works in the duel: a wider second ring follows
+your Ground Slam with 50% damage. In the Dark Altar (main menu), perks that only matter for the
+horde (`ProgressionList.DUEL_OFF`) are greyed out under "Horde mode only" in the duel; levels you
+already own are kept and work again when the flag is set back to the horde game.
+
+- Hero moves: bolts (sometimes a 3-bolt volley), LEAP STRIKE from range (red circle shows
+  where he lands), quick slash, heavy strike. Knight/berserker leap more, ranger shoots more,
+  cleric casts Holy Nova (heal, any hit breaks it). He can't roll while leaping or casting.
+- The hero never stands still: he circles you at range, shoots bolts (they fly straight,
+  dodge them), tries to get behind you, ROLLS out of your attacks and DIVES IN when you
+  are in RECOVERY after an attack or looking away. Every roll costs STAMINA (blue bar).
+- **Left click: 3-hit combo** - Cleave, Backhand, overhead Smash (knocks him down). +1 mark per hit.
+  Clicks during recovery are buffered so the combo flows.
+- **Q / E / R: 3 free slots.** Start: Fire Beam, Lava, Bone Spikes. Buy more with blood at
+  The Altar (WAR ARSENAL button) and swap them between rounds: Fire Thrust (cone, 2 marks),
+  Horn Charge (damage dash), Earthquake (ring, safe middle), Wing Beat (throws him into
+  walls/lava). See `scripts/boss_attacks.gd`.
+- **Bone Spikes** - a line of spikes toward the mouse, pins him for a moment.
+- **Right click: Ground Slam** - circle at the mouse, uses up all marks, knocks him down.
+- **Q: Fire Beam** - steer it with the mouse (you turn slowly while it burns), marks him.
+- **E: Lava** - pool at the mouse (max 3). It never kills: it closes escape lanes and
+  drains his stamina. **Space: dash**, **1: Imp Rush** (imps interrupt his wind-ups).
+- The boss turns slowly, can't turn during a wind-up and can't move during recovery.
+- **EXECUTION**: 6+ marks AND he is exhausted or knocked down, then Slam.
+- **He adapts** (3-slot strip under his health): start the same attack 3 times in a row
+  and he rolls away from it the instant you start it. Never immune. See `scripts/hero_adapt.gd`.
+- Feel (Dec 19): the boss turns fast while walking (slow only while attacking), leans into
+  his steps, and **Space dash cancels** an attack or recovery. No screen shake on steps.
+- **RAGE** fills when you hit him and drains when you are passive. Full = ENRAGED (8 s):
+  bigger boss, larger attacks, shorter wind-ups.
+- **Hero phase 2** at half health: SECOND WIND - a front shield (3 charges, regrows) and
+  SWORD RAIN around you. Slam, Smash, Earthquake and Spikes go through the shield.
+- **Sound**: generated in code (`scripts/sfx.gd`), no sound files.
+- Debug: **F5** reset fight, **F6** force an adaptation, **F7** set up an Execution.
+- Lava never makes him adapt (it never hits him directly).
+
+### Slower power curve (Dec 20)
+
+Kasper: "the build grows far too fast". Blood per round 10 -> 6, blood per scar 8 -> 4
+(`round_extras.gd`); shop 35 / 60 / 85 / 110 blood (was 25 / 45 / 70 / 90); the chest only
+after every 2nd round; synergies at 4 and 7 cards (was 3 and 5, `SynergyList.TIERS`);
+smaller card values: Thick Hide / Heavy Fists 10 %, Imp Claws 15 %, Leathery Imps 20 %,
+Unholy Vigor / Bloodlust 10 %, Demon Lord 15 %, Pact: Tyrant 30 % / 30 %. Hero scaling unchanged.
+
+### Movement and animation feel (Dec 20)
+
+All values are `@export`s, so you can tune them in the Inspector (group **Feel**):
+- **Unit** (boss, hero, demons): `accel`, `friction` (m/s per second: smooth start and stop
+  instead of snapping), `knockback_decel` (how far a push goes; the push now eases out).
+  Boss 14 / 24, hero 55 / 45 (scenes), demons 40 / 30. A demon CHARGE skips the easing.
+- **Boss**: `turn_rate` 16, `recovery_turn_rate` 3, `beam_turn_rate` 1.4 (radians per second,
+  no turning in a wind-up), `input_buffer_time` 0.2 s: Space, right click and Q / E / R pressed
+  a little too early still fire. The dash eases out and he glides out of it.
+- **SpriteModel** (the picture only, never the collision): `turn_speed` 14 and
+  `facing_hysteresis_deg` 9 (the 8-way picture turns smoothly and never flickers),
+  `squash_amount` 0.06, `stride_bob` 0.06 m and `stride_length` 0.9 m (bob synced to the real
+  ground speed), `anticipation` 0.18 m and `follow_through` 0.3 m (attack wind-up / lunge),
+  `knock_lean` 0.12 rad.
+- **Camera**: `look_ahead` 0.18, `look_ahead_max` 3.5 m, `velocity_lead` 0.25 s,
+  `look_ahead_speed` 2.5: in the boss fight it leads a little towards your aim and walk.
+- **Hit-stop** only on heavy impacts: Smash (3rd combo hit), Ground Slam, Horn Charge,
+  Earthquake, the hero's heavy strike / leap landing, and Executions.
+
+### Screen and feel (polish, Dec 19)
+
+- **HUD**: one compact ability strip bottom-left (key, name, cooldown sweep, blood). **H** shows
+  or hides the full controls text (it shows by itself for the first 10 s of round 1). Order
+  buttons sit bottom-right. Soul teal is only used for souls, gold for Executions and rarity.
+- **Arena**: low-contrast floor with a dark vignette, flickering brazier/gate light, layered
+  contact shadows and a thin ring under the hero and the boss.
+- **Telegraphs**: layered, see-through rings and arcs with a moving edge (no flat solid discs);
+  the lava pool is layered too. Floating texts (REAP, EXECUTION, rolled...) stack upward and
+  sideways instead of on top of each other, and fade faster.
+- **A Hero Arrives**: name, what he remembers and ONE counterplay tip; "How to fight" is folded
+  away (highlighted in round 1).
+- **Sound**: every sound is normalised to the same peak, never louder than +1.5 dB, the same
+  sound can't stack within 45 ms, an EXECUTION cuts the hit sounds of the same impact and ducks
+  the rest, and a limiter sits on the Master bus.
+- **Missing renders**: a figure without 8-way renders in `sprites/figures/<kind>/` shows the
+  placeholder drawing and prints a warning in the Godot output. Hellhound, spitter, bloater,
+  shade and the companions (priest, archer) have no 3D model yet: they BORROW the renders of
+  imp, minion, brute, gargoyle and hero (tinted and scaled, `stands_in_for` on their Model) and
+  print a warning once. Put renders in `sprites/figures/<name>/` and they are used automatically.

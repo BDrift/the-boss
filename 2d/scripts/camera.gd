@@ -13,9 +13,18 @@ extends Camera2D
 @export var horde_zoom: float = 1.18
 ## Normal zoom (1 = one pixel per pixel).
 @export var base_zoom: float = 1.25
+## Boss fight: the camera looks a little ahead, towards where you aim and walk.
+## look_ahead = share of the aim vector, capped at look_ahead_max meters.
+@export var look_ahead: float = 0.18
+@export var look_ahead_max: float = 3.5
+## Seconds of walking the camera leads by.
+@export var velocity_lead: float = 0.25
+## How fast the look-ahead itself moves (lower = calmer, never twitchy with the mouse).
+@export var look_ahead_speed: float = 2.5
 
 var _game: Node
 var _zoom_out: float = 1.0
+var _look: Vector2 = Vector2.ZERO
 ## Extra zoom for a quick "punch" (Effects.zoom_punch), 0 = none.
 var punch: float = 0.0
 
@@ -36,12 +45,14 @@ func _process(delta: float) -> void:
 	# The fight: zoomed out a little, so you see the horde around you and the hero.
 	var goal_zoom := fight_zoom if _game.phase == _game.Phase.BOSS else 1.0
 	var weight := 1.0 - exp(-follow_speed * delta)
-	global_position = global_position.lerp(goal, weight)
+	_look = _look.lerp(_look_target(), 1.0 - exp(-look_ahead_speed * delta))
+	global_position = global_position.lerp(goal + _look, weight)
 	_zoom_out = lerpf(_zoom_out, goal_zoom, weight)
 	zoom = Vector2.ONE * base_zoom / _zoom_out * (1.0 + punch)
 
 
 func snap() -> void:
+	_look = Vector2.ZERO
 	global_position = _goal_point()
 	reset_smoothing()
 
@@ -63,6 +74,16 @@ func _goal_point() -> Vector2:
 		if _game.phase == _game.Phase.HORDES and boss.on_sideline:
 			goal = goal.lerp(boss.global_position, 0.3)
 	return goal
+
+
+## Where the camera leads to in the boss fight: towards the aim point and the walk direction.
+func _look_target() -> Vector2:
+	var boss: Boss = _game.boss
+	if _game.phase != _game.Phase.BOSS or boss == null or not boss.in_arena or boss.is_dead:
+		return Vector2.ZERO
+	var aim := (boss.aim_point - boss.global_position) * look_ahead
+	var lead := boss.velocity * velocity_lead
+	return (aim + lead).limit_length(look_ahead_max * Arena.PX)
 
 
 func _horde_center(around: Vector2, radius: float) -> Vector2:
