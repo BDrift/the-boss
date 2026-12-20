@@ -220,12 +220,20 @@ func _unlock_card(unlock: Dictionary) -> Control:
 	body.add_child(_title(unlock["title"]))
 	body.add_child(_centered_divider(accent))
 	body.add_child(_text(unlock["text"]))
+	if _horde_only_now(unlock):
+		body.add_child(_centered(UiStyle.label("HORDE MODE ONLY - no effect in the duel", 13, Color(1.0, 0.6, 0.35))))
 	if owned:
 		body.add_child(_status("Owned", Color(0.5, 0.95, 0.55)))
 	else:
 		var cost: int = unlock["cost"]
 		body.add_child(_buy_button(cost, "Unlock", func(): return Progress.buy_unlock(unlock), card))
 	return card
+
+
+## True when the duel test is ON and this unlock/perk only works in the horde
+## game ("horde_only" in progression_list.gd). It can still be bought.
+func _horde_only_now(item: Dictionary) -> bool:
+	return DuelSettings.enabled() and item.get("horde_only", false)
 
 
 ## Perk: name, what it does, level diamonds, price.
@@ -247,6 +255,8 @@ func _perk_card(perk: Dictionary) -> Control:
 	pips.custom_minimum_size = Vector2(0, 14)
 	body.add_child(pips)
 	body.add_child(_text(String(perk["text"]).replace("{v}", str(perk["value"])), 14))
+	if _horde_only_now(perk):
+		body.add_child(_centered(UiStyle.label("Horde mode only", 13, Color(1.0, 0.6, 0.35))))
 	if level > 0:
 		body.add_child(_centered(UiStyle.label("Now: " + _perk_total(perk, level), 14, Color(0.6, 0.85, 1.0))))
 	var bottom: Control

@@ -12,6 +12,15 @@ what you stop doing. A run is **12 rounds**; beat the Champion of round 12 to wi
 The folder **`2d/`** holds the 2D version of the game as its own, separate Godot project.
 Open it by importing `2d/project.godot` in Godot. See `2d/README.md`. The 3D project here ignores it.
 
+## FPS dungeon shooter (fps/)
+
+The folder **`fps/`** holds a separate first-person dungeon shooter that lives in the same Godot
+project (it uses the same demon models). Open `fps/fps_main.tscn` and press **F6** to play it.
+Its weapons and hands are third-party models in `assets/thirdparty/` (the original downloads are in
+`assets/thirdparty_src/`, which Godot ignores). Self-test:
+`Godot_v4.8-stable_win64_console.exe --path . res://fps/fps_main.tscn -- --fps-autotest`.
+The Boss game itself does not use any of it.
+
 ## How to run
 
 1. Open Godot 4.8, click **Import**, and pick the `project.godot` file in this folder.
@@ -156,6 +165,22 @@ fights, he never becomes immune), and every stance has a punish window ("OPEN!")
 | Fast Slash | GUARD STANCE: blocks slashes from the front, ripostes | Heavy Break cracks his guard (long stagger) |
 | Heavy Break | LIGHT FEET: sidesteps the Break, counter-lunges | Dash/parry the lunge, or hit him while he is OPEN after it |
 | Dash / Parry | PATIENT: waits out your parry, then an UNPARRYABLE overhead | Step out of the red circle, then punish (OPEN!) |
+
+**One memory in the duel.** In the duel the hero ONLY adapts with the stances above (during the
+fight). The horde game's memory (habits from what hurt him most) is switched off in the duel, so he
+does not secretly become a "Boss Hunter" every round. The round screen tells you which stances he
+took and why.
+
+**Duel and the rest of the game:**
+- Round 5 and 10 are still **ELITE rounds** (he brings a priest or an archer) and round 12 is the
+  **Champion**; both are announced in big letters, also in the duel.
+- Upgrade cards that do nothing in the duel (minion, gargoyle, rage, landing, horde speed...) are
+  not offered while the duel is on (`Upgrades.works_in_duel()` in `scripts/upgrades.gd`).
+- In the Throne Room, things that only work in the horde game (War Drums, Hell Portal, Imp Breeder,
+  Brute Pact, Horde Master) say **HORDE MODE ONLY** while the duel is on ("horde_only" in
+  `scripts/progression_list.gd`). They can still be bought for the horde game.
+- The text above the hero's head is drawn as screen text (`scripts/fx/screen_label.gd`), so the
+  arena fog never hides it.
 
 ## How to play
 
@@ -312,7 +337,11 @@ learned or forgot, and "YOUR CHANCE". The rules are at the top of `scripts/hero_
 | Gargoyles | Eyes Up | Shoots gargoyles with a bow | While LOOKING UP, ground demons hit harder |
 | The boss itself | Boss Hunter | Hunts you from further away | While hunting he ignores your demons |
 
-You can see his gear on his model and under his health bar.
+You can see his gear on his model and under his health bar. The Trellis hero has no gear of its
+own, so simple glowing props are made by code (sword, amulet, hammer, bow, shield; `hero.gd`
+`_ensure_gear_props()`). A model of your own with nodes named HolySword, Amulet, Hammer, Bow and
+Shield uses its own gear instead. Gargoyle hits on the hero are toned down to 60 %
+(`gargoyle_damage` on the Hero node), because they did more damage than all other demons.
 
 ### Performance
 

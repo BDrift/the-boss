@@ -27,6 +27,8 @@ const GOLD_FOR_WIN := 60
 
 ## Each perk is one line { ... }:
 ##   "id"     A unique name (no spaces).
+##   "horde_only"  true = it only works in the horde game; the Throne Room
+##            marks it while the duel test is ON (data/duel_settings.tres).
 ##   "title"  Name shown in the Throne Room.
 ##   "text"   Description. {v} is replaced by "value".
 ##   "stat"   Which bonus it adds to. Same names as in upgrade_list.gd, plus:
@@ -39,13 +41,13 @@ const ALL := [
 	{"id": "demon_hide", "title": "Demon Hide", "text": "Boss max health +{v}%.", "stat": "boss_health", "value": 8, "costs": [15, 30, 50, 80]},
 	{"id": "brutal_strength", "title": "Brutal Strength", "text": "Ground slam damage +{v}%.", "stat": "slam_damage", "value": 8, "costs": [15, 30, 50, 80]},
 	{"id": "dark_legion", "title": "Dark Legion", "text": "ALL troops get +{v}% health.", "stat": "troop_health", "value": 8, "costs": [20, 40, 70]},
-	{"id": "imp_breeder", "title": "Imp Breeder", "text": "Each imp pack brings +{v} imps.", "stat": "imp_count", "value": 2, "costs": [40]},
-	{"id": "brute_pact", "title": "Brute Pact", "text": "Brutes cost {v}% less mana.", "stat": "brute_cost", "value": 10, "costs": [25, 50]},
+	{"id": "imp_breeder", "horde_only": true, "title": "Imp Breeder", "text": "Each imp pack brings +{v} imps.", "stat": "imp_count", "value": 2, "costs": [40]},
+	{"id": "brute_pact", "horde_only": true, "title": "Brute Pact", "text": "Brutes cost {v}% less mana.", "stat": "brute_cost", "value": 10, "costs": [25, 50]},
 	{"id": "fire_born", "title": "Fire-Born", "text": "Start every run with the Fire Rain spell.", "stat": "spell_fire_rain", "value": 1, "costs": [60]},
 	{"id": "dread_lord", "title": "Dread Lord", "text": "Start every run with the Fear Roar spell.", "stat": "spell_fear_roar", "value": 1, "costs": [60]},
 	{"id": "fate_weaver", "title": "Fate Weaver", "text": "+{v} free reroll of the upgrade cards per run.", "stat": "rerolls", "value": 1, "costs": [20, 45, 80]},
 	{"id": "wide_choice", "title": "Wide Choice", "text": "Choose between +{v} more upgrade card.", "stat": "upgrade_choices", "value": 1, "costs": [75]},
-	{"id": "extra_wave", "title": "Horde Master", "text": "The horde pours in {v}% faster.", "stat": "spawn_rate", "value": 8, "costs": [40, 90]},
+	{"id": "extra_wave", "horde_only": true, "title": "Horde Master", "text": "The horde pours in {v}% faster.", "stat": "spawn_rate", "value": 8, "costs": [40, 90]},
 ]
 
 ## Unlocks: bought once, they add a new option to every later run.
@@ -57,9 +59,9 @@ const ALL := [
 ##   war_drums        boss.gd (R: every demon charges at once)
 const UNLOCKS := [
 	{"id": "forbidden_tomes", "title": "Forbidden Tomes", "text": "RULE-BREAKER cards can appear. They change how a demon works once you own the right card tags.", "cost": 30, "color": Color(1.0, 0.3, 0.55)},
-	{"id": "war_drums", "title": "War Drums", "text": "New order (R): EVERY demon on the field charges the hero at once. Long cooldown.", "cost": 35, "color": Color(1.0, 0.55, 0.2)},
+	{"id": "war_drums", "horde_only": true, "title": "War Drums", "text": "New order (R): EVERY demon on the field charges the hero at once. Long cooldown.", "cost": 35, "color": Color(1.0, 0.55, 0.2)},
 	{"id": "blood_evolution", "title": "Blood Evolution", "text": "EVOLUTION cards can appear. Max out a demon's line of cards and it evolves.", "cost": 50, "color": Color(0.4, 1.0, 0.5)},
-	{"id": "hell_portal", "title": "Hell Portal", "text": "A fifth spawn gate opens in the MIDDLE of the arena (Tab to choose it).", "cost": 55, "color": Color(1.0, 0.25, 0.1)},
+	{"id": "hell_portal", "horde_only": true, "title": "Hell Portal", "text": "A fifth spawn gate opens in the MIDDLE of the arena (Tab to choose it).", "cost": 55, "color": Color(1.0, 0.25, 0.1)},
 	{"id": "crown_of_ashes", "title": "Crown of Ashes", "text": "LEGENDARY cards can appear from round 5.", "cost": 80, "color": Color(1.0, 0.8, 0.25)},
 ]
 

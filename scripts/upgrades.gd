@@ -96,6 +96,8 @@ static func _is_special(card: Dictionary) -> bool:
 static func is_available(upgrade: Dictionary, boss: Boss) -> bool:
 	if boss.upgrade_level(upgrade["id"]) >= upgrade["max"]:
 		return false
+	if DuelSettings.enabled() and not works_in_duel(upgrade):
+		return false
 	if upgrade.has("requires") and boss.upgrade_level(upgrade["requires"]) == 0:
 		return false
 	# Some kinds of cards must be unlocked in the Throne Room first
@@ -207,3 +209,22 @@ static func find(upgrade_id: String) -> Dictionary:
 		if upgrade["id"] == upgrade_id:
 			return upgrade
 	return {}
+
+
+## Stats that do nothing in the duel (data/duel_settings.tres): only imps and
+## one brute come, there is no rage, no landing, no summoning, and the duel
+## moves have their own cooldowns. Cards with ONLY such stats are not offered.
+const DUEL_DEAD_STATS := ["minion_", "gargoyle_", "rage_gain", "landing_damage", "spawn_rate",
+	"troop_cost", "brute_cost", "_weight", "imp_count", "slam_radius", "slam_cooldown", "claw_speed", "slam_lifesteal"]
+
+
+static func works_in_duel(upgrade: Dictionary) -> bool:
+	for stat in String(upgrade.get("stat", "")).split(","):
+		var dead := false
+		for marker in DUEL_DEAD_STATS:
+			if stat.begins_with(marker) or stat.ends_with(marker):
+				dead = true
+				break
+		if not dead:
+			return true
+	return false

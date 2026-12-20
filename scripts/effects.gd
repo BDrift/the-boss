@@ -420,8 +420,10 @@ static func screen_flash(tree: SceneTree, color: Color, duration: float = 0.35) 
 ## SOUND HOOKS. The game calls play_sound("name") at every important moment.
 ## Nothing plays until you add a sound file with that name to assets/sounds/,
 ## e.g. assets/sounds/troop_die.wav (or .ogg / .mp3). Names used in the game:
-##   hit, hero_hurt, troop_die, brute_die, troop_spawn, slam, boss_land,
-##   rage_full, hero_slain, ui_hover, ui_click, upgrade_pick, buy, sell, card_deal, no_mana
+##   hit, swing, roar, slam, hero_hurt, hero_slain, troop_die, brute_die,
+##   troop_spawn, boss_land, rage_full, ui_hover, ui_click, upgrade_pick, buy,
+##   card_deal, no_mana
+## (The duel's moves and bought attacks use hit / swing / roar / slam too.)
 const SOUND_FOLDER := "res://assets/sounds/"
 static var _sound_cache: Dictionary = {}
 
@@ -895,19 +897,16 @@ static func spawn_flame_stream(parent: Node, pos: Vector3, yaw: float, reach: fl
 	curve.add_point(Vector2(0.5, 1.2))
 	curve.add_point(Vector2(1, 2.0))
 	particles.scale_amount_curve = curve
+	# Deep orange, low alpha: many puffs ADD up, so bright yellow here turned
+	# the whole cloud white. The hot yellow is only in the small core below.
 	var gradient := Gradient.new()
-	gradient.set_color(0, Color(1.0, 0.8, 0.4, 0.45))
-	gradient.set_color(1, Color(0.2, 0.04, 0.02, 0.0))
-	gradient.add_point(0.25, Color(1.0, 0.45, 0.1, 0.5))
-	gradient.add_point(0.6, Color(0.75, 0.15, 0.04, 0.35))
+	gradient.set_color(0, Color(1.0, 0.5, 0.12, 0.26))
+	gradient.set_color(1, Color(0.18, 0.03, 0.01, 0.0))
+	gradient.add_point(0.25, Color(1.0, 0.3, 0.05, 0.3))
+	gradient.add_point(0.6, Color(0.6, 0.09, 0.02, 0.2))
 	particles.color_ramp = gradient
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	mat.vertex_color_use_as_albedo = true
-	mat.albedo_texture = soft_circle_texture()
+	particles.amount = 55
+	var mat := _flame_material(BaseMaterial3D.BLEND_MODE_ADD)
 	var quad := QuadMesh.new()
 	quad.size = Vector2(1.1, 1.1)
 	quad.material = mat
@@ -916,6 +915,37 @@ static func spawn_flame_stream(parent: Node, pos: Vector3, yaw: float, reach: fl
 	particles.global_position = pos
 	particles.rotation.y = yaw
 	particles.emitting = true
+	# A small hot core (yellow-white) near the mouth...
+	var core := particles.duplicate() as CPUParticles3D
+	core.amount = 24
+	core.lifetime = 0.25
+	core.scale_amount_min = 0.35
+	core.scale_amount_max = 0.6
+	var core_ramp := Gradient.new()
+	core_ramp.set_color(0, Color(1.0, 0.72, 0.3, 0.38))
+	core_ramp.set_color(1, Color(1.0, 0.35, 0.05, 0.0))
+	core.color_ramp = core_ramp
+	core.transform = Transform3D.IDENTITY
+	particles.add_child(core)
+	core.emitting = true
+	# ...and dark smoke at the far end (normal blend, so it darkens the fire's edge).
+	var smoke := particles.duplicate() as CPUParticles3D
+	smoke.amount = 22
+	smoke.lifetime = 0.8
+	smoke.scale_amount_min = 1.0
+	smoke.scale_amount_max = 1.6
+	var smoke_ramp := Gradient.new()
+	smoke_ramp.set_color(0, Color(0.1, 0.05, 0.04, 0.0))
+	smoke_ramp.set_color(1, Color(0.05, 0.03, 0.03, 0.0))
+	smoke_ramp.add_point(0.55, Color(0.12, 0.06, 0.05, 0.35))
+	smoke.color_ramp = smoke_ramp
+	var smoke_quad := QuadMesh.new()
+	smoke_quad.size = Vector2(1.2, 1.2)
+	smoke_quad.material = _flame_material(BaseMaterial3D.BLEND_MODE_MIX)
+	smoke.mesh = smoke_quad
+	smoke.transform = Transform3D.IDENTITY
+	particles.add_child(smoke)
+	smoke.emitting = true
 	var light := OmniLight3D.new()
 	light.light_color = Color(1.0, 0.5, 0.15)
 	light.light_energy = 4.0
@@ -924,10 +954,27 @@ static func spawn_flame_stream(parent: Node, pos: Vector3, yaw: float, reach: fl
 	light.position = Vector3(0, 0.5, reach * 0.4)
 	var tween := particles.create_tween()
 	tween.tween_interval(duration)
-	tween.tween_callback(func(): particles.emitting = false)
+	tween.tween_callback(func():
+		particles.emitting = false
+		core.emitting = false
+		smoke.emitting = false)
 	tween.tween_property(light, "light_energy", 0.0, 0.4)
-	tween.tween_interval(0.4)
+	tween.tween_interval(0.6)
 	tween.tween_callback(particles.queue_free)
+
+
+## Soft round particle material for fire (ADD) and smoke (MIX). It ignores the
+## arena fog, which otherwise washes the fire out to a pale haze.
+static func _flame_material(blend: BaseMaterial3D.BlendMode) -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.blend_mode = blend
+	mat.vertex_color_use_as_albedo = true
+	mat.albedo_texture = soft_circle_texture()
+	mat.disable_fog = true
+	return mat
 
 
 ## A gust of wind in a cone (the boss's Wing Gust): white streaks blowing out.

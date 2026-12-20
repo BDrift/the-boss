@@ -62,6 +62,9 @@ extends Unit
 ## Imps and minions only scratch him: their hits and poison do this much
 ## (0.2 = 20 %), unless he is DOWN (then imps PUNISH him).
 @export var small_demon_damage: float = 0.2
+## Gargoyle hits (dives) on him do this much. In the tests gargoyles did more
+## damage than every other demon together, so they are toned down a little.
+@export var gargoyle_damage: float = 0.6
 
 @export_group("Cleave (his sword hits everything in front of him)")
 ## Half the angle of the swing, in degrees (75 = a 150 degree arc in front of him).
@@ -284,6 +287,8 @@ func _ready() -> void:
 	_state_label.outline_modulate = Color(0, 0, 0, 0.9)
 	_state_label.position.y = 3.0
 	add_child(_state_label)
+	# Drawn as screen text, so the arena fog never hides it (fx/screen_label.gd).
+	ScreenLabel.mirror(_state_label)
 	_update_state_label()
 	# Soft dark spot under his feet, so he stands ON the floor.
 	ContactShadow.attach(self)
@@ -708,6 +713,8 @@ func _modify_incoming_damage(amount: float, source: String, is_poison: bool) -> 
 	var small := source == "imp" or source == "minion"
 	if small and state != "down":
 		mult *= small_demon_damage
+	if source == "gargoyle":
+		mult *= gargoyle_damage
 	if state == "down" and source == "imp" and not is_poison:
 		mult *= punish_damage
 		combo_text("PUNISH!", Color(1.0, 0.45, 0.2))
@@ -1724,14 +1731,92 @@ func _get_boss() -> Boss:
 func _update_gear_visuals() -> void:
 	if model == null:
 		return
+	_ensure_gear_props()
 	for counter in GEAR_NODES:
-		var gear := model.find_child(GEAR_NODES[counter]) as Node3D
+		var gear := model.find_child(GEAR_NODES[counter], true, false) as Node3D
 		if gear:
 			gear.visible = has_counter(counter)
 	# The plain starting sword is hidden once he has the whirlwind sword.
-	var basic := model.find_child("BasicSword") as Node3D
+	var basic := model.find_child("BasicSword", true, false) as Node3D
 	if basic:
 		basic.visible = not has_counter("whirlwind")
+
+
+## The Trellis hero has no gear nodes inside the model, so simple glowing
+## props are made from code (named like GEAR_NODES) the first time. A model
+## of your own that HAS nodes with these names keeps using its own.
+func _ensure_gear_props() -> void:
+	var gold := Color(1.0, 0.85, 0.35)
+	for counter in GEAR_NODES:
+		var node_name: String = GEAR_NODES[counter]
+		if model.find_child(node_name, true, false) != null:
+			continue
+		var gear := Node3D.new()
+		gear.name = node_name
+		gear.visible = false
+		model.add_child(gear)
+		match node_name:
+			"HolySword":
+				_gear_part(gear, _box(0.07, 1.05, 0.03), Effects.glow_material(Color(1.0, 0.95, 0.7, 0.95)), Vector3(0, 0.25, 0))
+				_gear_part(gear, _box(0.32, 0.06, 0.06), Effects.glow_material(Color(gold, 0.95)), Vector3(0, -0.28, 0))
+				gear.position = Vector3(0.48, 1.0, 0.12)
+				gear.rotation = Vector3(0.35, 0.0, -0.25)
+			"Amulet":
+				var gem := SphereMesh.new()
+				gem.radius = 0.09
+				gem.height = 0.18
+				_gear_part(gear, gem, Effects.glow_material(Color(0.45, 0.8, 1.0, 0.95)), Vector3.ZERO)
+				gear.position = Vector3(0, 1.42, 0.26)
+			"Hammer":
+				var handle := CylinderMesh.new()
+				handle.top_radius = 0.035
+				handle.bottom_radius = 0.035
+				handle.height = 0.9
+				_gear_part(gear, handle, _plain_material(Color(0.35, 0.22, 0.12)), Vector3.ZERO)
+				_gear_part(gear, _box(0.36, 0.2, 0.2), _plain_material(Color(0.55, 0.55, 0.6)), Vector3(0, 0.45, 0))
+				gear.position = Vector3(-0.15, 1.25, -0.3)
+				gear.rotation = Vector3(0.0, 0.0, 0.6)
+			"Bow":
+				if model.find_child("BowProp", true, false) != null:
+					continue
+				_gear_part(gear, Effects._arc_mesh(0.6, 0.04, 150.0), _plain_material(Color(0.45, 0.28, 0.12)), Vector3.ZERO)
+				gear.position = Vector3(0.1, 1.3, -0.32)
+				gear.rotation = Vector3(0.0, 0.0, PI / 2.0)
+			"Shield":
+				var disc := CylinderMesh.new()
+				disc.top_radius = 0.36
+				disc.bottom_radius = 0.36
+				disc.height = 0.06
+				_gear_part(gear, disc, _plain_material(Color(0.5, 0.42, 0.3)), Vector3.ZERO)
+				var rim := TorusMesh.new()
+				rim.inner_radius = 0.33
+				rim.outer_radius = 0.39
+				_gear_part(gear, rim, Effects.glow_material(Color(gold, 0.9)), Vector3.ZERO)
+				gear.position = Vector3(-0.5, 1.05, 0.18)
+				gear.rotation = Vector3(0.0, 0.0, PI / 2.0)
+
+
+func _gear_part(parent: Node3D, mesh: Mesh, material: Material, offset: Vector3) -> void:
+	var part := MeshInstance3D.new()
+	part.mesh = mesh
+	part.material_override = material
+	part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	part.position = offset
+	parent.add_child(part)
+
+
+func _box(x: float, y: float, z: float) -> BoxMesh:
+	var box := BoxMesh.new()
+	box.size = Vector3(x, y, z)
+	return box
+
+
+func _plain_material(color: Color) -> StandardMaterial3D:
+	var material := StandardMaterial3D.new()
+	material.albedo_color = color
+	material.roughness = 0.7
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	return material
 
 
 func _on_death() -> void:
