@@ -212,7 +212,9 @@ func _physics_process(delta: float) -> void:
 		_windup_left -= delta
 		desired = Vector2.ZERO
 	desired *= _order_speed()
-	velocity = desired * Arena.PX + _separation_push() * 2.0 + consume_knockback(delta)
+	# Smooth start/stop, except bursts (a charge) that must hit full speed at once.
+	var walk := desired * Arena.PX if _charging > 0.0 else smooth_move(desired * Arena.PX, delta)
+	velocity = walk + _separation_push() * 2.0 + consume_knockback(delta)
 	move_and_slide()
 	global_position = Arena.clamp_position(global_position, body_radius)
 

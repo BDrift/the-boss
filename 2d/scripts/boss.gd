@@ -270,9 +270,9 @@ func _physics_process(delta: float) -> void:
 		speed *= 0.3
 	if Features.duel_test_mode:
 		speed *= _duel_speed_mult()
-		velocity = velocity.move_toward(input * speed * Arena.PX, ACCEL * Arena.PX * get_physics_process_delta_time()) if _stun_left <= 0.0 else Vector2.ZERO
-	else:
-		velocity = input * speed * Arena.PX
+		_update_input_buffer(delta)
+	# Smooth start and stop (accel / friction), in both modes.
+	velocity = smooth_move(input * speed * Arena.PX, delta)
 	move_and_slide()
 	global_position = Arena.clamp_position(global_position, body_radius)
 
@@ -282,18 +282,19 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if Features.duel_test_mode:
 		# Hunt duel: left click combo, right click Ground Slam, Q / E / R War Arsenal slots, Space dash.
+		# Left click buffers itself (combo). The rest goes through the input buffer.
 		if event.is_action_pressed("attack"):
 			try_slam()
 		elif event.is_action_pressed("boss_dash"):
-			try_dash()
+			_press("dash")
 		elif event.is_action_pressed("boss_breath"):
-			try_ground_slam()
+			_press("slam")
 		elif event.is_action_pressed("spell_1"):
-			use_slot(0)
+			_press("slot0")
 		elif event.is_action_pressed("spell_2"):
-			use_slot(1)
+			_press("slot1")
 		elif event.is_action_pressed("boss_spikes"):
-			use_slot(2)
+			_press("slot2")
 		return
 	if event.is_action_pressed("attack"):
 		try_slam()
@@ -407,7 +408,7 @@ func try_slam() -> void:
 	var damage := get_slam_damage()
 	var hits := _reap(center, radius, damage)
 	if hits > 0:
-		Effects.hit_stop(get_tree(), 0.05)
+		# Hit-stop is kept for heavy impacts and Executions (_execution_juice), not every Reap.
 		if bonus("slam_lifesteal") > 0.0:
 			heal(damage * hits * bonus("slam_lifesteal") / 100.0)
 	# Aftershock synergy: a second, bigger ring hits a moment later.
@@ -610,6 +611,50 @@ static func _add_input_actions() -> void:
 		InputMap.action_add_event("boss_breath", mouse)
 
 
+# ---------------------------------------------------------------- Input buffer (duel)
+
+var _buffered_action: String = ""
+var _buffer_left: float = 0.0
+
+
+## Tries an action now; if it can't happen yet, remembers it for input_buffer_time.
+func _press(action: String) -> void:
+	if _do_action(action):
+		_buffered_action = ""
+	else:
+		_buffered_action = action
+		_buffer_left = input_buffer_time
+
+
+func _update_input_buffer(delta: float) -> void:
+	if _buffered_action == "":
+		return
+	_buffer_left -= delta
+	if _buffer_left <= 0.0:
+		_buffered_action = ""
+	elif _stun_left <= 0.0 and _do_action(_buffered_action):
+		_buffered_action = ""
+
+
+## Runs one action. True if it really started (its cooldown began).
+func _do_action(action: String) -> bool:
+	var key := ""
+	match action:
+		"dash": key = "dash"
+		"slam": key = "heavy"
+		"slot0", "slot1", "slot2":
+			var i := int(action.right(1))
+			if i >= attack_slots.size():
+				return true  # Empty slot: nothing to wait for.
+			key = String(attack_slots[i])
+	var before: float = spell_cooldowns.get(key, 0.0)
+	match action:
+		"dash": try_dash()
+		"slam": try_ground_slam()
+		_: use_slot(int(action.right(1)))
+	return float(spell_cooldowns.get(key, 0.0)) > before
+
+
 ## DEMON DASH: a fast rush towards the mouse. Hits the hero on the way.
 func try_dash() -> void:
 	if spell_cooldowns["dash"] > 0.0 or not in_arena or is_dead or _stun_left > 0.0:
@@ -631,7 +676,9 @@ func try_dash() -> void:
 	var steps := 8
 	_dashing = true
 	for i in steps:
-		global_position = start.lerp(goal, float(i + 1) / steps)
+		# Ease-out: fast off the mark, then it settles (no linear snap at the end).
+		var t := float(i + 1) / steps
+		global_position = start.lerp(goal, 1.0 - pow(1.0 - t, 2.2))
 		Effects.spawn_ring(_units_parent, global_position, 1.0, Color(1, 0.25, 0.05, 0.35), 0.25)
 		if Features.duel_test_mode and i % 2 == 0:
 			Effects.spawn_decal(_units_parent, global_position, 0.6, Color(0.9, 0.3, 0.05, 0.45), 1.5)
@@ -648,13 +695,15 @@ func try_dash() -> void:
 					else:
 						unit.take_damage(dash_damage * mult("slam_damage"), "boss")
 					unit.apply_knockback(dir * 14.0)
-					Effects.hit_stop(get_tree(), 0.06)
 					Effects.spawn_sparks(_units_parent, unit.global_position, Color(1, 0.4, 0.1), 24, 7.0, 0.14)
 		await get_tree().physics_frame
 		if is_dead:
 			_dashing = false
 			return
 	_dashing = false
+	# Carry some momentum out of the dash, so he glides to a stop (friction) instead of halting.
+	_move_vel = dir * get_move_speed() * Arena.PX * 0.8
+	_move_frame = Engine.get_physics_frames()
 	Effects.shake_camera(get_viewport(), 0.15, 0.15)
 
 
@@ -802,12 +851,17 @@ func is_dashing() -> bool:
 #               escape lanes and drains his stamina when he stands in it.
 ## Radians per second the boss can turn: fast while walking, slow only while attacking.
 ## No turning in wind-ups. (Dec 19: "he moves far too clumsy and stiff".)
-const TURN_RATE := 16.0
-const RECOVERY_TURN_RATE := 3.0
-const BEAM_TURN_RATE := 1.4
-## Walking: a bit faster than the old boss, with quick (not floaty) acceleration.
+@export_group("Feel")
+@export var turn_rate: float = 16.0
+## Turning while in recovery after an attack (slow), and while the Fire Beam burns.
+@export var recovery_turn_rate: float = 3.0
+@export var beam_turn_rate: float = 1.4
+## A key pressed a little too early (dash, Slam, Q / E / R) still fires when it becomes possible.
+@export var input_buffer_time: float = 0.2
+@export_group("")
+## Walking: a bit faster than the old boss. Acceleration / friction: "accel" and
+## "friction" on the Boss node (Unit, Feel group).
 const DUEL_MOVE_MULT := 1.2
-const ACCEL := 14.0
 ## RAGE in the duel: fills when you HIT him, drains when you stay passive.
 ## Full = ENRAGED: bigger, faster wind-ups, larger attacks.
 const RAGE_PER_HP_PERCENT := 3.5
@@ -929,11 +983,11 @@ func _duel_update(delta: float) -> void:
 		_combo = 0
 	if _buffered and _can_attack() and _slam_cooldown_left <= 0.0:
 		_cleave()
-	var rate := TURN_RATE
+	var rate := turn_rate
 	if _beam_left > 0.0:
-		rate = BEAM_TURN_RATE
+		rate = beam_turn_rate
 	if _recovery > 0.0:
-		rate = RECOVERY_TURN_RATE
+		rate = recovery_turn_rate
 	if _committed > 0.0:
 		rate = 0.0
 	# Rage drains while you are passive; enraged he grows.
@@ -1082,7 +1136,8 @@ func _cleave() -> void:
 		if dealt > 0.0:
 			hero.add_mark("boss", 1.0)
 			hero.apply_knockback((hero.global_position - global_position).normalized() * (10.0 if step == 2 else 6.0))
-			Effects.hit_stop(get_tree(), 0.07 if step == 2 else 0.04)
+			if step == 2:
+				Effects.hit_stop(get_tree(), 0.07)  # Hit-stop only on heavy impacts (Smash).
 			Sfx.play(self, "heavy" if step == 2 else "hit")
 			Effects.shake_camera(get_viewport(), 0.12, 0.12)
 			if step == 2 or exhausted:
@@ -1314,7 +1369,6 @@ func try_spikes() -> void:
 			if dealt > 0.0:
 				hero.add_mark("boss", 1.0)
 				hero.knock_down(SPIKE_PIN)
-				Effects.hit_stop(get_tree(), 0.05)
 				Effects.spawn_text(_units_parent, hero.global_position + Vector2(0, -3.0 * Arena.PX), "PINNED", Color(0.9, 0.85, 0.7), 50, true)
 		await get_tree().create_timer(SPIKE_STEP, false).timeout
 		if is_dead or not in_arena:

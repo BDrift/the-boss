@@ -19,6 +19,16 @@ signal died(unit: Unit)
 @export var is_flying: bool = false
 @export var is_large: bool = false
 
+@export_group("Feel")
+## How fast the unit speeds up towards the speed it wants, in m/s per second (higher = snappier).
+@export var accel: float = 40.0
+## How fast it slows down when it wants to stop, in m/s per second.
+@export var friction: float = 30.0
+## Knockback slows down by this many m/s per second ON AVERAGE (sets how far a push goes:
+## distance = speed² / (2 × this)). The curve is eased: fast at first, then a soft stop.
+@export var knockback_decel: float = 40.0
+@export_group("")
+
 var health: float = 0.0
 var is_dead: bool = false
 ## Which way the unit looks (a direction of length 1).
@@ -29,6 +39,10 @@ var _poison_time_left: float = 0.0
 var _poison_source: String = ""
 var damage_number_color: Color = Color(1, 0.95, 0.8)
 var _knockback: Vector2 = Vector2.ZERO
+var _knockback_rate: float = 0.0
+## The walking part of the velocity (without knockback), smoothed by smooth_move().
+var _move_vel: Vector2 = Vector2.ZERO
+var _move_frame: int = -10
 var slow_amount: float = 0.0
 var _slow_time_left: float = 0.0
 var _death_tween: Tween
@@ -155,12 +169,43 @@ func face_towards(point: Vector2) -> void:
 ## Pushes the unit away. "push" = direction * strength, in meters per second.
 func apply_knockback(push: Vector2) -> void:
 	_knockback += push * Arena.PX
+	# Exponential ease-out that travels the same distance as a constant slow-down of
+	# knockback_decel: rate = 2 × decel / speed.
+	_knockback_rate = 2.0 * knockback_decel / maxf(_knockback.length() / Arena.PX, 0.5)
 
 
+## The knockback velocity for this frame (pixels/s), then eased towards zero.
 func consume_knockback(delta: float) -> Vector2:
 	var push := _knockback
-	_knockback = _knockback.move_toward(Vector2.ZERO, 40.0 * Arena.PX * delta)
+	if _knockback != Vector2.ZERO:
+		_knockback *= exp(-_knockback_rate * delta)
+		_knockback = _knockback.move_toward(Vector2.ZERO, 1.5 * Arena.PX * delta)
 	return push
+
+
+## How hard the unit is being pushed right now, 0..1 (for the look: lean, squash).
+func knockback_amount() -> float:
+	return clampf(_knockback.length() / (10.0 * Arena.PX), 0.0, 1.0)
+
+
+func knockback_velocity() -> Vector2:
+	return _knockback
+
+
+## Smooth walking: eases the walking velocity towards "target" (pixels/s) with accel /
+## friction instead of snapping. If the unit moved another way last frame (a roll, a dash,
+## a stagger), it starts from the velocity it really had, so it blends out of that move.
+func smooth_move(target: Vector2, delta: float) -> Vector2:
+	var frame := Engine.get_physics_frames()
+	if _move_frame < frame - 1:
+		_move_vel = velocity - _knockback
+	_move_frame = frame
+	var rate := accel if target.length_squared() > 1.0 else friction
+	# Turning around hard uses the stronger of the two, so a reversal is not floaty.
+	if target.dot(_move_vel) < 0.0:
+		rate = maxf(accel, friction)
+	_move_vel = _move_vel.move_toward(target, rate * Arena.PX * delta)
+	return _move_vel
 
 
 func play_attack_animation(windup: float = 0.2) -> void:

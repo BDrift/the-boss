@@ -89,7 +89,7 @@ func _physics_process(delta: float) -> void:
 	var threat := _nearest_demon(3.0)
 	if threat:
 		desired += (global_position - threat.global_position).normalized() * move_speed * 0.7
-	velocity = desired * (1.0 - slow_amount) * Arena.PX + consume_knockback(delta)
+	velocity = smooth_move(desired * (1.0 - slow_amount) * Arena.PX, delta) + consume_knockback(delta)
 	move_and_slide()
 	global_position = Arena.clamp_position(global_position, body_radius)
 	if desired.length() > 0.1:

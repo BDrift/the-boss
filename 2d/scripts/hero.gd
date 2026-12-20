@@ -234,7 +234,7 @@ func _physics_process(delta: float) -> void:
 			face_towards(middle)
 			desired = to_middle.normalized() * move_speed * 0.4 * px
 
-	velocity = _smart_steer(desired, delta) + consume_knockback(delta)
+	velocity = smooth_move(_smart_steer(desired, delta), delta) + consume_knockback(delta)
 	move_and_slide()
 	global_position = Arena.clamp_position(global_position, body_radius)
 
@@ -1115,7 +1115,7 @@ func _duel_process(delta: float) -> void:
 			_shot_left = randf_range(SHOT_EVERY.x, SHOT_EVERY.y) * (0.7 if hero_class == "ranger" else 1.0)
 			_shoot(boss)
 	desired += _avoid_lava() * speed
-	velocity = _smart_steer(desired, delta) + consume_knockback(delta)
+	velocity = smooth_move(_smart_steer(desired, delta), delta) + consume_knockback(delta)
 	move_and_slide()
 	global_position = Arena.clamp_position(global_position, body_radius)
 

@@ -319,6 +319,25 @@ already own are kept and work again when the flag is set back to the horde game.
 - Debug: **F5** reset fight, **F6** force an adaptation, **F7** set up an Execution.
 - Lava never makes him adapt (it never hits him directly).
 
+### Movement and animation feel (Dec 20)
+
+All values are `@export`s, so you can tune them in the Inspector (group **Feel**):
+- **Unit** (boss, hero, demons): `accel`, `friction` (m/s per second: smooth start and stop
+  instead of snapping), `knockback_decel` (how far a push goes; the push now eases out).
+  Boss 14 / 24, hero 55 / 45 (scenes), demons 40 / 30. A demon CHARGE skips the easing.
+- **Boss**: `turn_rate` 16, `recovery_turn_rate` 3, `beam_turn_rate` 1.4 (radians per second,
+  no turning in a wind-up), `input_buffer_time` 0.2 s: Space, right click and Q / E / R pressed
+  a little too early still fire. The dash eases out and he glides out of it.
+- **SpriteModel** (the picture only, never the collision): `turn_speed` 14 and
+  `facing_hysteresis_deg` 9 (the 8-way picture turns smoothly and never flickers),
+  `squash_amount` 0.06, `stride_bob` 0.06 m and `stride_length` 0.9 m (bob synced to the real
+  ground speed), `anticipation` 0.18 m and `follow_through` 0.3 m (attack wind-up / lunge),
+  `knock_lean` 0.12 rad.
+- **Camera**: `look_ahead` 0.18, `look_ahead_max` 3.5 m, `velocity_lead` 0.25 s,
+  `look_ahead_speed` 2.5: in the boss fight it leads a little towards your aim and walk.
+- **Hit-stop** only on heavy impacts: Smash (3rd combo hit), Ground Slam, Horn Charge,
+  Earthquake, the hero's heavy strike / leap landing, and Executions.
+
 ### Screen and feel (polish, Dec 19)
 
 - **HUD**: one compact ability strip bottom-left (key, name, cooldown sweep, blood). **H** shows
