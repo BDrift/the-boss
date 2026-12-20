@@ -167,6 +167,7 @@ func _build_body() -> void:
 	flashlight.shadow_enabled = true
 	flashlight.shadow_bias = 0.05
 	flashlight.light_volumetric_fog_energy = 0.55
+	flashlight.light_cull_mask = 0xFFFFF & ~4
 	camera.add_child(flashlight)
 	# A faint fill so the gun is never pitch black.
 	var fill := OmniLight3D.new()
@@ -247,6 +248,17 @@ func _build_viewmodel() -> bool:
 	for m in vm.find_children("*", "MeshInstance3D", true, false):
 		var mi := m as MeshInstance3D
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		# Own render layer: the flashlight (at the camera) skips it, so the gun
+		# and arms are not burnt white; torches and the muzzle flash still light it.
+		mi.layers = 4
+		if mi.name == "Arms":
+			# Grimy, sweaty skin: darker so the flashlight doesn't burn it white.
+			var skin := StandardMaterial3D.new()
+			skin.albedo_color = Color(0.2, 0.14, 0.11)
+			skin.roughness = 0.6
+			skin.rim_enabled = true
+			skin.rim = 0.25
+			mi.material_override = skin
 	var barrels := vm.find_child("Cylinder", true, false) as MeshInstance3D
 	var inv := weapon.global_transform.affine_inverse()
 	if barrels:

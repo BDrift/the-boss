@@ -12,15 +12,6 @@ what you stop doing. A run is **12 rounds**; beat the Champion of round 12 to wi
 The folder **`2d/`** holds the 2D version of the game as its own, separate Godot project.
 Open it by importing `2d/project.godot` in Godot. See `2d/README.md`. The 3D project here ignores it.
 
-## FPS dungeon shooter (fps/)
-
-The folder **`fps/`** holds a separate first-person dungeon shooter that lives in the same Godot
-project (it uses the same demon models). Open `fps/fps_main.tscn` and press **F6** to play it.
-Its weapons and hands are third-party models in `assets/thirdparty/` (the original downloads are in
-`assets/thirdparty_src/`, which Godot ignores). Self-test:
-`Godot_v4.8-stable_win64_console.exe --path . res://fps/fps_main.tscn -- --fps-autotest`.
-The Boss game itself does not use any of it.
-
 ## How to run
 
 1. Open Godot 4.8, click **Import**, and pick the `project.godot` file in this folder.
@@ -528,3 +519,22 @@ The test never changes your save file.
 ```
 
 It prints each round's damage breakdown and what the hero learned, and stops after 6 rounds or at game over.
+
+## Dungeon shooter (first-person horror mode)
+
+A separate first-person game in the same project: `res://fps/fps_main.tscn`.
+Open it and press **F6**, or double-click `play_dungeon_shooter.bat`.
+
+Controls: WASD move, Shift sprint, Space jump, LMB fire one barrel, RMB fire both barrels,
+R reload, F flashlight, Esc pause (R restart, Q quit). After death: R or click restarts instantly.
+
+- `fps/scripts/fps_level.gd` builds the dungeon from the `ROOMS` and `CORRIDORS` lists (3 m cells),
+  places torches, props with collision, pickups and portals, and bakes the NavMesh. Edit the lists to
+  change the map.
+- `fps/scripts/fps_demon.gd` is the demon AI (idle/patrol, sight and hearing, alert, stalk then charge,
+  attack, stagger, ragdoll death). Stats per demon are in `KINDS` at the top.
+- `fps/scripts/fps_game.gd` runs the waves (wave 6 is the Pit Lord). `fps_player.gd` is the player and
+  shotgun, `fps_hud.gd` the HUD, `fps_sfx.gd` makes all sounds in code.
+- Gun and arms: CC0 models, see `assets/thirdparty/CREDITS.md`.
+- Self-test with screenshots in `test_output/fps_*.png`:
+  `Godot_v4.8-stable_win64_console.exe --path . res://fps/fps_main.tscn -- --fps-autotest`
