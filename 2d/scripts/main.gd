@@ -85,6 +85,7 @@ func _ready() -> void:
 	Progress.apply_perks(boss)
 	rerolls_left = int(boss.bonus("rerolls"))
 	hero_name = HeroCounters.NAMES[randi() % HeroCounters.NAMES.size()]
+	Pronouns.female = Pronouns.is_female_name(hero_name)
 	horde_control = HordeControl.new()
 	horde_control.name = "HordeControl"
 	add_child(horde_control)
@@ -380,11 +381,11 @@ func learn_from_round(top_source: String) -> Dictionary:
 	if Features.duel_test_mode:
 		# Duel test: no new counters. He keeps what he adapted to during the fight.
 		if hero_adaptations.is_empty():
-			return {"counter": "", "message": "You kept him guessing - he adapted to nothing."}
+			return {"counter": "", "message": Pronouns.fit("You kept him guessing - he adapted to nothing.")}
 		var names := []
 		for kind in hero_adaptations:
 			names.append(HeroAdapt.display_name(kind))
-		return {"counter": "", "message": "He remembers how you fight: " + ", ".join(names) + "."}
+		return {"counter": "", "message": Pronouns.fit("He remembers how you fight: ") + ", ".join(names) + "."}
 	if top_source == "":
 		return {"counter": "", "message": "The hero learned nothing this time."}
 	var total := 0.0
@@ -395,11 +396,11 @@ func learn_from_round(top_source: String) -> Dictionary:
 	# Damage spread out: no clear lesson, he just gets tougher.
 	if share < HeroCounters.LEARN_SHARE:
 		hero_veteran += 1
-		return {"counter": "", "message": "Your attacks were too varied to learn from - but he became a hardened Veteran (+%d%% health and damage)." % roundi(Hero.VETERAN_BONUS * 100)}
+		return {"counter": "", "message": Pronouns.fit("Your attacks were too varied to learn from - but he became a hardened Veteran (+%d%% health and damage)." % roundi(Hero.VETERAN_BONUS * 100))}
 	var level: int = hero_counters.get(counter, 0)
 	if level >= HeroCounters.MAX_LEVEL:
 		hero_veteran += 1
-		return {"counter": "", "message": "His %s can't get any better - so he became a hardened Veteran instead." % HeroCounters.level_name(counter, level)}
+		return {"counter": "", "message": Pronouns.fit("His %s can't get any better - so he became a hardened Veteran instead." % HeroCounters.level_name(counter, level))}
 	var dropped := ""
 	if level == 0 and hero_counters.size() >= HeroCounters.MAX_CARRIED:
 		dropped = hero_counters.keys()[0]
@@ -408,9 +409,9 @@ func learn_from_round(top_source: String) -> Dictionary:
 	# Re-insert, so the counter he just used counts as his newest.
 	hero_counters.erase(counter)
 	hero_counters[counter] = level + 1
-	var message := HeroCounters.learn_message(top_source, counter, level + 1)
+	var message := Pronouns.fit(HeroCounters.learn_message(top_source, counter, level + 1))
 	if dropped != "":
-		message += "\nTo carry it, he dropped his %s!" % HeroCounters.INFO[dropped]["name"]
+		message += Pronouns.fit("\nTo carry it, he dropped his %s!" % HeroCounters.INFO[dropped]["name"])
 	return {"counter": counter, "message": message}
 
 

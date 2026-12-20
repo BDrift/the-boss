@@ -103,7 +103,7 @@ Click one, buy offerings in the blood shop if you like, then press **DESCEND** f
 All numbers are in `scripts/round_extras.gd`, the screen is `scripts/round_screen.gd` and `scripts/altar_card.gd`.
 
 - **Blood** is your money in a run: every demon that dies gives a little (brutes more), plus 10 per round.
-- **The chest** spins like a slot machine and gives 1-5 free cards (the first two chests are fixed: 3, then 2).
+- **The chest** gives ONE free card after every round (Lucky Chest makes it a rare more often).
 - **The blood shop** sells 3 cards. Rerolling it costs 5 blood, then 10, 15...
 - **Events** (off for now) can change the next round: Blood Moon, Hell Surge, Eclipse, Holy Day, Golden Rain, War Council.
 - **Evolution** (off for now): with 5 cards of a family, its demons evolve: bigger, golden and much stronger.

@@ -1,8 +1,8 @@
 class_name AltarCard
 extends Control
 ## One upgrade card on the altar. Drawn in code:
-## an obsidian card with an iron frame and a rarity-coloured inner frame, a family
-## sigil, the title, the text and TAG PIPS (how many cards of this family you will
+## an obsidian card with an iron frame and a rarity-coloured inner frame, the family
+## icon (family_icon.gd), the title, the text and TAG PIPS (how many cards of this family you will
 ## have after taking it, towards the synergies at 3 and 5).
 ##
 ## flip_in(delay) shows the back first and turns the card over.
@@ -174,8 +174,7 @@ func _draw() -> void:
 	draw_circle(sc, 22, UiStyle.ABYSS)
 	draw_arc(sc, 22, 0, TAU, 40, fam_color, 2.0)
 	draw_arc(sc, 27, 0, TAU, 40, Color(fam_color, 0.35), 1.0)
-	var letter := SynergyList.family_name(family).left(1).to_upper() if family != "" else "?"
-	draw_string(UiStyle.title_bold, sc + Vector2(-22, 9), letter, HORIZONTAL_ALIGNMENT_CENTER, 44, 24, fam_color)
+	FamilyIcon.draw(self, sc, 14.0, family, fam_color)
 	# Divider under the header.
 	draw_line(Vector2(40, 96), Vector2(SIZE.x - 40, 96), Color(UiStyle.IRON_LIGHT, 0.9), 1.0)
 	# Tag pips at the bottom: cards of this family after taking this one (towards 3 and 5).

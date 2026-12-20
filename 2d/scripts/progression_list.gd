@@ -47,5 +47,5 @@ const ALL := [
 	{"id": "shadow_door", "title": "Shadow Door", "text": "Shades join your horde from round 4.", "stat": "unlock_shade", "value": 1, "costs": [110]},
 	{"id": "blood_tithe", "title": "Blood Tithe", "text": "+{v}% blood from dying demons.", "stat": "blood_gain", "value": 20, "costs": [20, 45, 80]},
 	{"id": "war_drums", "title": "War Drums", "text": "Orders cost {v}% less mana.", "stat": "order_cost", "value": 10, "costs": [25, 55]},
-	{"id": "lucky_chest", "title": "Lucky Chest", "text": "Chests give more cards more often.", "stat": "chest_luck", "value": 1, "costs": [35, 70]},
+	{"id": "lucky_chest", "title": "Lucky Chest", "text": "The free chest card is a rare card more often.", "stat": "chest_luck", "value": 1, "costs": [35, 70]},
 ]

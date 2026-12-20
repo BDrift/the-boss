@@ -225,9 +225,9 @@ func _update_phase_text() -> void:
 			if not help:
 				phase_label.text = "" if Features.duel_test_mode else "Main gate: %s" % _game.horde_control.gate_name()
 			elif Features.duel_test_mode:
-				phase_label.text = "Left click x3 combo  ·  Right click Slam  ·  Q / E / R your attacks  ·  Space dash (cancels)  ·  1 Imp Rush\nHit him to build RAGE  ·  Out of stamina or knocked down + 6 marks: SLAM = EXECUTION  ·  F5 reset  F6 adapt  F7 setup"
+				phase_label.text = Pronouns.fit("Left click x3 combo  ·  Right click Slam  ·  Q / E / R your attacks  ·  Space dash (cancels)  ·  1 Imp Rush\nHit him to build RAGE  ·  Out of stamina or knocked down + 6 marks: SLAM = EXECUTION  ·  F5 reset  F6 adapt  F7 setup")
 			else:
-				phase_label.text = "Demons MARK him. Left click REAP uses the marks (6+ = EXECUTION).\nSpace: dash out of red cones   ·   1-4: orders   ·   Shift: move the main gate to the mouse"
+				phase_label.text = Pronouns.fit("Demons MARK him. Left click REAP uses the marks (6+ = EXECUTION).\nSpace: dash out of red cones   ·   1-4: orders   ·   Shift: move the main gate to the mouse")
 		_:
 			phase_label.text = ""
 

@@ -109,7 +109,7 @@ func _top_bar() -> Control:
 		var names := []
 		for kind in _game.hero_adaptations:
 			names.append(HeroAdapt.display_name(kind))
-		var line := UiStyle.body("  ·  ".join(names) if not names.is_empty() else "He has not read your attacks yet.", 16, UiStyle.BONE if not names.is_empty() else UiStyle.MUTED)
+		var line := UiStyle.body("  ·  ".join(names) if not names.is_empty() else Pronouns.fit("He has not read your attacks yet."), 16, UiStyle.BONE if not names.is_empty() else UiStyle.MUTED)
 		line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		mid.add_child(line)
 	else:
@@ -145,7 +145,7 @@ func _headline() -> Control:
 	learned.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(learned)
 	if counter != "":
-		var effect := UiStyle.body(HeroCounters.INFO[counter]["name"] + ": " + HeroCounters.INFO[counter]["effect"] + "  Your best tactic will work worse now.", 15, UiStyle.MUTED)
+		var effect := UiStyle.body(HeroCounters.INFO[counter]["name"] + ": " + Pronouns.fit(HeroCounters.INFO[counter]["effect"]) + "  Your best tactic will work worse now.", 15, UiStyle.MUTED)
 		effect.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		effect.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		box.add_child(effect)
@@ -162,12 +162,12 @@ func _left_column() -> Control:
 	var col := VBoxContainer.new()
 	col.custom_minimum_size = Vector2(300, 0)
 	col.add_theme_constant_override("separation", 10)
-	col.add_child(UiStyle.overline("What hurt him most"))
+	col.add_child(UiStyle.overline(Pronouns.fit("What hurt him most")))
 	var bars := UiWidgets.DamageBars.new()
 	bars.totals = _data.get("totals", {})
 	bars.top_source = _data.get("top_source", "")
 	col.add_child(bars)
-	var note := UiStyle.body("He learns from the biggest share. Spread your damage and he only gets tougher.", 13, UiStyle.MUTED)
+	var note := UiStyle.body(Pronouns.fit("He learns from the biggest share. Spread your damage and he only gets tougher."), 13, UiStyle.MUTED)
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	note.custom_minimum_size = Vector2(300, 0)
 	col.add_child(note)
@@ -539,7 +539,7 @@ func _attack_card(id: String) -> Button:
 	var t := UiStyle.title(info["name"], 18, col.lerp(UiStyle.BONE_BRIGHT, 0.3))
 	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.add_child(t)
-	var d := UiStyle.body(info["text"], 12, UiStyle.BONE)
+	var d := UiStyle.body(Pronouns.fit(info["text"]), 12, UiStyle.BONE)
 	d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	d.custom_minimum_size = Vector2(266, 0)
 	d.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -554,7 +554,7 @@ func _attack_card(id: String) -> Button:
 	var st := UiStyle.body(status, 13, UiStyle.GOLD if slot >= 0 else (UiStyle.BONE_BRIGHT if owned else UiStyle.BLOOD_BRIGHT), true)
 	st.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.add_child(st)
-	b.tooltip_text = "%s\n%s" % [info["name"], info["text"]]
+	b.tooltip_text = "%s\n%s" % [info["name"], Pronouns.fit(info["text"])]
 	if not owned and _boss.blood < cost:
 		b.disabled = true
 	b.pressed.connect(func():

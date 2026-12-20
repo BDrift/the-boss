@@ -1,7 +1,7 @@
 class_name RoundExtras
 ## Things between rounds, all numbers in ONE place:
 ##  - BLOOD: the boss's money in a run. Every demon that dies gives blood.
-##  - THE CHEST: after every round, a free chest with 1-5 cards (slot machine).
+##  - THE CHEST: after every round, a free chest with ONE card.
 ##  - THE BLOOD SHOP: buy extra cards with blood. Rerolling costs more each time.
 ##  - EVENTS: sometimes something strange happens in the next round (Blood Moon...).
 ##  - COMPANIONS: champion rounds bring the hero a companion (companion.gd).
@@ -13,10 +13,10 @@ const BLOOD_PER_BIG_DEATH := 2.0
 const BLOOD_PER_ROUND := 10
 
 # ---------------------------------------------------------------- Chest
-## The first chests are fixed and generous, so a run starts with a bang.
-const CHEST_FIXED := {1: 3, 2: 2}
-## Chance (weight) of 1, 2, 3, 4 and 5 cards in a normal chest.
-const CHEST_WEIGHTS := [50.0, 27.0, 13.0, 7.0, 3.0]
+## The chest gives ONE free card (Kasper: never a pile of free cards, above all early on).
+## Lucky Chest (perk) makes that card a rare more often: +LUCK_RARE_CHANCE per level.
+const CHEST_CARDS := 1
+const LUCK_RARE_CHANCE := 0.25
 
 # ---------------------------------------------------------------- Shop
 const SHOP_SIZE := 3
@@ -62,34 +62,25 @@ static func pick_event(round_number: int) -> Dictionary:
 	return EVENTS[randi() % EVENTS.size()]
 
 
-## How many cards the chest after "round_number" gives. "luck" (Lucky Chest perk) moves the odds up.
-static func chest_size(round_number: int, luck: float) -> int:
-	if CHEST_FIXED.has(round_number):
-		return CHEST_FIXED[round_number]
-	var weights: Array = CHEST_WEIGHTS.duplicate()
-	for i in range(1, weights.size()):
-		weights[i] *= 1.0 + 0.5 * luck * i
-	var total := 0.0
-	for w in weights:
-		total += w
-	var roll := randf() * total
-	for i in weights.size():
-		roll -= weights[i]
-		if roll <= 0.0:
-			return i + 1
-	return 1
+## How many cards the chest after "round_number" gives (always CHEST_CARDS now).
+static func chest_size(_round_number: int, _luck: float) -> int:
+	return CHEST_CARDS
 
 
 ## Random free cards for the chest: commons and rares only (no epics or pacts).
 static func chest_cards(count: int, boss: Boss) -> Array:
 	var cards: Array = []
 	var tries := 0
+	# Lucky Chest: a chance that this chest only accepts a rare card.
+	var want_rare := randf() < LUCK_RARE_CHANCE * boss.bonus("chest_luck")
 	while cards.size() < count and tries < 40:
 		tries += 1
 		var pick: Array = Upgrades.random_choices(1, boss)
 		if pick.is_empty():
 			break
 		var card: Dictionary = pick[0]
+		if want_rare and tries < 30 and card["rarity"] != "rare":
+			continue
 		if card["rarity"] in ["common", "rare"]:
 			cards.append(card)
 			Upgrades.apply(card["id"], boss)

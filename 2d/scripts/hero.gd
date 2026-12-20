@@ -1396,7 +1396,7 @@ func _update_leap(delta: float, boss: Boss) -> void:
 func _start_nova() -> void:
 	_nova_left = NOVA_CAST
 	Effects.spawn_ring(get_parent(), global_position, 2.2, Color(1, 0.9, 0.5, 0.4), NOVA_CAST)
-	Effects.spawn_text(get_parent(), global_position + Vector2(0, -3.0 * Arena.PX), "HOLY NOVA - hit him to stop it!", Color(1, 0.9, 0.5), 40, true)
+	Effects.spawn_text(get_parent(), global_position + Vector2(0, -3.0 * Arena.PX), Pronouns.fit("HOLY NOVA - hit him to stop it!"), Color(1, 0.9, 0.5), 40, true)
 
 
 func _finish_nova() -> void:
@@ -1470,7 +1470,7 @@ func _enter_phase_two() -> void:
 	Effects.spawn_ring(get_parent(), global_position, 3.5, Color(1, 0.9, 0.5, 0.8), 0.6)
 	Effects.spawn_sparks(get_parent(), global_position, Color(1, 0.92, 0.6), 50, 8.0, 0.14)
 	Effects.spawn_text(get_parent(), global_position + Vector2(0, -4.6 * Arena.PX), "SECOND WIND - THE HERO RISES", Color(1, 0.9, 0.55), 64, true)
-	Effects.spawn_text(get_parent(), global_position + Vector2(0, -3.4 * Arena.PX), "shield up: hit him from behind, or Slam / Smash / Quake / Spikes", Color(0.75, 0.85, 1.0), 34, true)
+	Effects.spawn_text(get_parent(), global_position + Vector2(0, -3.4 * Arena.PX), Pronouns.fit("shield up: hit him from behind, or Slam / Smash / Quake / Spikes"), Color(0.75, 0.85, 1.0), 34, true)
 	var boss := _get_boss()
 	if boss:
 		boss.apply_knockback((boss.global_position - global_position).normalized() * 12.0)
@@ -1563,7 +1563,7 @@ func _adapt(kind: String) -> void:
 	adaptations.append(kind)
 	while adaptations.size() > HeroAdapt.MAX_SLOTS:
 		adaptations.pop_front()
-	var text := ("HE REMEMBERS: " if known else "HE ADAPTS: ") + HeroAdapt.display_name(kind).to_upper()
+	var text := Pronouns.fit("HE REMEMBERS: " if known else "HE ADAPTS: ") + HeroAdapt.display_name(kind).to_upper()
 	Effects.spawn_text(get_parent(), global_position + Vector2(0, -4.2 * Arena.PX), text, HeroAdapt.color(kind), 60, true)
 	adapted.emit(kind)
 

@@ -83,7 +83,7 @@ func _build(round_number: int, hero: Hero) -> void:
 	# 2. WHAT HE REMEMBERS.
 	var mem := VBoxContainer.new()
 	mem.add_theme_constant_override("separation", 4)
-	var mem_head := UiStyle.overline("He remembers")
+	var mem_head := UiStyle.overline(Pronouns.fit("He remembers"))
 	mem_head.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	mem.add_child(mem_head)
 	if Features.duel_test_mode:
@@ -105,7 +105,7 @@ func _build(round_number: int, hero: Hero) -> void:
 	# 3. ONE LINE OF COUNTERPLAY.
 	var tip_box := PanelContainer.new()
 	tip_box.add_theme_stylebox_override("panel", UiStyle.panel_box(UiStyle.GOLD.darkened(0.35), Color(UiStyle.ABYSS, 0.9)))
-	var tip := UiStyle.body(_counterplay(hero, game), 18, UiStyle.BONE_BRIGHT)
+	var tip := UiStyle.body(Pronouns.fit(_counterplay(hero, game)), 18, UiStyle.BONE_BRIGHT)
 	tip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	tip.custom_minimum_size = Vector2(860, 0)
@@ -125,7 +125,7 @@ func _build(round_number: int, hero: Hero) -> void:
 	stat_line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	page.add_child(stat_line)
 	if not game.hero_scars.is_empty():
-		var scars := UiStyle.body("Scars: " + "; ".join(game.hero_scars.slice(-2)), 12, Color(0.75, 0.45, 0.45))
+		var scars := UiStyle.body(Pronouns.fit("Scars: " + "; ".join(game.hero_scars.slice(-2))), 12, Color(0.75, 0.45, 0.45))
 		scars.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		scars.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		scars.custom_minimum_size = Vector2(860, 0)
@@ -222,6 +222,7 @@ func _horde_row(round_number: int) -> Control:
 			+ "After each attack you are stuck in RECOVERY for a moment - that is when he dives in. Space DASH cancels an attack.\n" \
 			+ "Hitting him fills your RAGE: full rage makes you bigger and your attacks larger. At half health he gets a SECOND WIND (shield + Sword Rain).\n" \
 			+ "[color=#7a6f64]WASD move  ·  Left click x3 Combo  ·  Right click Slam  ·  Q / E / R your 3 chosen attacks (buy and swap them at The Altar)  ·  Space Dash  ·  1 Imp Rush[/color][/center]"
+	text.text = Pronouns.fit(text.text)
 	box.add_child(text)
 	return box
 
@@ -239,5 +240,6 @@ func _how_to_fight() -> Control:
 		+ "Reap now for an [color=#d49b35][b]EXECUTION[/b][/color].\n" \
 		+ "When he winds up a heavy strike (red cone), [b]DASH[/b] out (Space) or Reap him to punish it.\n" \
 		+ "[color=#7a6f64]WASD move   ·   Left click Reap   ·   Space Dash   ·   Right click Hellfire   ·   1-4 Orders   ·   Shift: Shift Gates (toward the mouse)[/color][/center]"
+	text.text = Pronouns.fit(text.text)
 	box.add_child(text)
 	return box

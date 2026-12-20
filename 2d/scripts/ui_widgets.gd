@@ -97,7 +97,7 @@ class MemoryChip extends HBoxContainer:
 			var lvl := UiStyle.body(("NEW  ·  " if is_new else "") + "Level %d" % level, 12, UiStyle.GOLD if is_new else UiStyle.MUTED, is_new)
 			box.add_child(lvl)
 			add_child(box)
-		tooltip_text = "%s (level %d)\n%s" % [info.get("name", counter), level, info.get("effect", "")]
+		tooltip_text = "%s (level %d)\n%s" % [info.get("name", counter), level, Pronouns.fit(info.get("effect", ""))]
 		mouse_filter = Control.MOUSE_FILTER_STOP
 
 
@@ -141,7 +141,7 @@ static func memory_strip(counters: Dictionary, newest: String = "", show_names: 
 		chip.show_name = show_names
 		row.add_child(chip)
 	if counters.is_empty():
-		var none := UiStyle.body("He remembers nothing yet.", 15, UiStyle.MUTED)
+		var none := UiStyle.body(Pronouns.fit("He remembers nothing yet."), 15, UiStyle.MUTED)
 		row.add_child(none)
 	return row
 
