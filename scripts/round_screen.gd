@@ -45,7 +45,7 @@ func set_spoils(troop_share: float, spoils: float) -> void:
 
 
 func show_round_end(round_number: int, damage_totals: Dictionary, top_source: String,
-		counter: String, learn_message: String, choices: Array, boss: Boss) -> void:
+		counter: String, learn_message: String, choices: Array, boss: Boss, duel: bool = false) -> void:
 	title_label.text = "Hero %d defeated!" % round_number
 	_build_damage_bars(damage_totals, top_source)
 	var learned_style := StyleBoxFlat.new()
@@ -59,14 +59,16 @@ func show_round_end(round_number: int, damage_totals: Dictionary, top_source: St
 		learned_label.add_theme_color_override("font_color", color)
 		effect_label.text = (HeroCounters.INFO[counter]["name"] + ": " + HeroCounters.INFO[counter]["effect"] + "\n"
 			+ "YOUR CHANCE: " + HeroCounters.INFO[counter]["chance"] + "\n" if counter != "" else "") \
-			+ "He remembers what you do MOST (2 habits at most) and forgets what you stop doing."
+			+ ("In the duel he adapts DURING the fight: %d identical moves in a row change his stance. Mix your moves!" % DuelSettings.current().adapt_after
+				if duel else "He remembers what you do MOST (2 habits at most) and forgets what you stop doing.")
 		learned_style.border_color = color.darkened(0.2)
 		learned_style.set_border_width_all(3)
 		learned_style.shadow_color = Color(color, 0.25)
 		learned_style.shadow_size = 18
 		learned_style.shadow_offset = Vector2.ZERO
 	else:
-		learned_label.text = "The hero learned nothing new this time. Your mixed army confused him!"
+		learned_label.text = ("He never had to change his stance. You mixed your moves well!" if duel
+			else "The hero learned nothing new this time. Your mixed army confused him!")
 		learned_label.remove_theme_color_override("font_color")
 		effect_label.text = ""
 	learned_card.add_theme_stylebox_override("panel", learned_style)
@@ -268,7 +270,9 @@ func _make_card(upgrade: Dictionary, boss: Boss) -> Button:
 ## One animated bar per damage source, biggest first.
 func _build_damage_bars(totals: Dictionary, top_source: String) -> void:
 	# Keep the title (first child), remove the old bars.
-	(damage_box.get_child(0) as Label).text = "What hurt the hero this round  -  and what he remembers"
+	var duel := DuelSettings.enabled()
+	(damage_box.get_child(0) as Label).text = ("What hurt the hero this round" if duel
+		else "What hurt the hero this round  -  and what he remembers")
 	for child in damage_box.get_children():
 		if child.get_index() > 0:
 			child.queue_free()
@@ -280,6 +284,9 @@ func _build_damage_bars(totals: Dictionary, top_source: String) -> void:
 	for i in sources.size():
 		var source: String = sources[i]
 		var amount: float = totals[source]
+		# Duel: minions and gargoyles never come, so no empty rows for them.
+		if duel and amount <= 0.0:
+			continue
 		var share := amount / total if total > 0.0 else 0.0
 		var color: Color = SOURCE_COLOR.get(source, Color.WHITE)
 		if MinionData.INFO.has(source):
@@ -308,6 +315,14 @@ func _build_damage_bars(totals: Dictionary, top_source: String) -> void:
 		number.custom_minimum_size = Vector2(100, 0)
 		number.add_theme_color_override("font_color", Color(1, 0.85, 0.4) if source == top_source else Color(0.75, 0.72, 0.7))
 		row.add_child(number)
+		damage_box.add_child(row)
+		# The bars grow one after another.
+		var grow := bar.create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+		grow.tween_interval(0.25 + 0.08 * i)
+		grow.tween_property(bar, "value", share, 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		# The duel has no damage memory (he adapts with stances instead).
+		if duel:
+			continue
 		# His MEMORY of this source: a thin bar with the counter it gives him.
 		var memory_value: float = hero_memory.get(source, 0.0)
 		var counter_name: String = HeroCounters.COUNTER_FOR_SOURCE.get(source, "")
@@ -329,12 +344,7 @@ func _build_damage_bars(totals: Dictionary, top_source: String) -> void:
 		memory_label.add_theme_color_override("font_color",
 			HeroCounters.INFO[counter_name]["color"] if level > 0 else Color(0.5, 0.5, 0.5))
 		row.add_child(memory_label)
-		damage_box.add_child(row)
-		# The bars grow one after another.
-		var tween := bar.create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
-		tween.tween_interval(0.25 + 0.08 * i)
-		tween.tween_property(bar, "value", share, 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	if top_source != "":
+	if top_source != "" and not duel:
 		var note := Label.new()
 		note.text = "He learns from the biggest one."
 		note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

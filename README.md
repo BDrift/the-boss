@@ -110,8 +110,10 @@ red warning on the floor first, then he is **OPEN!** for a short moment:
 - **Outside his OPEN window he BLOCKS** hits from the front (15% damage, "BLOCKED") and answers with
   a fast orange counter cone. Hits from **behind** still do full damage.
 - **While OPEN** (after a pattern, when DOWN, exhausted or staggered) your hits do 125% ("PUNISHED!").
-- **Brute helper:** the brute holds its ground with an orange ring around it. Lure the hero into the
-  ring: the brute knocks him DOWN and opens him for 2.2 s ("BRUTE OPENS HIM UP!").
+- **Brute helper:** the brute stalks the hero: it walks to a new spot on his flank, then plants its
+  feet (stomp + glare) with an orange ring around it. Get the hero into the ring: the brute knocks him
+  DOWN and opens him for 2.2 s ("BRUTE OPENS HIM UP!"). Walk/plant timing is under "Helpers" in
+  `data/duel_settings.tres` (brute_walk_speed, brute_walk_seconds, brute_plant_seconds, brute_stand_distance).
 - Hero HP is x0.45 in the duel (he is meant to be HARD). All numbers (damage, warning times, window
   length, block %, brute reach) are under "The hero's attack patterns" in `data/duel_settings.tres`.
 
@@ -156,6 +158,22 @@ fights, he never becomes immune), and every stance has a punish window ("OPEN!")
 | Fast Slash | GUARD STANCE: blocks slashes from the front, ripostes | Heavy Break cracks his guard (long stagger) |
 | Heavy Break | LIGHT FEET: sidesteps the Break, counter-lunges | Dash/parry the lunge, or hit him while he is OPEN after it |
 | Dash / Parry | PATIENT: waits out your parry, then an UNPARRYABLE overhead | Step out of the red circle, then punish (OPEN!) |
+
+**One memory in the duel.** In the duel the hero ONLY adapts with the stances above (during the
+fight). The horde game's memory (habits from what hurt him most) is switched off in the duel, so he
+does not secretly become a "Boss Hunter" every round. The round screen tells you which stances he
+took and why.
+
+**Duel and the rest of the game:**
+- Round 5 and 10 are still **ELITE rounds** (he brings a priest or an archer) and round 12 is the
+  **Champion**; both are announced in big letters, also in the duel.
+- Upgrade cards that do nothing in the duel (minion, gargoyle, rage, landing, horde speed...) are
+  not offered while the duel is on (`Upgrades.works_in_duel()` in `scripts/upgrades.gd`).
+- In the Throne Room, things that only work in the horde game (War Drums, Hell Portal, Imp Breeder,
+  Brute Pact, Horde Master) say **HORDE MODE ONLY** while the duel is on ("horde_only" in
+  `scripts/progression_list.gd`). They can still be bought for the horde game.
+- The text above the hero's head is drawn as screen text (`scripts/fx/screen_label.gd`), so the
+  arena fog never hides it.
 
 ## How to play
 
@@ -312,7 +330,11 @@ learned or forgot, and "YOUR CHANCE". The rules are at the top of `scripts/hero_
 | Gargoyles | Eyes Up | Shoots gargoyles with a bow | While LOOKING UP, ground demons hit harder |
 | The boss itself | Boss Hunter | Hunts you from further away | While hunting he ignores your demons |
 
-You can see his gear on his model and under his health bar.
+You can see his gear on his model and under his health bar. The Trellis hero has no gear of its
+own, so simple glowing props are made by code (sword, amulet, hammer, bow, shield; `hero.gd`
+`_ensure_gear_props()`). A model of your own with nodes named HolySword, Amulet, Hammer, Bow and
+Shield uses its own gear instead. Gargoyle hits on the hero are toned down to 60 %
+(`gargoyle_damage` on the Hero node), because they did more damage than all other demons.
 
 ### Performance
 
@@ -499,3 +521,22 @@ The test never changes your save file.
 ```
 
 It prints each round's damage breakdown and what the hero learned, and stops after 6 rounds or at game over.
+
+## Dungeon shooter (first-person horror mode)
+
+A separate first-person game in the same project: `res://fps/fps_main.tscn`.
+Open it and press **F6**, or double-click `play_dungeon_shooter.bat`.
+
+Controls: WASD move, Shift sprint, Space jump, LMB fire one barrel, RMB fire both barrels,
+R reload, F flashlight, Esc pause (R restart, Q quit). After death: R or click restarts instantly.
+
+- `fps/scripts/fps_level.gd` builds the dungeon from the `ROOMS` and `CORRIDORS` lists (3 m cells),
+  places torches, props with collision, pickups and portals, and bakes the NavMesh. Edit the lists to
+  change the map.
+- `fps/scripts/fps_demon.gd` is the demon AI (idle/patrol, sight and hearing, alert, stalk then charge,
+  attack, stagger, ragdoll death). Stats per demon are in `KINDS` at the top.
+- `fps/scripts/fps_game.gd` runs the waves (wave 6 is the Pit Lord). `fps_player.gd` is the player and
+  shotgun, `fps_hud.gd` the HUD, `fps_sfx.gd` makes all sounds in code.
+- Gun and arms: CC0 models, see `assets/thirdparty/CREDITS.md`.
+- Self-test with screenshots in `test_output/fps_*.png`:
+  `Godot_v4.8-stable_win64_console.exe --path . res://fps/fps_main.tscn -- --fps-autotest`

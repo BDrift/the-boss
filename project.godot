@@ -10,7 +10,7 @@ config_version=5
 
 [application]
 
-config/name="Boss"
+config/name="A Hero Remembers 3D"
 config/description="Prototype: you are the dungeon boss, and the hero learns from your tactics."
 run/main_scene="res://scenes/ui/main_menu.tscn"
 config/features=PackedStringArray("4.8", "Forward Plus")

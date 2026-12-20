@@ -143,7 +143,11 @@ func start_round(number: int, skip_planning: bool = false) -> void:
 	units.add_child(hero)
 	hero.global_position = Arena.HERO_DOOR
 	hero.face_towards(Vector3.ZERO, true)
-	hero.setup(round_number, hero_counters, forced_hero_type)
+	# The duel has ONE memory: 3 identical moves in a row change his stance
+	# (hero.gd adapt_to). The horde memory (habits) stays out of the duel.
+	hero.setup(round_number, {} if DuelSettings.enabled() else hero_counters, forced_hero_type)
+	_duel_adapts.clear()
+	hero.stance_changed.connect(_on_hero_stance_changed)
 	# Elite round: the hero brings ONE companion (priest or archer, taking turns).
 	companion_kind = ""
 	if number % ProgressionList.ELITE_EVERY == 0:
@@ -177,15 +181,13 @@ func _on_plan_confirmed() -> void:
 		wave_manager.start(boss, round_number)
 		_boss_fight_start_time = Time.get_ticks_msec()
 		_boss_health_at_landing = boss.health
-		Effects.spawn_text(units, hero.global_position + Vector3(0, 5, 0), "DUEL!", Color(1, 0.75, 0.35), 72)
+		if not _announce_round():
+			Effects.spawn_text(units, hero.global_position + Vector3(0, 5, 0), "DUEL!", Color(1, 0.75, 0.35), 72)
+		_show_set_bonuses()
 		return
 	_set_phase(Phase.HORDES)
 	boss.enter_normal_form()
-	if companion_kind != "":
-		Effects.spawn_text(units, hero.global_position + Vector3(0, 5, 0),
-			"ELITE ROUND: THE HERO BRINGS A %s!" % companion_kind.to_upper(), Color(1, 0.85, 0.4), 60)
-	elif hero.is_champion:
-		Effects.spawn_text(units, hero.global_position + Vector3(0, 5, 0), "THE CHAMPION ARRIVES!", Color(1, 0.85, 0.4), 72)
+	_announce_round()
 	# Show clearly what the hero remembers: his strongest counter above his head.
 	var best_counter := ""
 	for c in hero_counters:
@@ -195,10 +197,37 @@ func _on_plan_confirmed() -> void:
 		Effects.spawn_text(units, hero.global_position + Vector3(0, 3.4, 0),
 			"HE REMEMBERS: " + HeroCounters.level_name(best_counter, hero_counters[best_counter]).to_upper(),
 			HeroCounters.INFO[best_counter]["color"], 48)
+	_show_set_bonuses()
+	wave_manager.start(boss, round_number)
+
+
+## Elite round (every 5th) and the Champion (last round) are announced in big
+## letters, in the horde game AND in the duel. Returns true when it said something.
+func _announce_round() -> bool:
+	if not is_instance_valid(hero):
+		return false
+	if companion_kind != "":
+		Effects.spawn_text(units, hero.global_position + Vector3(0, 5, 0),
+			"ELITE ROUND: THE HERO BRINGS A %s!" % companion_kind.to_upper(), Color(1, 0.85, 0.4), 60)
+		return true
+	if hero.is_champion:
+		Effects.spawn_text(units, hero.global_position + Vector3(0, 5, 0), "THE CHAMPION ARRIVES!", Color(1, 0.85, 0.4), 72)
+		return true
+	return false
+
+
+## The set bonuses your last upgrade card unlocked, as toasts.
+func _show_set_bonuses() -> void:
 	for text in _set_bonus_texts:
 		hud.toast("SET BONUS  " + text, Color(1, 0.85, 0.4))
 	_set_bonus_texts.clear()
-	wave_manager.start(boss, round_number)
+
+
+## Duel: how often the hero took each stance this round (shown on the round screen).
+var _duel_adapts: Dictionary = {}
+func _on_hero_stance_changed(new_stance: String) -> void:
+	if new_stance != "":
+		_duel_adapts[new_stance] = _duel_adapts.get(new_stance, 0) + 1
 
 
 func _process(delta: float) -> void:
@@ -387,12 +416,18 @@ func _on_hero_died(_unit: Unit) -> void:
 	# ---- THE HERO LEARNS (and forgets) ----
 	var top_source := damage_tracker.get_top_source()
 	var old_counters := hero_counters.duplicate()
-	HeroCounters.update_memory(hero_memory, damage_tracker.totals)
-	hero_counters = HeroCounters.counters_from_memory(hero_memory)
+	var duel := DuelSettings.enabled()
+	# The duel has its own memory (3 in a row -> stance, during the fight), so
+	# the horde memory is not updated here.
+	if not duel:
+		HeroCounters.update_memory(hero_memory, damage_tracker.totals)
+		hero_counters = HeroCounters.counters_from_memory(hero_memory)
 	# What changed: the biggest new or stronger counter is the headline.
 	var lines: Array[String] = []
 	var counter := ""
-	for source in HeroCounters.COUNTER_FOR_SOURCE:
+	if duel:
+		lines = _duel_adapt_lines()
+	for source in ([] if duel else HeroCounters.COUNTER_FOR_SOURCE.keys()):
 		var c: String = HeroCounters.COUNTER_FOR_SOURCE[source]
 		var before: int = old_counters.get(c, 0)
 		var after: int = hero_counters.get(c, 0)
@@ -422,7 +457,21 @@ func _on_hero_died(_unit: Unit) -> void:
 	get_tree().paused = true
 	round_screen.set_spoils(troop_share, spoils_next_round)
 	round_screen.hero_memory = hero_memory
-	round_screen.show_round_end(round_number, damage_tracker.totals, top_source, counter, learn_message, roll_upgrades(), boss)
+	round_screen.show_round_end(round_number, damage_tracker.totals, top_source, counter, learn_message, roll_upgrades(), boss, duel)
+
+
+## Duel: one line per stance he took this round ("GUARD STANCE x2 - after 3 Fast Slashes").
+func _duel_adapt_lines() -> Array[String]:
+	var move_for := {"guard": "Fast Slashes", "evasive": "Heavy Breaks", "patient": "Dashes/Parries"}
+	var lines: Array[String] = []
+	for stance_name in _duel_adapts:
+		var look: Dictionary = Hero.STANCE_LOOK.get(stance_name, {})
+		if look.is_empty():
+			continue
+		var times: int = _duel_adapts[stance_name]
+		lines.append("He took %s%s after %d %s in a row." % [look["text"],
+			" (x%d)" % times if times > 1 else "", DuelSettings.current().adapt_after, move_for.get(stance_name, "move")])
+	return lines
 
 
 ## The upgrade cards to choose from (3, or more with the "Wide Choice" perk).

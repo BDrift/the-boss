@@ -151,6 +151,21 @@ func _place(item: Dictionary, camera: Camera3D) -> void:
 				break
 		if not hit:
 			break
+	# Pushed above the top edge (it would be clamped back ON TOP of the others):
+	# look for a free spot BELOW the anchor instead.
+	var top := get_viewport().get_visible_rect().size.y * 0.11
+	if base.y - label.size.y - lift < top:
+		lift = 0.0
+		for i in 12:
+			var rect := Rect2(base + Vector2(-label.size.x / 2.0, -label.size.y - lift), label.size).grow(9.0)
+			var hit := false
+			for r in blocked:
+				if rect.intersects(r):
+					hit = true
+					lift -= r.end.y - rect.position.y + 2.0
+					break
+			if not hit:
+				break
 	item.lift = lift
 	_apply(item, base)
 

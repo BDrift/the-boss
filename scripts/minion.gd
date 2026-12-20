@@ -418,12 +418,17 @@ func _physics_process(delta: float) -> void:
 	if _is_following(hero):
 		desired = _follow_boss()
 	elif is_large and DuelSettings.enabled() and hero != null and not hero.is_dead:
-		# DUEL TEST: a brute HOLDS ITS GROUND. Steer the fight into its ring and
-		# it smashes the hero (that opens him up for you).
+		# DUEL TEST: a brute is a moving obstacle. It lumbers to a spot on the
+		# hero's flank, plants itself, glares, then moves again. Steer the fight
+		# into its ring and it smashes the hero (that opens him up for you).
 		face_towards(hero.global_position)
+		desired = _duel_brute_move(hero, delta)
 		_show_brute_zone()
 		if edge_distance_to(hero) <= DuelSettings.current().brute_reach and _attack_cooldown_left <= 0.0:
 			_attack(hero)
+			# After a smash it stays planted a moment (no sliding away mid-swing).
+			_brute_walking = false
+			_brute_phase_left = maxf(_brute_phase_left, 1.0)
 	elif hero != null and not hero.is_dead:
 		face_towards(hero.global_position)
 		if dive_cooldown > 0.0:
@@ -440,7 +445,61 @@ func _physics_process(delta: float) -> void:
 	global_position = Arena.clamp_position(global_position, body_radius)
 
 
+## DUEL brute: walking or planted, and for how long still.
+var _brute_walking: bool = false
+var _brute_phase_left: float = 0.0
+var _brute_spot: Vector3 = Vector3.ZERO
+var _brute_side: float = 1.0
+var _brute_glare_done: bool = false
+
+
+## Walk a short way to a new spot near the hero, then plant and glare.
+## Returns the velocity it wants this frame.
+func _duel_brute_move(hero: Unit, delta: float) -> Vector3:
+	var duel := DuelSettings.current()
+	_brute_phase_left -= delta
+	if _brute_phase_left <= 0.0:
+		_brute_walking = not _brute_walking
+		if _brute_walking:
+			_brute_phase_left = randf_range(duel.brute_walk_seconds.x, duel.brute_walk_seconds.y)
+			# A spot on the hero's left or right flank, a bit outside its reach,
+			# so the hero ends up between the brute and the boss more often.
+			if randf() < 0.4:
+				_brute_side = -_brute_side
+			var from_hero := global_position - hero.global_position
+			from_hero.y = 0.0
+			if from_hero.length() < 0.1:
+				from_hero = Vector3.FORWARD
+			var flank := from_hero.normalized().rotated(Vector3.UP, _brute_side * randf_range(0.5, 1.1))
+			_brute_spot = Arena.clamp_position(hero.global_position + flank
+				* (duel.brute_stand_distance + body_radius + hero.body_radius), body_radius + 0.5)
+		else:
+			_brute_phase_left = randf_range(duel.brute_plant_seconds.x, duel.brute_plant_seconds.y)
+			_brute_glare_done = false
+			# Plants itself: a heavy stomp with dust and a small thud.
+			Effects.spawn_puff(get_parent(), global_position + Vector3(0, 0.2, 0), Color(0.42, 0.36, 0.33, 0.5), 10, 1.0)
+			Effects.spawn_shockwave(get_parent(), Vector3(global_position.x, 0.05, global_position.z), 1.8,
+				Color(1.0, 0.6, 0.25, 0.6), 0.3)
+			Effects.add_trauma(get_viewport(), 0.06)
+	if not _brute_walking:
+		# While planted it swells up and glows once: a "come here" glare.
+		if not _brute_glare_done and _brute_phase_left < 1.2 and model != null:
+			_brute_glare_done = true
+			var pump := model.create_tween()
+			pump.tween_property(model, "scale", Vector3.ONE * base_model_scale * 1.1, 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+			pump.tween_property(model, "scale", Vector3.ONE * base_model_scale, 0.3).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
+			Effects.flash_model(model, Color(1.0, 0.45, 0.15, 0.5), 0.25)
+		return Vector3.ZERO
+	var to_spot := _brute_spot - global_position
+	to_spot.y = 0.0
+	if to_spot.length() < 0.4:
+		_brute_phase_left = 0.0
+		return Vector3.ZERO
+	return to_spot.normalized() * move_speed * duel.brute_walk_speed * _speed_mult()
+
+
 ## DUEL TEST: a faint ring on the floor shows how far a brute reaches.
+## It glows brightest while the brute is planted.
 var _brute_zone: MeshInstance3D
 func _show_brute_zone() -> void:
 	if _brute_zone == null:
@@ -461,6 +520,9 @@ func _show_brute_zone() -> void:
 	_brute_zone.scale = Vector3(reach, 0.05, reach)
 	_brute_zone.position.y = 0.06
 	_brute_zone.visible = true
+	var mat := _brute_zone.material_override as StandardMaterial3D
+	var target_alpha := 0.2 if _brute_walking else 0.45
+	mat.albedo_color.a = lerpf(mat.albedo_color.a, target_alpha, 0.1)
 
 
 ## True while this demon follows the boss: he is walking (normal form), it is

@@ -128,6 +128,7 @@ func _add_name_tag() -> void:
 	tag.modulate = KINDS[kind]["color"]
 	tag.position.y = 2.3
 	add_child(tag)
+	ScreenLabel.mirror(tag, 0.45)
 
 
 func _physics_process(delta: float) -> void:

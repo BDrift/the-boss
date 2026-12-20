@@ -420,8 +420,10 @@ static func screen_flash(tree: SceneTree, color: Color, duration: float = 0.35) 
 ## SOUND HOOKS. The game calls play_sound("name") at every important moment.
 ## Nothing plays until you add a sound file with that name to assets/sounds/,
 ## e.g. assets/sounds/troop_die.wav (or .ogg / .mp3). Names used in the game:
-##   hit, hero_hurt, troop_die, brute_die, troop_spawn, slam, boss_land,
-##   rage_full, hero_slain, ui_hover, ui_click, upgrade_pick, buy, sell, card_deal, no_mana
+##   hit, swing, roar, slam, hero_hurt, hero_slain, troop_die, brute_die,
+##   troop_spawn, boss_land, rage_full, ui_hover, ui_click, upgrade_pick, buy,
+##   card_deal, no_mana
+## (The duel's moves and bought attacks use hit / swing / roar / slam too.)
 const SOUND_FOLDER := "res://assets/sounds/"
 static var _sound_cache: Dictionary = {}
 
@@ -514,48 +516,154 @@ static func _arc_mesh(radius: float, width: float, arc_degrees: float) -> ArrayM
 	return st.commit()
 
 
-## Glowing cracks that shoot out over the floor from a heavy impact, then fade.
+## LAVA CRACKS: jagged, branching cracks race out over the floor from a heavy
+## impact. They glow white-hot, flicker like flowing lava, cool down to orange
+## and deep red, spit embers, light up the floor and leave a dark burn mark.
+## Look: scripts/fx/lava_crack.gdshader.
+static var _crack_shader: Shader
+
 static func spawn_ground_cracks(parent: Node, pos: Vector3, radius: float, count: int = 9) -> void:
+	if _crack_shader == null:
+		_crack_shader = load("res://scripts/fx/lava_crack.gdshader")
 	var holder := Node3D.new()
 	parent.add_child(holder)
-	holder.global_position = pos + Vector3(0, 0.04, 0)
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	# Values above 1 glow (the world has bloom): a thin hot line of lava.
-	mat.albedo_color = Color(1.9, 0.55, 0.12, 0.95)
-	var dark := StandardMaterial3D.new()
-	dark.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	dark.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	dark.albedo_color = Color(0.03, 0.01, 0.01, 0.85)
+	holder.global_position = Vector3(pos.x, 0.035, pos.z)
+	# The crack lines: a few main cracks, each a bent random walk with branches.
+	var lines: Array = []   # each: [points (Array[Vector3]), start_along, end_along, width]
 	for i in count:
-		var angle := TAU * i / count + randf_range(-0.25, 0.25)
-		var length := radius * randf_range(0.55, 1.05)
-		# Each crack is two pieces with a small bend, so it doesn't look like a ruler.
-		var start := Vector3.ZERO
-		var bend := randf_range(-0.35, 0.35)
-		for piece in 2:
-			var a := angle + bend * piece
-			var piece_length := length * (0.55 if piece == 0 else 0.45)
-			var dir := Vector3(sin(a), 0.0, cos(a))
-			for layer in 2:
-				var box := BoxMesh.new()
-				box.size = Vector3(0.2 if layer == 0 else 0.05, 0.02, piece_length)
-				var crack := MeshInstance3D.new()
-				crack.mesh = box
-				crack.material_override = dark if layer == 0 else mat
-				crack.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-				holder.add_child(crack)
-				crack.position = start + dir * piece_length * 0.5 + Vector3(0, 0.01 * layer, 0)
-				crack.rotation.y = a
-			start += dir * piece_length
-	holder.scale = Vector3(0.2, 1.0, 0.2)
+		var angle := TAU * i / count + randf_range(-0.3, 0.3)
+		var length := radius * randf_range(0.6, 1.1)
+		var points := _crack_walk(Vector3.ZERO, angle, length, 6)
+		lines.append([points, 0.0, length / radius, randf_range(0.3, 0.42)])
+		# One or two thin branches from the middle part.
+		for b in randi_range(1, 2):
+			var at := randi_range(2, 4)
+			var branch_angle := angle + (0.6 if randf() < 0.5 else -0.6) * randf_range(0.7, 1.3)
+			var branch_length := length * randf_range(0.25, 0.45)
+			var start_along := length / radius * float(at) / 6.0
+			lines.append([_crack_walk(points[at], branch_angle, branch_length, 4), start_along,
+				start_along + branch_length / radius, randf_range(0.15, 0.22)])
+	var scorch_mat := ShaderMaterial.new()
+	scorch_mat.shader = _crack_shader
+	scorch_mat.set_shader_parameter("scorch", true)
+	scorch_mat.set_shader_parameter("reveal", 0.0)
+	var lava_mat := ShaderMaterial.new()
+	lava_mat.shader = _crack_shader
+	lava_mat.set_shader_parameter("reveal", 0.0)
+	lava_mat.set_shader_parameter("seed", randf() * 100.0)
+	var scorch := MeshInstance3D.new()
+	scorch.mesh = _crack_mesh(lines, 2.6)
+	scorch.material_override = scorch_mat
+	scorch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	holder.add_child(scorch)
+	var lava := MeshInstance3D.new()
+	lava.mesh = _crack_mesh(lines, 1.0)
+	lava.material_override = lava_mat
+	lava.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	lava.position.y = 0.006
+	holder.add_child(lava)
+	# A soft orange glow around the lava, so the cracks light the stone.
+	var glow_mat := ShaderMaterial.new()
+	glow_mat.shader = _crack_shader
+	glow_mat.set_shader_parameter("glow", true)
+	glow_mat.set_shader_parameter("reveal", 0.0)
+	var glow := MeshInstance3D.new()
+	glow.mesh = _crack_mesh(lines, 4.5)
+	glow.material_override = glow_mat
+	glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	glow.position.y = 0.003
+	holder.add_child(glow)
+	# Embers that jump out of the cracks.
+	var spots := PackedVector3Array()
+	for line in lines:
+		for p in line[0]:
+			spots.append(p)
+	var embers := CPUParticles3D.new()
+	embers.amount = clampi(count * 5, 20, 70)
+	embers.lifetime = 0.9
+	embers.explosiveness = 0.35
+	embers.emission_shape = CPUParticles3D.EMISSION_SHAPE_POINTS
+	embers.emission_points = spots
+	embers.direction = Vector3.UP
+	embers.spread = 25.0
+	embers.initial_velocity_min = 2.0
+	embers.initial_velocity_max = 5.0
+	embers.gravity = Vector3(0, -3.0, 0)
+	embers.scale_amount_min = 0.05
+	embers.scale_amount_max = 0.12
+	var ember_ramp := Gradient.new()
+	ember_ramp.set_color(0, Color(1.0, 0.85, 0.4, 1.0))
+	ember_ramp.set_color(1, Color(0.8, 0.12, 0.02, 0.0))
+	embers.color_ramp = ember_ramp
+	var ember_quad := QuadMesh.new()
+	ember_quad.size = Vector2(0.22, 0.22)
+	ember_quad.material = _flame_material(BaseMaterial3D.BLEND_MODE_ADD)
+	embers.mesh = ember_quad
+	embers.one_shot = true
+	holder.add_child(embers)
+	embers.emitting = true
+	# The floor lights up orange for a moment.
+	var light := OmniLight3D.new()
+	light.light_color = Color(1.0, 0.45, 0.12)
+	light.light_energy = 3.5
+	light.omni_range = radius * 1.6 + 1.0
+	light.shadow_enabled = false
+	holder.add_child(light)
+	light.position.y = 0.6
+	# Timeline: race out, stay white-hot, cool down, burn mark fades last.
 	var tween := holder.create_tween()
-	tween.tween_property(holder, "scale", Vector3.ONE, 0.12).set_ease(Tween.EASE_OUT)
+	var all_mats := [lava_mat, scorch_mat, glow_mat]
+	tween.tween_method(_set_crack_param.bind(all_mats, "reveal"), 0.0, 1.25, 0.16).set_ease(Tween.EASE_OUT)
 	tween.tween_interval(0.3)
-	tween.tween_property(mat, "albedo_color", Color(0.5, 0.1, 0.03, 0.0), 1.0)
-	tween.parallel().tween_property(dark, "albedo_color:a", 0.0, 1.6)
+	tween.tween_method(_set_crack_param.bind([lava_mat, glow_mat], "heat"), 1.0, 0.0, 1.5)
+	tween.parallel().tween_property(light, "light_energy", 0.0, 1.1)
+	tween.tween_method(_set_crack_param.bind(all_mats, "fade"), 1.0, 0.0, 1.2)
 	tween.tween_callback(holder.queue_free)
+
+
+static func _set_crack_param(value: float, mats: Array, param: String) -> void:
+	for mat in mats:
+		mat.set_shader_parameter(param, value)
+
+
+## A jagged line on the floor: "steps" pieces, each bent a little.
+static func _crack_walk(start: Vector3, angle: float, length: float, steps: int) -> Array:
+	var points: Array = [start]
+	var a := angle
+	var p := start
+	for i in steps:
+		a += randf_range(-0.45, 0.45)
+		p += Vector3(sin(a), 0.0, cos(a)) * (length / steps) * randf_range(0.8, 1.2)
+		points.append(p)
+	return points
+
+
+## Flat ribbons along the crack lines. UV.x = across, UV.y = distance out.
+static func _crack_mesh(lines: Array, width_mult: float) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for line in lines:
+		var points: Array = line[0]
+		var n := points.size()
+		for i in n - 1:
+			var a: Vector3 = points[i]
+			var b: Vector3 = points[i + 1]
+			var dir := (b - a).normalized()
+			var side := Vector3(dir.z, 0.0, -dir.x)
+			var ta := float(i) / (n - 1)
+			var tb := float(i + 1) / (n - 1)
+			# Tapers to a point at the tip.
+			var wa: float = line[3] * width_mult * (1.0 - ta * 0.85) * 0.5
+			var wb: float = line[3] * width_mult * (1.0 - tb * 0.85) * 0.5
+			var va: float = lerpf(line[1], line[2], ta)
+			var vb: float = lerpf(line[1], line[2], tb)
+			var quad := [
+				[a - side * wa, Vector2(0, va)], [a + side * wa, Vector2(1, va)],
+				[b + side * wb, Vector2(1, vb)], [b - side * wb, Vector2(0, vb)]]
+			for index in [0, 1, 2, 0, 2, 3]:
+				st.set_uv(quad[index][1])
+				st.add_vertex(quad[index][0])
+	return st.commit()
 
 
 ## Chunks of rock that fly up from a heavy impact and fall back down.
@@ -895,19 +1003,16 @@ static func spawn_flame_stream(parent: Node, pos: Vector3, yaw: float, reach: fl
 	curve.add_point(Vector2(0.5, 1.2))
 	curve.add_point(Vector2(1, 2.0))
 	particles.scale_amount_curve = curve
+	# Deep orange, low alpha: many puffs ADD up, so bright yellow here turned
+	# the whole cloud white. The hot yellow is only in the small core below.
 	var gradient := Gradient.new()
-	gradient.set_color(0, Color(1.0, 0.8, 0.4, 0.45))
-	gradient.set_color(1, Color(0.2, 0.04, 0.02, 0.0))
-	gradient.add_point(0.25, Color(1.0, 0.45, 0.1, 0.5))
-	gradient.add_point(0.6, Color(0.75, 0.15, 0.04, 0.35))
+	gradient.set_color(0, Color(1.0, 0.5, 0.12, 0.26))
+	gradient.set_color(1, Color(0.18, 0.03, 0.01, 0.0))
+	gradient.add_point(0.25, Color(1.0, 0.3, 0.05, 0.3))
+	gradient.add_point(0.6, Color(0.6, 0.09, 0.02, 0.2))
 	particles.color_ramp = gradient
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	mat.vertex_color_use_as_albedo = true
-	mat.albedo_texture = soft_circle_texture()
+	particles.amount = 55
+	var mat := _flame_material(BaseMaterial3D.BLEND_MODE_ADD)
 	var quad := QuadMesh.new()
 	quad.size = Vector2(1.1, 1.1)
 	quad.material = mat
@@ -916,6 +1021,37 @@ static func spawn_flame_stream(parent: Node, pos: Vector3, yaw: float, reach: fl
 	particles.global_position = pos
 	particles.rotation.y = yaw
 	particles.emitting = true
+	# A small hot core (yellow-white) near the mouth...
+	var core := particles.duplicate() as CPUParticles3D
+	core.amount = 24
+	core.lifetime = 0.25
+	core.scale_amount_min = 0.35
+	core.scale_amount_max = 0.6
+	var core_ramp := Gradient.new()
+	core_ramp.set_color(0, Color(1.0, 0.72, 0.3, 0.38))
+	core_ramp.set_color(1, Color(1.0, 0.35, 0.05, 0.0))
+	core.color_ramp = core_ramp
+	core.transform = Transform3D.IDENTITY
+	particles.add_child(core)
+	core.emitting = true
+	# ...and dark smoke at the far end (normal blend, so it darkens the fire's edge).
+	var smoke := particles.duplicate() as CPUParticles3D
+	smoke.amount = 22
+	smoke.lifetime = 0.8
+	smoke.scale_amount_min = 1.0
+	smoke.scale_amount_max = 1.6
+	var smoke_ramp := Gradient.new()
+	smoke_ramp.set_color(0, Color(0.1, 0.05, 0.04, 0.0))
+	smoke_ramp.set_color(1, Color(0.05, 0.03, 0.03, 0.0))
+	smoke_ramp.add_point(0.55, Color(0.12, 0.06, 0.05, 0.35))
+	smoke.color_ramp = smoke_ramp
+	var smoke_quad := QuadMesh.new()
+	smoke_quad.size = Vector2(1.2, 1.2)
+	smoke_quad.material = _flame_material(BaseMaterial3D.BLEND_MODE_MIX)
+	smoke.mesh = smoke_quad
+	smoke.transform = Transform3D.IDENTITY
+	particles.add_child(smoke)
+	smoke.emitting = true
 	var light := OmniLight3D.new()
 	light.light_color = Color(1.0, 0.5, 0.15)
 	light.light_energy = 4.0
@@ -924,10 +1060,27 @@ static func spawn_flame_stream(parent: Node, pos: Vector3, yaw: float, reach: fl
 	light.position = Vector3(0, 0.5, reach * 0.4)
 	var tween := particles.create_tween()
 	tween.tween_interval(duration)
-	tween.tween_callback(func(): particles.emitting = false)
+	tween.tween_callback(func():
+		particles.emitting = false
+		core.emitting = false
+		smoke.emitting = false)
 	tween.tween_property(light, "light_energy", 0.0, 0.4)
-	tween.tween_interval(0.4)
+	tween.tween_interval(0.6)
 	tween.tween_callback(particles.queue_free)
+
+
+## Soft round particle material for fire (ADD) and smoke (MIX). It ignores the
+## arena fog, which otherwise washes the fire out to a pale haze.
+static func _flame_material(blend: BaseMaterial3D.BlendMode) -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.blend_mode = blend
+	mat.vertex_color_use_as_albedo = true
+	mat.albedo_texture = soft_circle_texture()
+	mat.disable_fog = true
+	return mat
 
 
 ## A gust of wind in a cone (the boss's Wing Gust): white streaks blowing out.

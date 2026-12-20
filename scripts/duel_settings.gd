@@ -22,6 +22,17 @@ extends Resource
 @export_range(0.5, 6.0) var brute_reach: float = 2.0
 ## A brute's hit knocks the hero DOWN and leaves him open this long.
 @export_range(0.5, 5.0) var brute_open_seconds: float = 1.6
+## A duel brute is not a statue: it lumbers to a new spot near the hero (on
+## his flank, a bit outside its reach), PLANTS itself with a stomp, glares and
+## pounds its chest, then moves again. While planted its ring glows brightest.
+## Walking speed = its normal speed times this.
+@export_range(0.1, 1.0) var brute_walk_speed: float = 0.6
+## How long it walks before it plants itself again (seconds, min-max).
+@export var brute_walk_seconds: Vector2 = Vector2(1.2, 2.2)
+## How long it stays planted (seconds, min-max).
+@export var brute_plant_seconds: Vector2 = Vector2(1.6, 3.0)
+## Where it likes to stand: this far from the hero (meters, edge to edge).
+@export_range(0.5, 8.0) var brute_stand_distance: float = 3.2
 ## Seconds between two refills (when there are fewer than max_active_demons).
 @export_range(0.2, 20.0) var seconds_between_refills: float = 2.5
 ## How many imps come in one refill.
